@@ -78,6 +78,76 @@ local function updateLeaderstats(player: Player, profile: DataService.PlayerProf
 	rebStat.Value = profile.rebirths
 end
 
+local function updateGlassCase(pModel: Model, unlocked: boolean, requiredHeight: number?): number
+	local glassCase = pModel:FindFirstChild("GlassCase") :: Model?
+	if not glassCase then
+		return 4.8
+	end
+	local defaultH = (glassCase:GetAttribute("DefaultHeight") :: number?) or 4.8
+	local caseH = math.max(defaultH, requiredHeight or defaultH)
+	local cx = (glassCase:GetAttribute("CenterX") :: number?) or 0
+	local cz = (glassCase:GetAttribute("CenterZ") :: number?) or 0
+	local baseY = (glassCase:GetAttribute("BaseY") :: number?) or 0
+	local halfSpan = 2.12
+	local midY = baseY + caseH * 0.5
+	local topY = baseY + caseH
+
+	local paneColor = if unlocked then Color3.fromRGB(205, 238, 255) else Color3.fromRGB(220, 198, 200)
+	local paneTransp = if unlocked then 0.82 else 0.66
+
+	local strutOffsets = {
+		{ -halfSpan, -halfSpan },
+		{ halfSpan, -halfSpan },
+		{ -halfSpan, halfSpan },
+		{ halfSpan, halfSpan },
+	}
+	for sIdx, off in ipairs(strutOffsets) do
+		local strut = glassCase:FindFirstChild("CornerStrut_" .. sIdx) :: BasePart?
+		if strut then
+			strut.Size = Vector3.new(0.16, caseH, 0.16)
+			strut.CFrame = CFrame.new(cx + off[1], midY, cz + off[2])
+		end
+	end
+
+	local topBarPositions = {
+		Vector3.new(0, topY, -halfSpan),
+		Vector3.new(0, topY, halfSpan),
+		Vector3.new(-halfSpan, topY, 0),
+		Vector3.new(halfSpan, topY, 0),
+	}
+	for bIdx, pos in ipairs(topBarPositions) do
+		local bar = glassCase:FindFirstChild("TopBar_" .. bIdx) :: BasePart?
+		if bar then
+			bar.CFrame = CFrame.new(cx + pos.X, pos.Y, cz + pos.Z)
+		end
+	end
+
+	local sidePanes = {
+		{ name = "GlassPane_Front", size = Vector3.new(4.12, caseH, 0.10), off = Vector3.new(0, midY, halfSpan) },
+		{ name = "GlassPane_Back", size = Vector3.new(4.12, caseH, 0.10), off = Vector3.new(0, midY, -halfSpan) },
+		{ name = "GlassPane_Left", size = Vector3.new(0.10, caseH, 4.12), off = Vector3.new(-halfSpan, midY, 0) },
+		{ name = "GlassPane_Right", size = Vector3.new(0.10, caseH, 4.12), off = Vector3.new(halfSpan, midY, 0) },
+	}
+	for _, sp in ipairs(sidePanes) do
+		local pane = glassCase:FindFirstChild(sp.name) :: BasePart?
+		if pane then
+			pane.Size = sp.size
+			pane.CFrame = CFrame.new(cx + sp.off.X, sp.off.Y, cz + sp.off.Z)
+			pane.Color = paneColor
+			pane.Transparency = paneTransp
+		end
+	end
+
+	local topPane = glassCase:FindFirstChild("GlassPane_Top") :: BasePart?
+	if topPane then
+		topPane.CFrame = CFrame.new(cx, topY + 0.04, cz)
+		topPane.Color = paneColor
+		topPane.Transparency = paneTransp
+	end
+
+	return caseH
+end
+
 local function syncPlotVisuals(plotIndex: number, player: Player?, profile: DataService.PlayerProfile?)
 	local plotModel = getPlotModel(plotIndex)
 	if not plotModel then
@@ -90,7 +160,7 @@ local function syncPlotVisuals(plotIndex: number, player: Player?, profile: Data
 		local signGui = ownerSign:FindFirstChild("SignGui")
 		local ownerText = signGui and signGui:FindFirstChild("OwnerText") :: TextLabel?
 		if ownerText then
-			ownerText.Text = if player then string.upper(player.DisplayName) .. "'S QUARRY" else "UNCLAIMED PLOT " .. plotIndex
+			ownerText.Text = if player then string.upper(player.DisplayName) .. "'S MUSEUM" else "UNCLAIMED MUSEUM " .. plotIndex
 		end
 	end
 
@@ -155,12 +225,13 @@ local function syncPlotVisuals(plotIndex: number, player: Player?, profile: Data
 				topTrim.Color = if unlocked then Color3.fromRGB(90, 185, 255) else Color3.fromRGB(185, 75, 75)
 			end
 
-			local labelBb = base and base:FindFirstChild("SlotLabel")
+			local labelBb = base and base:FindFirstChild("SlotLabel") :: BillboardGui?
 			local slotLbl = labelBb and labelBb:FindFirstChild("Label") :: TextLabel?
 			local prompt = base and base:FindFirstChildOfClass("ProximityPrompt")
 
 			local placedUid = if profile then profile.placed[tostring(slot)] else nil
 			local findInst = if placedUid then findsByUid[placedUid] else nil
+			local requiredHeight: number? = nil
 
 			if findInst and unlocked then
 				local findDef = GameConfig.FindsById[findInst.findId]
@@ -170,6 +241,7 @@ local function syncPlotVisuals(plotIndex: number, player: Player?, profile: Data
 					local disp = ModelFactory.buildFindModel(findInst.findId, findInst.mutationId, originCF)
 					disp.Name = "DisplayFind"
 					disp.Parent = pModel
+					requiredHeight = disp:GetExtentsSize().Y + 1.0
 				end
 				if slotLbl and findDef and profile then
 					local cps = DrillMath.computeFindCashPerSec(findInst.findId, findInst.mutationId, profile.rebirths)
@@ -201,6 +273,11 @@ local function syncPlotVisuals(plotIndex: number, player: Player?, profile: Data
 					prompt.ActionText = "Unlock Slot"
 					prompt.ObjectText = "$" .. DrillMath.formatNumber(cost)
 				end
+			end
+
+			local caseH = updateGlassCase(pModel :: Model, unlocked, requiredHeight)
+			if labelBb then
+				labelBb.StudsOffset = Vector3.new(0, caseH + 2.1, 0)
 			end
 		end
 	end
@@ -261,7 +338,7 @@ local function teleportToPlot(player: Player, plotIndex: number)
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local plotX = WorldBuilder.PLOT_XS[plotIndex] or 0
 	if hrp then
-		hrp.CFrame = CFrame.new(plotX, WorldBuilder.DECK_Y + 4, -50)
+		hrp.CFrame = CFrame.new(plotX, WorldBuilder.DECK_Y + 4, WorldBuilder.PLOT_SPAWN_Z)
 	end
 end
 
@@ -289,7 +366,7 @@ do
 			local char = player.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if hrp then
-				hrp.CFrame = CFrame.new(0, WorldBuilder.DECK_Y + 4, -72)
+				hrp.CFrame = CFrame.new(0, WorldBuilder.DECK_Y + 4, WorldBuilder.PLAZA_SPAWN_Z)
 			end
 		end)
 	end
@@ -347,7 +424,7 @@ Players.PlayerAdded:Connect(function(player: Player)
 		local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local plotX = WorldBuilder.PLOT_XS[plotIndex] or 0
 		if hrp then
-			hrp.CFrame = CFrame.new(plotX, WorldBuilder.DECK_Y + 4, -48)
+			hrp.CFrame = CFrame.new(plotX, WorldBuilder.DECK_Y + 4, WorldBuilder.PLOT_SPAWN_Z)
 		end
 	end)
 

@@ -1,7 +1,8 @@
 --!strict
--- Modal panels for Bit Shop, Museum & Pedestals, Quarry Upgrades, Index, Rebirth, Store, and Offline Welcome.
+-- Cozy sunlit modals for Bit Shop, Museum & Pedestals, Quarry, Index, Rebirth, Store, and Offline Welcome.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local DrillMath = require(ReplicatedStorage.Shared.DrillMath)
@@ -16,6 +17,15 @@ export type Actions = {
 	museum: (payload: { [string]: any }) -> (),
 	meta: (payload: { [string]: any }) -> (),
 	teleportPlot: () -> (),
+}
+
+local TAB_THEMES: { [string]: Color3 } = {
+	BitShop = UiKit.Colors.Coral,
+	Museum = UiKit.Colors.Cash,
+	Quarry = UiKit.Colors.Power,
+	Index = UiKit.Colors.Luck,
+	Rebirth = UiKit.Colors.Purple,
+	Store = UiKit.Colors.Pink,
 }
 
 local function clearChildren(parent: Instance)
@@ -33,68 +43,116 @@ local function formatTimer(seconds: number): string
 	return string.format("%02d:%02d", m, rem)
 end
 
+local function makeSectionHeader(parent: Instance, text: string, color: Color3?)
+	return UiKit.makeLabel({
+		size = UDim2.new(1, -8, 0, 24),
+		text = text,
+		color = color or UiKit.Colors.TextMuted,
+		font = Enum.Font.FredokaOne,
+		textSize = 15,
+		alignX = Enum.TextXAlignment.Left,
+		parent = parent,
+	})
+end
+
 function Modals.showOfflineWelcome(screenGui: ScreenGui, earned: number, seconds: number, onGoVault: () -> ())
 	local existing = screenGui:FindFirstChild("OfflineModal")
 	if existing then
 		existing:Destroy()
 	end
 
-	local overlay = UiKit.makeFrame({
-		name = "OfflineModal",
-		size = UDim2.fromScale(1, 1),
-		color = Color3.new(0, 0, 0),
-		transparency = 0.45,
-		stroke = false,
-		parent = screenGui,
-	})
+	local overlay = Instance.new("TextButton")
+	overlay.Name = "OfflineModal"
+	overlay.Size = UDim2.fromScale(1, 1)
+	overlay.BackgroundColor3 = Color3.fromRGB(42, 28, 18)
+	overlay.BackgroundTransparency = 0.45
+	overlay.Text = ""
+	overlay.AutoButtonColor = false
+	overlay.BorderSizePixel = 0
+	overlay.Parent = screenGui
 
 	local card = UiKit.makeFrame({
-		size = UDim2.fromOffset(390, 270),
+		name = "OfflineCard",
+		size = UDim2.fromOffset(400, 278),
 		position = UDim2.fromScale(0.5, 0.5),
 		anchorPoint = Vector2.new(0.5, 0.5),
 		color = UiKit.Colors.PanelBg,
-		radius = 18,
+		radius = 22,
+		strokeThickness = 3.5,
 		parent = overlay,
 	})
+	card.ClipsDescendants = true
+	card.Active = true
 
-	UiKit.makeLabel({
-		size = UDim2.new(1, -24, 0, 38),
-		position = UDim2.fromOffset(12, 16),
-		text = "WELCOME BACK, EXCAVATOR!",
+	local cardScale = Instance.new("UIScale")
+	cardScale.Scale = 0.88
+	cardScale.Parent = card
+	TweenService:Create(cardScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+	local banner = UiKit.makeFrame({
+		name = "Header",
+		size = UDim2.new(1, 0, 0, 56),
 		color = UiKit.Colors.Power,
-		textSize = 22,
+		stroke = false,
+		gloss = true,
 		parent = card,
+	})
+	UiKit.makeFrame({
+		size = UDim2.new(1, 0, 0, 3),
+		position = UDim2.new(0, 0, 1, 0),
+		anchorPoint = Vector2.new(0, 1),
+		color = UiKit.Colors.Stroke,
+		stroke = false,
+		parent = banner,
+	})
+	UiKit.makeLabel({
+		size = UDim2.new(1, -24, 1, 0),
+		position = UDim2.fromOffset(12, 0),
+		text = "WELCOME BACK!",
+		color = UiKit.Colors.TextOnColor,
+		textSize = 24,
+		textStroke = true,
+		parent = banner,
 	})
 
 	local hrs = math.floor(seconds / 3600)
 	local mins = math.floor((seconds % 3600) / 60)
 	UiKit.makeLabel({
-		size = UDim2.new(1, -28, 0, 44),
-		position = UDim2.fromOffset(14, 62),
-		text = string.format("Your Museum ran while you were away (%dh %dm) and deposited:", hrs, mins),
+		size = UDim2.new(1, -32, 0, 44),
+		position = UDim2.fromOffset(16, 70),
+		text = string.format("Your Museum earned passive cash while you were away (%dh %dm):", hrs, mins),
 		color = UiKit.Colors.TextMuted,
 		font = Enum.Font.GothamBold,
-		textSize = 15,
+		textSize = 14,
 		parent = card,
 	})
 
-	UiKit.makeLabel({
-		size = UDim2.new(1, -24, 0, 46),
-		position = UDim2.fromOffset(12, 114),
-		text = "+$" .. DrillMath.formatNumber(earned) .. " in Vault!",
-		color = UiKit.Colors.Cash,
-		textSize = 30,
+	local earnPill = UiKit.makeFrame({
+		size = UDim2.fromOffset(310, 56),
+		position = UDim2.new(0.5, 0, 0, 126),
+		anchorPoint = Vector2.new(0.5, 0),
+		color = Color3.fromRGB(232, 250, 235),
+		radius = 16,
+		strokeColor = UiKit.Colors.Cash,
+		strokeThickness = 2.5,
 		parent = card,
+	})
+	UiKit.makeLabel({
+		size = UDim2.fromScale(1, 1),
+		text = "+$" .. DrillMath.formatNumber(earned) .. " in Vault!",
+		color = UiKit.Colors.CashDark,
+		textSize = 26,
+		parent = earnPill,
 	})
 
 	local btn = UiKit.makeButton({
-		size = UDim2.fromOffset(220, 46),
+		size = UDim2.fromOffset(230, 48),
 		position = UDim2.new(0.5, 0, 1, -22),
 		anchorPoint = Vector2.new(0.5, 1),
 		text = "Collect at Vault!",
 		color = UiKit.Colors.Cash,
-		textColor = Color3.fromRGB(16, 26, 18),
 		textSize = 18,
+		radius = 14,
 		parent = card,
 	})
 	btn.Activated:Connect(function()
@@ -104,85 +162,114 @@ function Modals.showOfflineWelcome(screenGui: ScreenGui, earned: number, seconds
 end
 
 function Modals.createController(screenGui: ScreenGui, actions: Actions)
-	local backdrop = UiKit.makeFrame({
-		name = "ModalBackdrop",
-		size = UDim2.fromScale(1, 1),
-		color = Color3.new(0, 0, 0),
-		transparency = 0.45,
-		stroke = false,
-		parent = screenGui,
-	})
+	local backdrop = Instance.new("TextButton")
+	backdrop.Name = "ModalBackdrop"
+	backdrop.Size = UDim2.fromScale(1, 1)
+	backdrop.BackgroundColor3 = Color3.fromRGB(42, 28, 18)
+	backdrop.BackgroundTransparency = 0.45
+	backdrop.Text = ""
+	backdrop.AutoButtonColor = false
+	backdrop.BorderSizePixel = 0
 	backdrop.Visible = false
+	backdrop.Parent = screenGui
 
 	local window = UiKit.makeFrame({
 		name = "ModalWindow",
-		size = UDim2.new(0.86, 0, 0.80, 0),
+		size = UDim2.new(0.90, 0, 0.84, 0),
 		position = UDim2.fromScale(0.5, 0.5),
 		anchorPoint = Vector2.new(0.5, 0.5),
 		color = UiKit.Colors.PanelBg,
-		radius = 18,
+		radius = 22,
+		strokeThickness = 3.5,
 		parent = backdrop,
 	})
+	window.ClipsDescendants = true
+	window.Active = true
+
+	local windowScale = Instance.new("UIScale")
+	windowScale.Scale = 1
+	windowScale.Parent = window
+
 	local sizeConstraint = Instance.new("UISizeConstraint")
-	sizeConstraint.MaxSize = Vector2.new(780, 560)
-	sizeConstraint.MinSize = Vector2.new(320, 340)
+	sizeConstraint.MaxSize = Vector2.new(820, 560)
+	sizeConstraint.MinSize = Vector2.new(320, 360)
 	sizeConstraint.Parent = window
 
 	local header = UiKit.makeFrame({
 		name = "Header",
-		size = UDim2.new(1, 0, 0, 56),
-		color = UiKit.Colors.PanelAlt,
-		radius = 18,
+		size = UDim2.new(1, 0, 0, 60),
+		color = UiKit.Colors.Coral,
 		stroke = false,
+		gloss = true,
 		parent = window,
 	})
-
-	local titleLbl = UiKit.makeLabel({
-		size = UDim2.new(1, -120, 1, 0),
-		position = UDim2.fromOffset(20, 0),
-		text = "MENU",
-		color = UiKit.Colors.TextMain,
-		textSize = 24,
-		alignX = Enum.TextXAlignment.Left,
+	UiKit.makeFrame({
+		name = "HeaderDivider",
+		size = UDim2.new(1, 0, 0, 3),
+		position = UDim2.new(0, 0, 1, 0),
+		anchorPoint = Vector2.new(0, 1),
+		color = UiKit.Colors.Stroke,
+		stroke = false,
 		parent = header,
 	})
 
-	local subtitleLbl = UiKit.makeLabel({
-		size = UDim2.fromOffset(220, 28),
-		position = UDim2.new(1, -60, 0.5, 0),
+	local titleLbl = UiKit.makeLabel({
+		name = "Title",
+		size = UDim2.new(1, -240, 1, -4),
+		position = UDim2.fromOffset(20, 0),
+		text = "MENU",
+		color = UiKit.Colors.TextOnColor,
+		textSize = 23,
+		alignX = Enum.TextXAlignment.Left,
+		textStroke = true,
+		truncate = true,
+		parent = header,
+	})
+
+	local subtitlePill, subtitleLbl = UiKit.makePill({
+		name = "SubtitlePill",
+		height = 30,
+		position = UDim2.new(1, -60, 0.5, -1),
 		anchorPoint = Vector2.new(1, 0.5),
 		text = "",
-		color = UiKit.Colors.Power,
-		font = Enum.Font.GothamBold,
-		textSize = 14,
-		alignX = Enum.TextXAlignment.Right,
+		color = UiKit.Colors.PanelBg,
+		textColor = UiKit.Colors.TextMain,
+		strokeColor = UiKit.Colors.Stroke,
+		strokeThickness = 2,
+		textSize = 13,
+		paddingX = 12,
 		parent = header,
 	})
 
 	local closeBtn = UiKit.makeButton({
-		size = UDim2.fromOffset(36, 36),
-		position = UDim2.new(1, -12, 0.5, 0),
+		name = "CloseBtn",
+		size = UDim2.fromOffset(38, 38),
+		position = UDim2.new(1, -12, 0.5, -1),
 		anchorPoint = Vector2.new(1, 0.5),
 		text = "X",
 		color = UiKit.Colors.Danger,
 		textSize = 18,
-		radius = 10,
+		radius = 12,
 		parent = header,
 	})
 
 	local body = Instance.new("ScrollingFrame")
 	body.Name = "Body"
-	body.Size = UDim2.new(1, -24, 1, -72)
-	body.Position = UDim2.fromOffset(12, 62)
+	body.Size = UDim2.new(1, -24, 1, -70)
+	body.Position = UDim2.fromOffset(12, 64)
 	body.BackgroundTransparency = 1
 	body.BorderSizePixel = 0
 	body.ScrollBarThickness = 6
+	body.ScrollBarImageColor3 = UiKit.Colors.Stroke
+	body.ScrollBarImageTransparency = 0.35
 	body.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	body.CanvasSize = UDim2.new()
 	body.Parent = window
 
+	UiKit.addPadding(body, 6, 8, 8, 4)
+
 	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 10)
+	layout.Padding = UDim.new(0, 8)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = body
 
@@ -195,125 +282,302 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		backdrop.Visible = false
 	end
 	closeBtn.Activated:Connect(close)
+	backdrop.Activated:Connect(close)
+
+	local function setHeader(tabId: string, titleText: string, subtitleText: string)
+		header.BackgroundColor3 = TAB_THEMES[tabId] or UiKit.Colors.Accent
+		titleLbl.Text = titleText
+		subtitlePill.Visible = subtitleText ~= ""
+		subtitleLbl.Text = subtitleText
+	end
+
+	local refresh: (state: { [string]: any }) -> ()
 
 	local function renderBitShop(state: { [string]: any })
 		local profile = state.profile
 		local shop = state.shop or { stock = {}, secondsLeft = 0 }
-		titleLbl.Text = "GLOBAL DRILL BIT SHOP"
-		subtitleLbl.Text = "Restock in " .. formatTimer(shop.secondsLeft or 0)
+		setHeader("BitShop", "DRILL BIT SHOP", "Restock " .. formatTimer(shop.secondsLeft or 0))
 
-		-- Top quick Restock DevProduct banner
 		local topRow = UiKit.makeFrame({
-			size = UDim2.new(1, -8, 0, 52),
-			color = UiKit.Colors.CardBg,
+			size = UDim2.new(1, 0, 0, 42),
+			color = UiKit.Colors.CardTint,
 			radius = 12,
+			strokeColor = UiKit.Colors.StrokeSoft,
+			strokeThickness = 2,
 			parent = body,
 		})
 		UiKit.makeLabel({
-			size = UDim2.new(1, -180, 1, 0),
-			position = UDim2.fromOffset(14, 0),
-			text = "Shop refreshes globally every 4:00. Equip owned bits anytime!",
+			size = UDim2.new(1, -162, 1, 0),
+			position = UDim2.fromOffset(12, 0),
+			text = "Global stock refreshes every 4:00 • Equip owned bits anytime",
 			color = UiKit.Colors.TextMuted,
 			font = Enum.Font.GothamBold,
-			textSize = 14,
+			textSize = 12,
 			alignX = Enum.TextXAlignment.Left,
+			truncate = true,
 			parent = topRow,
 		})
 		local restockBtn = UiKit.makeButton({
-			size = UDim2.fromOffset(156, 36),
-			position = UDim2.new(1, -10, 0.5, 0),
+			size = UDim2.fromOffset(134, 30),
+			position = UDim2.new(1, -8, 0.5, 0),
 			anchorPoint = Vector2.new(1, 0.5),
-			text = "Force Restock",
+			text = "Restock Now",
 			color = UiKit.Colors.Purple,
-			textSize = 14,
+			textSize = 13,
+			radius = 9,
 			parent = topRow,
 		})
 		restockBtn.Activated:Connect(function()
 			actions.meta({ action = "PromptProduct", key = "ForceRestock" })
 		end)
 
+		local bitGrid = Instance.new("Frame")
+		bitGrid.Name = "BitGrid"
+		bitGrid.Size = UDim2.new(1, 0, 0, 0)
+		bitGrid.AutomaticSize = Enum.AutomaticSize.Y
+		bitGrid.BackgroundTransparency = 1
+		bitGrid.Parent = body
+
+		local grid = Instance.new("UIGridLayout")
+		grid.CellSize = UDim2.new(0.25, -6, 0, 200)
+		grid.CellPadding = UDim2.fromOffset(8, 8)
+		grid.SortOrder = Enum.SortOrder.LayoutOrder
+		grid.Parent = bitGrid
+
 		for _, bitDef in ipairs(GameConfig.DRILL_BITS) do
 			local stockCount = (shop.stock and shop.stock[bitDef.id]) or 0
 			local owned = if bitDef.infinite then 999 else (profile.bits[bitDef.id] or 0)
 			local isEquipped = profile.equippedBitId == bitDef.id
+			local isSoldOut = (not bitDef.infinite) and stockCount == 0
 
 			local card = UiKit.makeFrame({
-				size = UDim2.new(1, -8, 0, 86),
-				color = UiKit.Colors.CardBg,
-				radius = 12,
-				parent = body,
+				name = "BitCard_" .. bitDef.id,
+				size = UDim2.fromOffset(180, 200),
+				color = if isEquipped
+					then Color3.fromRGB(238, 252, 240)
+					elseif isSoldOut then UiKit.Colors.CardTint
+					else UiKit.Colors.CardBg,
+				radius = 14,
+				strokeColor = if isEquipped
+					then UiKit.Colors.Cash
+					elseif (not bitDef.infinite and stockCount > 0) then UiKit.Colors.Stroke
+					else UiKit.Colors.StrokeSoft,
+				strokeThickness = if isEquipped then 2.5 else 2,
+				parent = bitGrid,
 			})
+			card.LayoutOrder = bitDef.order
 
-			local swatch = UiKit.makeFrame({
-				size = UDim2.fromOffset(14, 62),
-				position = UDim2.fromOffset(10, 12),
+			-- Top strip: left medallion + right stock/owned pills
+			local medallion = UiKit.makeFrame({
+				size = UDim2.fromOffset(40, 40),
+				position = UDim2.fromOffset(10, 10),
 				color = bitDef.color,
-				radius = 6,
-				stroke = false,
+				radius = 12,
+				strokeThickness = 2,
+				gloss = true,
 				parent = card,
 			})
-			swatch.ZIndex = 2
+			local gem = UiKit.makeFrame({
+				size = UDim2.fromOffset(14, 14),
+				position = UDim2.fromScale(0.5, 0.5),
+				anchorPoint = Vector2.new(0.5, 0.5),
+				color = bitDef.accentColor,
+				radius = 4,
+				strokeThickness = 1.5,
+				parent = medallion,
+			})
+			gem.Rotation = 45
 
-			UiKit.makeLabel({
-				size = UDim2.new(0.55, 0, 0, 26),
-				position = UDim2.fromOffset(34, 8),
-				text = bitDef.name .. if isEquipped then " [EQUIPPED]" else "",
-				color = if isEquipped then UiKit.Colors.Cash else UiKit.Colors.TextMain,
-				textSize = 18,
-				alignX = Enum.TextXAlignment.Left,
+			local stockPillText = if bitDef.infinite
+				then "Unlimited"
+				elseif stockCount > 0 then ("Stock: " .. stockCount)
+				else "Sold Out"
+			local stockPillBg = if bitDef.infinite
+				then UiKit.Colors.CardTint
+				elseif stockCount > 0 then UiKit.Colors.Cash
+				else UiKit.Colors.Danger
+			local stockPillTxtCol = if bitDef.infinite then UiKit.Colors.TextMuted else UiKit.Colors.TextOnColor
+			local stockPillStroke = if bitDef.infinite then UiKit.Colors.StrokeSoft else UiKit.darken(stockPillBg, 0.35)
+
+			UiKit.makePill({
+				height = 20,
+				position = UDim2.new(1, -9, 0, 10),
+				anchorPoint = Vector2.new(1, 0),
+				text = stockPillText,
+				color = stockPillBg,
+				textColor = stockPillTxtCol,
+				strokeColor = stockPillStroke,
+				strokeThickness = 1.5,
+				textSize = 10,
+				paddingX = 7,
 				parent = card,
 			})
 
-			UiKit.makeLabel({
-				size = UDim2.new(0.62, 0, 0, 22),
-				position = UDim2.fromOffset(34, 34),
-				text = string.format("Luck x%.1f  |  Depth x%.2f  |  Mut +%d%%", bitDef.luckMult, bitDef.depthMult, math.floor(bitDef.mutationBonus * 100)),
-				color = UiKit.Colors.Luck,
-				font = Enum.Font.GothamBold,
-				textSize = 13,
-				alignX = Enum.TextXAlignment.Left,
-				parent = card,
-			})
-
-			local stockText = if bitDef.infinite
-				then "Stock: Unlimited  |  Owned: Unlimited"
-				else string.format("Stock: %d  |  Owned: %d", stockCount, owned)
-			UiKit.makeLabel({
-				size = UDim2.new(0.62, 0, 0, 20),
-				position = UDim2.fromOffset(34, 58),
-				text = stockText,
-				color = if (not bitDef.infinite and stockCount == 0) then UiKit.Colors.Danger else UiKit.Colors.TextMuted,
-				font = Enum.Font.GothamBold,
-				textSize = 12,
-				alignX = Enum.TextXAlignment.Left,
-				parent = card,
-			})
-
-			if owned > 0 and not isEquipped then
-				local eqBtn = UiKit.makeButton({
-					size = UDim2.fromOffset(82, 34),
-					position = UDim2.new(1, -184, 0.5, 0),
-					anchorPoint = Vector2.new(0, 0.5),
-					text = "Equip",
-					color = UiKit.Colors.Accent,
-					textSize = 14,
+			if isEquipped then
+				UiKit.makePill({
+					height = 18,
+					position = UDim2.new(1, -9, 0, 33),
+					anchorPoint = Vector2.new(1, 0),
+					text = "EQUIPPED",
+					color = UiKit.Colors.Cash,
+					textColor = UiKit.Colors.TextOnColor,
+					strokeColor = UiKit.Colors.CashDark,
+					strokeThickness = 1.5,
+					textSize = 9,
+					paddingX = 7,
 					parent = card,
 				})
-				eqBtn.Activated:Connect(function()
-					actions.selectBit(bitDef.id)
-				end)
+			elseif not bitDef.infinite then
+				UiKit.makeLabel({
+					size = UDim2.fromOffset(110, 16),
+					position = UDim2.new(1, -10, 0, 34),
+					anchorPoint = Vector2.new(1, 0),
+					text = "Owned: " .. owned,
+					color = if owned > 0 then UiKit.Colors.LuckDark else UiKit.Colors.TextMuted,
+					font = Enum.Font.GothamBold,
+					textSize = 11,
+					alignX = Enum.TextXAlignment.Right,
+					parent = card,
+				})
 			end
 
-			if not bitDef.infinite then
+			-- Bit Name
+			UiKit.makeLabel({
+				size = UDim2.new(1, -16, 0, 22),
+				position = UDim2.fromOffset(8, 56),
+				text = bitDef.name,
+				color = UiKit.Colors.TextMain,
+				textSize = 15,
+				truncate = true,
+				parent = card,
+			})
+
+			-- Stat Chips Row 1: Luck + Depth
+			local chipsRow = Instance.new("Frame")
+			chipsRow.Size = UDim2.new(1, -12, 0, 21)
+			chipsRow.Position = UDim2.fromOffset(6, 80)
+			chipsRow.BackgroundTransparency = 1
+			chipsRow.Parent = card
+			local cLayout = Instance.new("UIListLayout")
+			cLayout.FillDirection = Enum.FillDirection.Horizontal
+			cLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+			cLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+			cLayout.SortOrder = Enum.SortOrder.LayoutOrder
+			cLayout.Padding = UDim.new(0, 4)
+			cLayout.Parent = chipsRow
+
+			local luckPill = UiKit.makePill({
+				height = 19,
+				text = string.format("x%.1f Luck", bitDef.luckMult),
+				color = Color3.fromRGB(230, 246, 255),
+				textColor = UiKit.Colors.LuckDark,
+				strokeColor = UiKit.Colors.Luck,
+				strokeThickness = 1.5,
+				textSize = 10,
+				paddingX = 6,
+				parent = chipsRow,
+			})
+			luckPill.LayoutOrder = 1
+
+			local depthPill = UiKit.makePill({
+				height = 19,
+				text = string.format("x%.2f Depth", bitDef.depthMult),
+				color = Color3.fromRGB(255, 244, 218),
+				textColor = UiKit.Colors.PowerDark,
+				strokeColor = UiKit.Colors.Power,
+				strokeThickness = 1.5,
+				textSize = 10,
+				paddingX = 6,
+				parent = chipsRow,
+			})
+			depthPill.LayoutOrder = 2
+
+			-- Stat Row 2: Mutation bonus or Starter subtitle
+			if bitDef.mutationBonus > 0 then
+				UiKit.makePill({
+					height = 19,
+					position = UDim2.new(0.5, 0, 0, 104),
+					anchorPoint = Vector2.new(0.5, 0),
+					text = string.format("+%d%% Mut", math.floor(bitDef.mutationBonus * 100)),
+					color = Color3.fromRGB(244, 232, 255),
+					textColor = Color3.fromRGB(116, 46, 186),
+					strokeColor = UiKit.Colors.Purple,
+					strokeThickness = 1.5,
+					textSize = 10,
+					paddingX = 7,
+					parent = card,
+				})
+			else
+				UiKit.makeLabel({
+					size = UDim2.new(1, -16, 0, 18),
+					position = UDim2.fromOffset(8, 104),
+					text = "Starter Bit",
+					color = UiKit.Colors.TextMuted,
+					font = Enum.Font.GothamBold,
+					textSize = 11,
+					parent = card,
+				})
+			end
+
+			-- Bottom Action Buttons
+			if bitDef.infinite then
+				if isEquipped then
+					UiKit.makePill({
+						height = 30,
+						position = UDim2.new(0.5, 0, 1, -12),
+						anchorPoint = Vector2.new(0.5, 1),
+						text = "ACTIVE BIT",
+						color = UiKit.Colors.Cash,
+						textColor = UiKit.Colors.TextOnColor,
+						strokeColor = UiKit.Colors.CashDark,
+						strokeThickness = 2,
+						textSize = 12,
+						paddingX = 14,
+						parent = card,
+					})
+				else
+					local eqBtn = UiKit.makeButton({
+						size = UDim2.new(1, -18, 0, 34),
+						position = UDim2.new(0.5, 0, 1, -10),
+						anchorPoint = Vector2.new(0.5, 1),
+						text = "Equip",
+						color = UiKit.Colors.Accent,
+						textSize = 14,
+						radius = 10,
+						parent = card,
+					})
+					eqBtn.Activated:Connect(function()
+						actions.selectBit(bitDef.id)
+					end)
+				end
+			else
+				local hasEquipBtn = owned > 0 and not isEquipped
+				if hasEquipBtn then
+					local eqBtn = UiKit.makeButton({
+						size = UDim2.new(1, -18, 0, 26),
+						position = UDim2.new(0.5, 0, 1, -46),
+						anchorPoint = Vector2.new(0.5, 1),
+						text = "Equip",
+						color = UiKit.Colors.Accent,
+						textSize = 12,
+						radius = 9,
+						parent = card,
+					})
+					eqBtn.Activated:Connect(function()
+						actions.selectBit(bitDef.id)
+					end)
+				end
+
 				local canBuy = stockCount > 0 and profile.cash >= bitDef.cost
 				local buyBtn = UiKit.makeButton({
-					size = UDim2.fromOffset(90, 44),
-					position = UDim2.new(1, -10, 0.5, 0),
-					anchorPoint = Vector2.new(1, 0.5),
-					text = "$" .. DrillMath.formatNumber(bitDef.cost),
-					color = if canBuy then UiKit.Colors.Cash else Color3.fromRGB(70, 74, 88),
-					textColor = if canBuy then Color3.fromRGB(16, 26, 18) else UiKit.Colors.TextMuted,
-					textSize = 16,
+					size = UDim2.new(1, -18, 0, if hasEquipBtn then 32 else 38),
+					position = UDim2.new(0.5, 0, 1, -10),
+					anchorPoint = Vector2.new(0.5, 1),
+					text = if stockCount == 0 then "Sold Out" else ("$" .. DrillMath.formatNumber(bitDef.cost)),
+					color = if canBuy then UiKit.Colors.Cash else UiKit.Colors.Disabled,
+					textColor = if canBuy then UiKit.Colors.TextOnColor else UiKit.Colors.TextMain,
+					textSize = if hasEquipBtn then 14 else 15,
+					radius = 11,
 					parent = card,
 				})
 				buyBtn.Activated:Connect(function()
@@ -325,23 +589,24 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 	local function renderMuseum(state: { [string]: any })
 		local profile = state.profile
-		titleLbl.Text = "MUSEUM & PEDESTALS"
-		subtitleLbl.Text = string.format("Income: $%s/s", DrillMath.formatNumber(state.cashPerSec or 0))
+		setHeader("Museum", "MUSEUM & PEDESTALS", string.format("+$%s/s", DrillMath.formatNumber(state.cashPerSec or 0)))
 
 		local controls = UiKit.makeFrame({
-			size = UDim2.new(1, -8, 0, 56),
-			color = UiKit.Colors.CardBg,
-			radius = 12,
+			size = UDim2.new(1, 0, 0, 56),
+			color = UiKit.Colors.CardTint,
+			radius = 14,
+			strokeColor = UiKit.Colors.StrokeSoft,
+			strokeThickness = 2,
 			parent = body,
 		})
 
 		local placeBestBtn = UiKit.makeButton({
-			size = UDim2.fromOffset(145, 38),
+			size = UDim2.fromOffset(132, 38),
 			position = UDim2.fromOffset(10, 9),
 			text = "Place Best",
 			color = UiKit.Colors.Cash,
-			textColor = Color3.fromRGB(16, 26, 18),
-			textSize = 15,
+			textSize = 14,
+			radius = 10,
 			parent = controls,
 		})
 		placeBestBtn.Activated:Connect(function()
@@ -349,11 +614,12 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		end)
 
 		local sellDupsBtn = UiKit.makeButton({
-			size = UDim2.fromOffset(155, 38),
-			position = UDim2.fromOffset(165, 9),
-			text = "Sell Duplicates",
+			size = UDim2.fromOffset(134, 38),
+			position = UDim2.fromOffset(150, 9),
+			text = "Sell Dupes",
 			color = UiKit.Colors.Danger,
-			textSize = 15,
+			textSize = 14,
+			radius = 10,
 			parent = controls,
 		})
 		sellDupsBtn.Activated:Connect(function()
@@ -363,12 +629,14 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		local nextSlot = profile.unlockedSlots + 1
 		local unlockCost = GameConfig.SLOT_UNLOCK_COSTS[nextSlot]
 		local unlockBtn = UiKit.makeButton({
-			size = UDim2.fromOffset(210, 38),
+			size = UDim2.fromOffset(204, 38),
 			position = UDim2.new(1, -10, 0, 9),
 			anchorPoint = Vector2.new(1, 0),
-			text = if unlockCost then ("Unlock Slot #" .. nextSlot .. " ($" .. DrillMath.formatNumber(unlockCost) .. ")") else "All 12 Slots Unlocked!",
-			color = if unlockCost then UiKit.Colors.Purple else Color3.fromRGB(70, 74, 88),
+			text = if unlockCost then ("Unlock #" .. nextSlot .. " ($" .. DrillMath.formatNumber(unlockCost) .. ")") else "All 12 Slots Open!",
+			color = if unlockCost then UiKit.Colors.Purple else UiKit.Colors.Disabled,
+			textColor = if unlockCost then UiKit.Colors.TextOnColor else UiKit.Colors.TextMain,
 			textSize = 14,
+			radius = 10,
 			parent = controls,
 		})
 		unlockBtn.Activated:Connect(function()
@@ -377,7 +645,6 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			end
 		end)
 
-		-- Active Pedestal Slots selector
 		local findsByUid: { [string]: any } = {}
 		local placedByUid: { [string]: number } = {}
 		for _, f in ipairs(profile.finds) do
@@ -390,23 +657,22 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			end
 		end
 
-		UiKit.makeLabel({
-			size = UDim2.new(1, -12, 0, 24),
-			text = string.format("Pedestal Slots (%d/%d Unlocked) — Selected Slot #%d:", profile.unlockedSlots, GameConfig.MAX_PEDESTAL_SLOTS, selectedSlot),
-			color = UiKit.Colors.Power,
-			font = Enum.Font.GothamBold,
-			textSize = 14,
-			alignX = Enum.TextXAlignment.Left,
-			parent = body,
-		})
+		makeSectionHeader(
+			body,
+			string.format("Pedestal Slots (%d/%d)  •  Selected: #%d", profile.unlockedSlots, GameConfig.MAX_PEDESTAL_SLOTS, selectedSlot),
+			UiKit.Colors.TextMain
+		)
 
+		-- AutomaticSize Y fixes grid overlap across all screen widths
 		local slotGrid = Instance.new("Frame")
-		slotGrid.Size = UDim2.new(1, -8, 0, 128)
+		slotGrid.Size = UDim2.new(1, 0, 0, 0)
+		slotGrid.AutomaticSize = Enum.AutomaticSize.Y
 		slotGrid.BackgroundTransparency = 1
 		slotGrid.Parent = body
 		local grid = Instance.new("UIGridLayout")
-		grid.CellSize = UDim2.fromOffset(172, 58)
+		grid.CellSize = UDim2.new(0.25, -6, 0, 62)
 		grid.CellPadding = UDim2.fromOffset(8, 8)
+		grid.SortOrder = Enum.SortOrder.LayoutOrder
 		grid.Parent = slotGrid
 
 		for s = 1, GameConfig.MAX_PEDESTAL_SLOTS do
@@ -414,24 +680,36 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			local uid = profile.placed[tostring(s)]
 			local fInst = if uid then findsByUid[uid] else nil
 			local fDef = if fInst then GameConfig.FindsById[fInst.findId] else nil
+			local isSelected = (s == selectedSlot)
 
 			local labelTxt = if not unlocked
-				then ("Slot #" .. s .. "\nLocked")
-				elseif fDef and fInst then string.format("#%d: %s\n%s", s, fDef.name, DrillMath.formatMultiplier(DrillMath.computeFindMultiplier(fInst.mutationId, profile.rebirths)))
-				else ("Slot #" .. s .. "\nEmpty")
+				then string.format("#%d Locked\n$%s", s, DrillMath.formatNumber(GameConfig.SLOT_UNLOCK_COSTS[s] or 0))
+				elseif fDef and fInst then string.format("#%d %s\n%s", s, fDef.name, DrillMath.formatMultiplier(DrillMath.computeFindMultiplier(fInst.mutationId, profile.rebirths)))
+				else ("#" .. s .. "\nEmpty")
+
+			local bgColor = if not unlocked
+				then Color3.fromRGB(224, 214, 198)
+				elseif fDef then Color3.fromRGB(228, 248, 232)
+				else UiKit.Colors.CardBg
+
+			local txtColor = if not unlocked
+				then UiKit.Colors.TextMuted
+				elseif fDef then UiKit.Colors.CashDark
+				else UiKit.Colors.TextMain
 
 			local slotBtn = UiKit.makeButton({
-				size = UDim2.fromOffset(172, 58),
+				size = UDim2.fromOffset(160, 62),
 				text = labelTxt,
-				color = if s == selectedSlot
-					then UiKit.Colors.Accent
-					elseif not unlocked then Color3.fromRGB(58, 42, 48)
-					elseif fDef then Color3.fromRGB(48, 72, 62)
-					else UiKit.Colors.CardBg,
-				textSize = 13,
-				radius = 10,
+				color = bgColor,
+				textColor = txtColor,
+				textSize = 12,
+				radius = 12,
+				strokeColor = if isSelected then UiKit.Colors.Power elseif fDef then UiKit.Colors.Cash else UiKit.Colors.StrokeSoft,
+				strokeThickness = if isSelected then 3 else 2,
+				textStroke = false,
 				parent = slotGrid,
 			})
+			slotBtn.LayoutOrder = s
 			slotBtn.Activated:Connect(function()
 				if not unlocked then
 					actions.museum({ action = "UnlockSlot" })
@@ -440,21 +718,17 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 					if fInst then
 						actions.museum({ action = "RemoveFind", slotIndex = s })
 					elseif lastState then
-						Modals.refresh(lastState)
+						refresh(lastState)
 					end
 				end
 			end)
 		end
 
-		UiKit.makeLabel({
-			size = UDim2.new(1, -12, 0, 24),
-			text = string.format("Inventory Bag (%d/%d Finds) — Click Place to put on Slot #%d:", #profile.finds, GameConfig.MAX_INVENTORY_FINDS, selectedSlot),
-			color = UiKit.Colors.Luck,
-			font = Enum.Font.GothamBold,
-			textSize = 14,
-			alignX = Enum.TextXAlignment.Left,
-			parent = body,
-		})
+		makeSectionHeader(
+			body,
+			string.format("Inventory Bag (%d/%d)  •  Place on Slot #%d", #profile.finds, GameConfig.MAX_INVENTORY_FINDS, selectedSlot),
+			UiKit.Colors.LuckDark
+		)
 
 		local sortedFinds = table.clone(profile.finds)
 		table.sort(sortedFinds, function(a, b)
@@ -464,12 +738,22 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		end)
 
 		if #sortedFinds == 0 then
-			UiKit.makeLabel({
-				size = UDim2.new(1, -12, 0, 40),
-				text = "Bag is empty! Head to your Drill Rig and excavate the Earth Column!",
-				color = UiKit.Colors.TextMuted,
-				textSize = 15,
+			local emptyCard = UiKit.makeFrame({
+				size = UDim2.new(1, 0, 0, 56),
+				color = UiKit.Colors.CardTint,
+				radius = 12,
+				strokeColor = UiKit.Colors.StrokeSoft,
+				strokeThickness = 2,
 				parent = body,
+			})
+			UiKit.makeLabel({
+				size = UDim2.new(1, -24, 1, 0),
+				position = UDim2.fromOffset(12, 0),
+				text = "Bag is empty! Cross the launch strip at your Drill Rig to unearth finds.",
+				color = UiKit.Colors.TextMuted,
+				font = Enum.Font.GothamBold,
+				textSize = 14,
+				parent = emptyCard,
 			})
 		end
 
@@ -482,45 +766,98 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			local sellVal = DrillMath.computeFindSellValue(item.findId, item.mutationId)
 
 			local row = UiKit.makeFrame({
-				size = UDim2.new(1, -8, 0, 62),
-				color = UiKit.Colors.CardBg,
-				radius = 10,
+				size = UDim2.new(1, 0, 0, 72),
+				color = if placedSlot then Color3.fromRGB(238, 252, 240) else UiKit.Colors.CardBg,
+				radius = 12,
+				strokeColor = if placedSlot then UiKit.Colors.Cash else UiKit.Colors.StrokeSoft,
+				strokeThickness = 2,
 				parent = body,
 			})
 
-			local mutTag = if item.mutationId ~= "Normal" then ("[" .. mutDef.name .. "] ") else ""
-			UiKit.makeLabel({
-				size = UDim2.new(0.58, 0, 0, 26),
-				position = UDim2.fromOffset(12, 6),
-				text = mutTag .. (if findDef then findDef.name else item.findId) .. if placedSlot then (" [Slot #" .. placedSlot .. "]") else "",
-				color = mutDef.color,
-				textSize = 16,
-				alignX = Enum.TextXAlignment.Left,
+			UiKit.makeFrame({
+				size = UDim2.fromOffset(6, 52),
+				position = UDim2.fromOffset(10, 10),
+				color = rarityDef.color,
+				radius = 3,
+				stroke = false,
 				parent = row,
 			})
 
-			local baseOneInStr = DrillMath.formatOneIn(DrillMath.computeBaseOneIn(item.findId, item.mutationId))
-			local multStr = DrillMath.formatMultiplier(DrillMath.computeFindMultiplier(item.mutationId, profile.rebirths))
+			local infoTitle = (if findDef then findDef.name else item.findId)
+				.. (if placedSlot then ("  [Slot #" .. placedSlot .. "]") else "")
 			UiKit.makeLabel({
-				size = UDim2.new(0.58, 0, 0, 20),
-				position = UDim2.fromOffset(12, 34),
-				text = string.format("%s (%s) | %s | $%s/s | Sell $%s", rarityDef.name, baseOneInStr, multStr, DrillMath.formatNumber(cps), DrillMath.formatNumber(sellVal)),
-				color = rarityDef.color,
-				font = Enum.Font.GothamBold,
-				textSize = 12,
+				size = UDim2.new(1, -220, 0, 24),
+				position = UDim2.fromOffset(24, 8),
+				text = infoTitle,
+				color = UiKit.Colors.TextMain,
+				textSize = 16,
 				alignX = Enum.TextXAlignment.Left,
+				truncate = true,
 				parent = row,
+			})
+
+			local badgeRow = Instance.new("Frame")
+			badgeRow.Size = UDim2.new(1, -220, 0, 26)
+			badgeRow.Position = UDim2.fromOffset(24, 36)
+			badgeRow.BackgroundTransparency = 1
+			badgeRow.Parent = row
+			local bLayout = Instance.new("UIListLayout")
+			bLayout.FillDirection = Enum.FillDirection.Horizontal
+			bLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+			bLayout.SortOrder = Enum.SortOrder.LayoutOrder
+			bLayout.Padding = UDim.new(0, 6)
+			bLayout.Parent = badgeRow
+
+			local baseOneInStr = DrillMath.formatOneIn(DrillMath.computeBaseOneIn(item.findId, item.mutationId))
+			UiKit.makePill({
+				height = 22,
+				text = rarityDef.name .. " • " .. baseOneInStr,
+				color = rarityDef.color,
+				textColor = UiKit.Colors.TextOnColor,
+				strokeColor = UiKit.darken(rarityDef.color, 0.35),
+				strokeThickness = 1.5,
+				textSize = 11,
+				textStroke = true,
+				paddingX = 8,
+				parent = badgeRow,
+			})
+
+			if item.mutationId ~= "Normal" then
+				UiKit.makePill({
+					height = 22,
+					text = mutDef.name,
+					color = mutDef.color,
+					textColor = UiKit.Colors.TextOnColor,
+					strokeColor = UiKit.darken(mutDef.color, 0.35),
+					strokeThickness = 1.5,
+					textSize = 11,
+					textStroke = true,
+					paddingX = 8,
+					parent = badgeRow,
+				})
+			end
+
+			UiKit.makePill({
+				height = 22,
+				text = "$" .. DrillMath.formatNumber(cps) .. "/s",
+				color = Color3.fromRGB(232, 250, 235),
+				textColor = UiKit.Colors.CashDark,
+				strokeColor = UiKit.Colors.Cash,
+				strokeThickness = 1.5,
+				textSize = 11,
+				paddingX = 8,
+				parent = badgeRow,
 			})
 
 			if not placedSlot then
 				local pBtn = UiKit.makeButton({
-					size = UDim2.fromOffset(88, 36),
-					position = UDim2.new(1, -102, 0.5, 0),
+					size = UDim2.fromOffset(92, 38),
+					position = UDim2.new(1, -96, 0.5, 0),
 					anchorPoint = Vector2.new(1, 0.5),
 					text = "Place #" .. selectedSlot,
 					color = UiKit.Colors.Cash,
-					textColor = Color3.fromRGB(16, 26, 18),
-					textSize = 14,
+					textSize = 13,
+					radius = 10,
 					parent = row,
 				})
 				pBtn.Activated:Connect(function()
@@ -528,12 +865,13 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				end)
 
 				local sBtn = UiKit.makeButton({
-					size = UDim2.fromOffset(82, 36),
+					size = UDim2.fromOffset(78, 38),
 					position = UDim2.new(1, -10, 0.5, 0),
 					anchorPoint = Vector2.new(1, 0.5),
-					text = "Sell",
+					text = "$" .. DrillMath.formatNumber(sellVal),
 					color = UiKit.Colors.Danger,
-					textSize = 14,
+					textSize = 13,
+					radius = 10,
 					parent = row,
 				})
 				sBtn.Activated:Connect(function()
@@ -541,12 +879,13 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				end)
 			else
 				local remBtn = UiKit.makeButton({
-					size = UDim2.fromOffset(110, 36),
+					size = UDim2.fromOffset(108, 38),
 					position = UDim2.new(1, -10, 0.5, 0),
 					anchorPoint = Vector2.new(1, 0.5),
-					text = "Unplace",
+					text = "Remove",
 					color = UiKit.Colors.Accent,
 					textSize = 14,
+					radius = 10,
 					parent = row,
 				})
 				remBtn.Activated:Connect(function()
@@ -558,49 +897,79 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 	local function renderQuarry(state: { [string]: any })
 		local profile = state.profile
-		titleLbl.Text = "QUARRY TEST BOULDERS"
-		subtitleLbl.Text = "Current Tier: " .. profile.rigTier .. "/" .. #GameConfig.RIG_TIERS
+		setHeader("Quarry", "QUARRY BOULDERS", "Tier " .. profile.rigTier .. "/" .. #GameConfig.RIG_TIERS)
 
 		for _, rigDef in ipairs(GameConfig.RIG_TIERS) do
 			local owned = profile.rigTier >= rigDef.tier
 			local isNext = profile.rigTier + 1 == rigDef.tier
 			local card = UiKit.makeFrame({
-				size = UDim2.new(1, -8, 0, 74),
-				color = UiKit.Colors.CardBg,
-				radius = 12,
+				size = UDim2.new(1, 0, 0, 78),
+				color = if owned then Color3.fromRGB(238, 252, 240) else UiKit.Colors.CardBg,
+				radius = 14,
+				strokeColor = if isNext then UiKit.Colors.Power elseif owned then UiKit.Colors.Cash else UiKit.Colors.StrokeSoft,
+				strokeThickness = if isNext then 2.5 else 2,
 				parent = body,
 			})
 
+			local boulderBadge = UiKit.makeFrame({
+				size = UDim2.fromOffset(48, 48),
+				position = UDim2.fromOffset(14, 15),
+				color = rigDef.color,
+				radius = 14,
+				strokeThickness = 2,
+				gloss = true,
+				parent = card,
+			})
 			UiKit.makeLabel({
-				size = UDim2.new(0.62, 0, 0, 28),
-				position = UDim2.fromOffset(14, 8),
-				text = string.format("Tier %d: %s", rigDef.tier, rigDef.name),
-				color = if owned then UiKit.Colors.Cash else UiKit.Colors.TextMain,
+				size = UDim2.fromScale(1, 1),
+				text = "T" .. rigDef.tier,
+				color = UiKit.Colors.TextOnColor,
+				textSize = 16,
+				textStroke = true,
+				parent = boulderBadge,
+			})
+
+			UiKit.makeLabel({
+				size = UDim2.new(1, -250, 0, 26),
+				position = UDim2.fromOffset(74, 12),
+				text = rigDef.name,
+				color = UiKit.Colors.TextMain,
 				textSize = 18,
 				alignX = Enum.TextXAlignment.Left,
 				parent = card,
 			})
-			UiKit.makeLabel({
-				size = UDim2.new(0.62, 0, 0, 24),
-				position = UDim2.fromOffset(14, 38),
-				text = string.format("Base Training Rate: +%.1f Power/sec", rigDef.powerPerSec),
-				color = UiKit.Colors.Power,
-				font = Enum.Font.GothamBold,
-				textSize = 14,
-				alignX = Enum.TextXAlignment.Left,
+			UiKit.makePill({
+				height = 24,
+				position = UDim2.fromOffset(74, 42),
+				text = string.format("+%s Power/sec", DrillMath.formatNumber(rigDef.powerPerSec)),
+				color = Color3.fromRGB(255, 244, 218),
+				textColor = UiKit.Colors.PowerDark,
+				strokeColor = UiKit.Colors.Power,
+				strokeThickness = 1.5,
+				textSize = 12,
+				paddingX = 10,
 				parent = card,
 			})
 
-			local btnText = if owned then "OWNED" elseif isNext then ("Upgrade $" .. DrillMath.formatNumber(rigDef.cost)) else ("Locked ($" .. DrillMath.formatNumber(rigDef.cost) .. ")")
+			local btnText = if owned
+				then "OWNED"
+				elseif isNext then ("$" .. DrillMath.formatNumber(rigDef.cost))
+				else ("$" .. DrillMath.formatNumber(rigDef.cost))
 			local canBuy = isNext and profile.cash >= rigDef.cost
+			local btnColor = if owned
+				then UiKit.Colors.Cash
+				elseif canBuy then UiKit.Colors.Power
+				else UiKit.Colors.Disabled
+
 			local btn = UiKit.makeButton({
-				size = UDim2.fromOffset(164, 42),
-				position = UDim2.new(1, -12, 0.5, 0),
+				size = UDim2.fromOffset(148, 42),
+				position = UDim2.new(1, -14, 0.5, 0),
 				anchorPoint = Vector2.new(1, 0.5),
 				text = btnText,
-				color = if owned then Color3.fromRGB(52, 84, 62) elseif canBuy then UiKit.Colors.Power else Color3.fromRGB(70, 74, 88),
-				textColor = if canBuy then Color3.fromRGB(24, 18, 8) else UiKit.Colors.TextMain,
+				color = btnColor,
+				textColor = if (owned or canBuy) then UiKit.Colors.TextOnColor else UiKit.Colors.TextMain,
 				textSize = 15,
+				radius = 12,
 				parent = card,
 			})
 			btn.Activated:Connect(function()
@@ -614,58 +983,100 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 	local function renderIndex(state: { [string]: any })
 		local profile = state.profile
 		local uniqueCount = state.uniqueIndexCount or 0
+		local totalFinds = #GameConfig.FINDS
 		local bonus = DrillMath.getIndexLuckBonus(uniqueCount)
-		titleLbl.Text = "MUSEUM INDEX"
-		subtitleLbl.Text = string.format("%d/%d Discovered (+%d%% Luck)", uniqueCount, #GameConfig.FINDS, math.floor(bonus * 100))
+		setHeader("Index", "MUSEUM INDEX", string.format("%d/%d (+%d%% Luck)", uniqueCount, totalFinds, math.floor(bonus * 100)))
 
 		local mileCard = UiKit.makeFrame({
-			size = UDim2.new(1, -8, 0, 56),
-			color = UiKit.Colors.CardBg,
-			radius = 12,
+			size = UDim2.new(1, 0, 0, 74),
+			color = UiKit.Colors.CardTint,
+			radius = 14,
+			strokeColor = UiKit.Colors.StrokeSoft,
+			strokeThickness = 2,
 			parent = body,
 		})
 		UiKit.makeLabel({
-			size = UDim2.new(1, -24, 1, 0),
-			position = UDim2.fromOffset(12, 0),
-			text = "Milestones: 6 (+15% Luck)  |  12 (+35%)  |  18 (+70%)  |  24 (+125%)",
-			color = UiKit.Colors.Luck,
+			size = UDim2.new(1, -24, 0, 24),
+			position = UDim2.fromOffset(12, 8),
+			text = "Luck Milestones:  6 (+15%)   •   12 (+35%)   •   18 (+70%)   •   24 (+125%)",
+			color = UiKit.Colors.LuckDark,
 			font = Enum.Font.GothamBold,
-			textSize = 14,
+			textSize = 13,
 			parent = mileCard,
 		})
 
+		local barTrack = UiKit.makeFrame({
+			size = UDim2.new(1, -28, 0, 18),
+			position = UDim2.fromOffset(14, 40),
+			color = Color3.fromRGB(224, 210, 186),
+			radius = 9,
+			strokeColor = UiKit.Colors.StrokeSoft,
+			strokeThickness = 1.5,
+			parent = mileCard,
+		})
+		barTrack.ClipsDescendants = true
+		local pct = math.clamp(uniqueCount / math.max(1, totalFinds), 0, 1)
+		if pct > 0 then
+			UiKit.makeFrame({
+				size = UDim2.fromScale(pct, 1),
+				color = UiKit.Colors.Luck,
+				radius = 9,
+				stroke = false,
+				gloss = true,
+				parent = barTrack,
+			})
+		end
+
 		local gridHolder = Instance.new("Frame")
-		gridHolder.Size = UDim2.new(1, -8, 0, 520)
+		gridHolder.Size = UDim2.new(1, 0, 0, 0)
+		gridHolder.AutomaticSize = Enum.AutomaticSize.Y
 		gridHolder.BackgroundTransparency = 1
 		gridHolder.Parent = body
 		local grid = Instance.new("UIGridLayout")
-		grid.CellSize = UDim2.fromOffset(172, 74)
+		grid.CellSize = UDim2.new(0.25, -6, 0, 82)
 		grid.CellPadding = UDim2.fromOffset(8, 8)
+		grid.SortOrder = Enum.SortOrder.LayoutOrder
 		grid.Parent = gridHolder
 
-		for _, findDef in ipairs(GameConfig.FINDS) do
+		for idx, findDef in ipairs(GameConfig.FINDS) do
 			local found = profile.discovered[findDef.id] == true
 			local rarityDef = GameConfig.RARITIES[findDef.rarity] or GameConfig.RARITIES.Common
 			local tile = UiKit.makeFrame({
-				size = UDim2.fromOffset(172, 74),
-				color = if found then UiKit.Colors.CardBg else Color3.fromRGB(26, 28, 38),
-				radius = 10,
+				size = UDim2.fromOffset(160, 82),
+				color = if found then UiKit.Colors.CardBg else UiKit.Colors.CardTint,
+				radius = 12,
+				strokeColor = if found then rarityDef.color else UiKit.Colors.StrokeSoft,
+				strokeThickness = if found then 2.5 else 1.5,
 				parent = gridHolder,
 			})
+			tile.LayoutOrder = idx
+			tile.ClipsDescendants = true
+
+			if found then
+				UiKit.makeFrame({
+					size = UDim2.new(1, 0, 0, 6),
+					color = rarityDef.color,
+					stroke = false,
+					parent = tile,
+				})
+			end
+
 			UiKit.makeLabel({
-				size = UDim2.new(1, -12, 0, 36),
-				position = UDim2.fromOffset(6, 6),
+				size = UDim2.new(1, -12, 0, 34),
+				position = UDim2.fromOffset(6, 10),
 				text = if found then findDef.name else "???",
-				color = if found then rarityDef.color else UiKit.Colors.TextMuted,
+				color = if found then UiKit.Colors.TextMain else UiKit.Colors.TextMuted,
 				textSize = 14,
+				truncate = true,
 				parent = tile,
 			})
+
 			local oneInStr = DrillMath.formatOneIn(DrillMath.computeBaseOneIn(findDef.id, "Normal"))
 			UiKit.makeLabel({
-				size = UDim2.new(1, -12, 0, 24),
-				position = UDim2.fromOffset(6, 42),
+				size = UDim2.new(1, -12, 0, 28),
+				position = UDim2.fromOffset(6, 46),
 				text = string.format("%s • %s\n%s", findDef.rarity, oneInStr, findDef.stratumId),
-				color = UiKit.Colors.TextMuted,
+				color = if found then UiKit.darken(rarityDef.color, 0.25) else UiKit.Colors.TextMuted,
 				font = Enum.Font.GothamBold,
 				textSize = 10,
 				parent = tile,
@@ -679,64 +1090,148 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		local nextMult = DrillMath.getRebirthMultiplier(profile.rebirths + 1)
 		local cost = DrillMath.getRebirthCost(profile.rebirths)
 		local reqDepth = GameConfig.REBIRTH.minBestDepth
-		titleLbl.Text = "REBIRTH ALTAR"
-		subtitleLbl.Text = string.format("Rebirths: %d (%.1fx)", profile.rebirths, curMult)
+		setHeader("Rebirth", "REBIRTH ALTAR", string.format("Rebirths: %d (%.1fx)", profile.rebirths, curMult))
 
 		local card = UiKit.makeFrame({
-			size = UDim2.new(1, -8, 0, 290),
+			size = UDim2.new(1, 0, 0, 344),
 			color = UiKit.Colors.CardBg,
-			radius = 14,
+			radius = 16,
+			strokeColor = UiKit.Colors.Purple,
+			strokeThickness = 2.5,
 			parent = body,
 		})
 
-		UiKit.makeLabel({
-			size = UDim2.new(1, -24, 0, 36),
-			position = UDim2.fromOffset(12, 16),
-			text = string.format("Ascend to Rebirth #%d (%.1fx -> %.1fx Cash & Power!)", profile.rebirths + 1, curMult, nextMult),
-			color = UiKit.Colors.Purple,
-			textSize = 20,
+		local multBanner = UiKit.makeFrame({
+			size = UDim2.new(1, -24, 0, 48),
+			position = UDim2.fromOffset(12, 12),
+			color = Color3.fromRGB(244, 232, 255),
+			radius = 12,
+			strokeColor = UiKit.Colors.Purple,
+			strokeThickness = 2,
 			parent = card,
 		})
-
 		UiKit.makeLabel({
-			size = UDim2.new(1, -36, 0, 68),
-			position = UDim2.fromOffset(18, 62),
-			text = "Resets Cash, Power, Quarry Boulder, Bits, and Bag Finds.\nKEEPS your Museum Index discoveries, Unlocked Pedestal Slots, and GamePasses!",
-			color = UiKit.Colors.TextMuted,
+			size = UDim2.fromScale(1, 1),
+			text = string.format("Ascend to Rebirth #%d   (%.1fx  →  %.1fx Cash & Power)", profile.rebirths + 1, curMult, nextMult),
+			color = Color3.fromRGB(116, 46, 186),
+			textSize = 18,
+			parent = multBanner,
+		})
+
+		-- Keeps vs Resets summary columns
+		local resetBox = UiKit.makeFrame({
+			size = UDim2.new(0.5, -18, 0, 74),
+			position = UDim2.fromOffset(12, 72),
+			color = Color3.fromRGB(255, 240, 236),
+			radius = 12,
+			strokeColor = UiKit.Colors.Danger,
+			strokeThickness = 1.5,
+			parent = card,
+		})
+		UiKit.makeLabel({
+			size = UDim2.new(1, -16, 1, -8),
+			position = UDim2.fromOffset(8, 4),
+			text = "RESETS:\nCash, Power, Quarry, Bits & Bag",
+			color = UiKit.darken(UiKit.Colors.Danger, 0.2),
 			font = Enum.Font.GothamBold,
-			textSize = 15,
-			parent = card,
+			textSize = 12,
+			parent = resetBox,
 		})
 
+		local keepBox = UiKit.makeFrame({
+			size = UDim2.new(0.5, -18, 0, 74),
+			position = UDim2.new(0.5, 6, 0, 72),
+			color = Color3.fromRGB(234, 250, 236),
+			radius = 12,
+			strokeColor = UiKit.Colors.Cash,
+			strokeThickness = 1.5,
+			parent = card,
+		})
+		UiKit.makeLabel({
+			size = UDim2.new(1, -16, 1, -8),
+			position = UDim2.fromOffset(8, 4),
+			text = "KEEPS FOREVER:\nIndex, Pedestal Slots & Passes",
+			color = UiKit.Colors.CashDark,
+			font = Enum.Font.GothamBold,
+			textSize = 12,
+			parent = keepBox,
+		})
+
+		-- Requirement progress bars
 		local hasCash = profile.cash >= cost
+		local cashPct = math.clamp(profile.cash / math.max(1, cost), 0, 1)
+		local req1 = UiKit.makeFrame({
+			size = UDim2.new(1, -24, 0, 36),
+			position = UDim2.fromOffset(12, 160),
+			color = UiKit.Colors.CardTint,
+			radius = 10,
+			strokeColor = if hasCash then UiKit.Colors.Cash else UiKit.Colors.StrokeSoft,
+			strokeThickness = 2,
+			parent = card,
+		})
+		req1.ClipsDescendants = true
+		if cashPct > 0 then
+			local fill = UiKit.makeFrame({
+				size = UDim2.fromScale(cashPct, 1),
+				color = if hasCash then Color3.fromRGB(210, 246, 214) else Color3.fromRGB(255, 224, 198),
+				stroke = false,
+				parent = req1,
+			})
+			fill.ZIndex = 1
+		end
+		local req1Lbl = UiKit.makeLabel({
+			size = UDim2.new(1, -20, 1, 0),
+			position = UDim2.fromOffset(10, 0),
+			text = string.format("Cash: $%s / $%s  (%s)", DrillMath.formatNumber(profile.cash), DrillMath.formatNumber(cost), if hasCash then "READY!" else "Need More"),
+			color = if hasCash then UiKit.Colors.CashDark else UiKit.Colors.TextMain,
+			font = Enum.Font.GothamBold,
+			textSize = 14,
+			parent = req1,
+		})
+		req1Lbl.ZIndex = 2
+
 		local hasDepth = profile.bestDepth >= reqDepth
-		UiKit.makeLabel({
-			size = UDim2.new(1, -24, 0, 28),
-			position = UDim2.fromOffset(12, 144),
-			text = string.format("Requirement 1: $%s Cash (%s)", DrillMath.formatNumber(cost), if hasCash then "READY" else "Need More"),
-			color = if hasCash then UiKit.Colors.Cash else UiKit.Colors.Danger,
-			font = Enum.Font.GothamBold,
-			textSize = 16,
+		local depthPct = math.clamp(profile.bestDepth / math.max(1, reqDepth), 0, 1)
+		local req2 = UiKit.makeFrame({
+			size = UDim2.new(1, -24, 0, 36),
+			position = UDim2.fromOffset(12, 206),
+			color = UiKit.Colors.CardTint,
+			radius = 10,
+			strokeColor = if hasDepth then UiKit.Colors.Cash else UiKit.Colors.StrokeSoft,
+			strokeThickness = 2,
 			parent = card,
 		})
-		UiKit.makeLabel({
-			size = UDim2.new(1, -24, 0, 28),
-			position = UDim2.fromOffset(12, 176),
-			text = string.format("Requirement 2: %dm Best Depth (Current: %dm)", reqDepth, profile.bestDepth),
-			color = if hasDepth then UiKit.Colors.Cash else UiKit.Colors.Danger,
+		req2.ClipsDescendants = true
+		if depthPct > 0 then
+			local fill2 = UiKit.makeFrame({
+				size = UDim2.fromScale(depthPct, 1),
+				color = if hasDepth then Color3.fromRGB(210, 246, 214) else Color3.fromRGB(216, 236, 255),
+				stroke = false,
+				parent = req2,
+			})
+			fill2.ZIndex = 1
+		end
+		local req2Lbl = UiKit.makeLabel({
+			size = UDim2.new(1, -20, 1, 0),
+			position = UDim2.fromOffset(10, 0),
+			text = string.format("Best Depth: %dm / %dm  (%s)", profile.bestDepth, reqDepth, if hasDepth then "READY!" else "Drill Deeper"),
+			color = if hasDepth then UiKit.Colors.CashDark else UiKit.Colors.TextMain,
 			font = Enum.Font.GothamBold,
-			textSize = 16,
-			parent = card,
+			textSize = 14,
+			parent = req2,
 		})
+		req2Lbl.ZIndex = 2
 
 		local canRebirth = hasCash and hasDepth
 		local rebBtn = UiKit.makeButton({
-			size = UDim2.fromOffset(240, 48),
-			position = UDim2.new(0.5, 0, 1, -22),
+			size = UDim2.fromOffset(250, 50),
+			position = UDim2.new(0.5, 0, 1, -20),
 			anchorPoint = Vector2.new(0.5, 1),
 			text = "REBIRTH NOW",
-			color = if canRebirth then UiKit.Colors.Purple else Color3.fromRGB(70, 74, 88),
+			color = if canRebirth then UiKit.Colors.Purple else UiKit.Colors.Disabled,
+			textColor = if canRebirth then UiKit.Colors.TextOnColor else UiKit.Colors.TextMain,
 			textSize = 19,
+			radius = 14,
 			parent = card,
 		})
 		rebBtn.Activated:Connect(function()
@@ -748,33 +1243,36 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 	local function renderStore(state: { [string]: any })
 		local profile = state.profile
-		titleLbl.Text = "PASSES & BOOSTS STORE"
-		subtitleLbl.Text = "Placeholder Hooks Ready"
+		setHeader("Store", "PASSES & BOOSTS", "Upgrades")
+
+		makeSectionHeader(body, "Permanent Passes", UiKit.Colors.TextMain)
 
 		for key, info in pairs(GameConfig.MONETIZATION.GamePasses) do
 			local owned = (profile.passes :: any)[key] == true
 			local card = UiKit.makeFrame({
-				size = UDim2.new(1, -8, 0, 82),
-				color = UiKit.Colors.CardBg,
-				radius = 12,
+				size = UDim2.new(1, 0, 0, 82),
+				color = if owned then Color3.fromRGB(238, 252, 240) else UiKit.Colors.CardBg,
+				radius = 14,
+				strokeColor = if owned then UiKit.Colors.Cash else UiKit.Colors.StrokeSoft,
+				strokeThickness = 2,
 				parent = body,
 			})
 			UiKit.makeLabel({
-				size = UDim2.new(0.65, 0, 0, 28),
+				size = UDim2.new(1, -196, 0, 26),
 				position = UDim2.fromOffset(14, 10),
-				text = info.name .. if owned then " [ACTIVE]" else "",
-				color = if owned then UiKit.Colors.Cash else UiKit.Colors.Power,
+				text = info.name .. if owned then "  [ACTIVE]" else "",
+				color = if owned then UiKit.Colors.CashDark else UiKit.Colors.TextMain,
 				textSize = 18,
 				alignX = Enum.TextXAlignment.Left,
 				parent = card,
 			})
 			UiKit.makeLabel({
-				size = UDim2.new(0.65, 0, 0, 36),
+				size = UDim2.new(1, -196, 0, 36),
 				position = UDim2.fromOffset(14, 38),
 				text = info.description,
 				color = UiKit.Colors.TextMuted,
 				font = Enum.Font.GothamBold,
-				textSize = 13,
+				textSize = 12,
 				alignX = Enum.TextXAlignment.Left,
 				parent = card,
 			})
@@ -785,12 +1283,13 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				else (info.priceRobux .. " Robux")
 
 			local btn = UiKit.makeButton({
-				size = UDim2.fromOffset(165, 42),
+				size = UDim2.fromOffset(164, 42),
 				position = UDim2.new(1, -12, 0.5, 0),
 				anchorPoint = Vector2.new(1, 0.5),
 				text = btnLabel,
-				color = if owned then Color3.fromRGB(52, 84, 62) else UiKit.Colors.Purple,
+				color = if owned then UiKit.Colors.Cash else UiKit.Colors.Purple,
 				textSize = 14,
+				radius = 12,
 				parent = card,
 			})
 			btn.Activated:Connect(function()
@@ -798,39 +1297,44 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			end)
 		end
 
+		makeSectionHeader(body, "Instant Boosts", UiKit.Colors.TextMain)
+
 		for key, info in pairs(GameConfig.MONETIZATION.DevProducts) do
 			local card = UiKit.makeFrame({
-				size = UDim2.new(1, -8, 0, 82),
+				size = UDim2.new(1, 0, 0, 82),
 				color = UiKit.Colors.CardBg,
-				radius = 12,
+				radius = 14,
+				strokeColor = UiKit.Colors.StrokeSoft,
+				strokeThickness = 2,
 				parent = body,
 			})
 			UiKit.makeLabel({
-				size = UDim2.new(0.65, 0, 0, 28),
+				size = UDim2.new(1, -196, 0, 26),
 				position = UDim2.fromOffset(14, 10),
 				text = info.name,
-				color = UiKit.Colors.Luck,
+				color = UiKit.Colors.LuckDark,
 				textSize = 18,
 				alignX = Enum.TextXAlignment.Left,
 				parent = card,
 			})
 			UiKit.makeLabel({
-				size = UDim2.new(0.65, 0, 0, 36),
+				size = UDim2.new(1, -196, 0, 36),
 				position = UDim2.fromOffset(14, 38),
 				text = info.description,
 				color = UiKit.Colors.TextMuted,
 				font = Enum.Font.GothamBold,
-				textSize = 13,
+				textSize = 12,
 				alignX = Enum.TextXAlignment.Left,
 				parent = card,
 			})
 			local btn = UiKit.makeButton({
-				size = UDim2.fromOffset(165, 42),
+				size = UDim2.fromOffset(164, 42),
 				position = UDim2.new(1, -12, 0.5, 0),
 				anchorPoint = Vector2.new(1, 0.5),
-				text = if info.id == 0 then "Dev Restock (" .. info.priceRobux .. " R$)" else (info.priceRobux .. " Robux"),
+				text = if info.id == 0 then ("Dev Restock (" .. info.priceRobux .. " R$)") else (info.priceRobux .. " Robux"),
 				color = UiKit.Colors.Accent,
 				textSize = 14,
+				radius = 12,
 				parent = card,
 			})
 			btn.Activated:Connect(function()
@@ -839,7 +1343,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		end
 	end
 
-	local function refresh(state: { [string]: any })
+	refresh = function(state: { [string]: any })
 		lastState = state
 		if not activeTab or not backdrop.Visible then
 			return
@@ -860,6 +1364,14 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		end
 	end
 
+	local function updateTimer(state: { [string]: any })
+		lastState = state
+		if activeTab == "BitShop" and backdrop.Visible then
+			local shop = state.shop or { secondsLeft = 0 }
+			subtitleLbl.Text = "Restock " .. formatTimer(shop.secondsLeft or 0)
+		end
+	end
+
 	local function open(tabName: string, state: { [string]: any }, slotOverride: number?)
 		if slotOverride then
 			selectedSlot = slotOverride
@@ -868,15 +1380,22 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			close()
 			return
 		end
+		local wasClosed = not backdrop.Visible
 		activeTab = tabName
 		backdrop.Visible = true
+		body.CanvasPosition = Vector2.zero
 		refresh(state)
+		if wasClosed then
+			windowScale.Scale = 0.90
+			TweenService:Create(windowScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		end
 	end
 
 	return {
 		open = open,
 		close = close,
 		refresh = refresh,
+		updateTimer = updateTimer,
 		isOpen = function()
 			return backdrop.Visible
 		end,

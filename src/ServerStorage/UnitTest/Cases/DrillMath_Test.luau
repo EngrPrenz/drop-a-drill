@@ -8,10 +8,16 @@ return function(t)
 	-- Zero power still reaches into Topsoil so new players can always excavate.
 	t.test("zero power reaches topsoil depth", function()
 		local depth = DrillMath.computeDepth(0, 0.5, GameConfig.DRILL_BITS[1], 0, false)
-		expect.truthy(depth >= 1 and depth <= 50)
+		expect.truthy(depth >= 1 and depth <= GameConfig.STRATA[1].maxDepth)
 	end)
 
-	-- Massive power is clamped to GameConfig.MAX_DEPTH (2000m).
+	-- Early power keeps players in Topsoil so the grind to deeper strata takes investment.
+	t.test("early power stays in topsoil", function()
+		local depth = DrillMath.computeDepth(100, 0.5, GameConfig.DRILL_BITS[1], 0, false)
+		expect.truthy(depth > 20 and depth < GameConfig.STRATA[1].maxDepth)
+	end)
+
+	-- Massive power is clamped to GameConfig.MAX_DEPTH (100000m).
 	t.test("clamps depth to MAX_DEPTH", function()
 		local depth = DrillMath.computeDepth(1e9, 1.0, GameConfig.DRILL_BITS[8], 5, true)
 		expect.equal(depth, GameConfig.MAX_DEPTH)
@@ -24,16 +30,16 @@ return function(t)
 		expect.truthy(high > low)
 	end)
 
-	-- Breaching 150m unlocks Topsoil, Shale, and Sandstone.
+	-- Breaching Sandstone minDepth + 20 unlocks Topsoil, Shale, and Sandstone.
 	t.test("getBreachedStrata returns all strata up to depth", function()
-		local breached = DrillMath.getBreachedStrata(150)
+		local breached = DrillMath.getBreachedStrata(GameConfig.STRATA[3].minDepth + 20)
 		expect.equal(#breached, 3)
 		expect.equal(breached[3].id, "Sandstone")
 	end)
 
 	-- Effective luck multiplies deepest stratum, bit luck, index bonus, and 2x pass.
 	t.test("computes effective luck multiplicatively", function()
-		local breached = DrillMath.getBreachedStrata(150) -- Sandstone = 2.5x
+		local breached = DrillMath.getBreachedStrata(GameConfig.STRATA[3].minDepth + 20) -- Sandstone = 2.5x
 		local bit = GameConfig.BitsById.iron_spiral -- 1.6x
 		local luck = DrillMath.computeEffectiveLuck(breached, bit, 6, true) -- index 6 = +15% -> 1.15x, pass 2x
 		expect.near(luck, 2.5 * 1.6 * 1.15 * 2.0, 1e-5)
@@ -81,6 +87,13 @@ return function(t)
 		expect.equal(DrillMath.formatOneIn(1250000), "1 in 1,250,000")
 	end)
 
+	-- formatMeters formats depth meters with comma thousands separators.
+	t.test("formats meters with commas", function()
+		expect.equal(DrillMath.formatMeters(0), "0m")
+		expect.equal(DrillMath.formatMeters(1500), "1,500m")
+		expect.equal(DrillMath.formatMeters(100000), "100,000m")
+	end)
+
 	-- computeBaseOneIn increases for rarer tiers and scales with mutation rarity.
 	t.test("computeBaseOneIn scales by rarity and mutation", function()
 		local commonOneIn = DrillMath.computeBaseOneIn("clay_pottery", "Normal")
@@ -96,7 +109,7 @@ return function(t)
 
 	-- computeRollOneIn improves (decreases) for rare items as effectiveLuck increases.
 	t.test("computeRollOneIn improves rare odds with higher luck", function()
-		local breached = DrillMath.getBreachedStrata(2000) -- All 8 strata
+		local breached = DrillMath.getBreachedStrata(GameConfig.MAX_DEPTH) -- All 8 strata
 		local lowLuckOneIn = DrillMath.computeRollOneIn("core_star_gem", "Normal", breached, 1.0, 0)
 		local highLuckOneIn = DrillMath.computeRollOneIn("core_star_gem", "Normal", breached, 65.0, 0)
 		expect.truthy(highLuckOneIn < lowLuckOneIn)

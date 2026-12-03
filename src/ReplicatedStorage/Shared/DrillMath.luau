@@ -58,7 +58,7 @@ function DrillMath.computeDepth(
 	local passMult = if has2xPower then 2 else 1
 	local effectivePower = math.max(0, power) * rebirthMult * passMult * timingMult * bitDef.depthMult
 
-	local rawDepth = 22 + 175 * (math.log10(1 + effectivePower * 0.25) ^ 1.55)
+	local rawDepth = 18 + 8.5 * (effectivePower ^ 0.42)
 	return math.floor(DrillMath.clamp(rawDepth, 1, GameConfig.MAX_DEPTH) + 0.5)
 end
 
@@ -314,10 +314,8 @@ function DrillMath.formatNumber(value: number): string
 	end
 end
 
-function DrillMath.formatOneIn(oneIn: number): string
-	local rounded = math.max(1, math.floor(oneIn + 0.5))
-	local str = tostring(rounded)
-	local formatted = str
+local function formatWithCommas(n: number): string
+	local formatted = tostring(n)
 	while true do
 		local updated, k = string.gsub(formatted, "^(-?%d+)(%d%d%d)", "%1,%2")
 		formatted = updated
@@ -325,7 +323,17 @@ function DrillMath.formatOneIn(oneIn: number): string
 			break
 		end
 	end
-	return "1 in " .. formatted
+	return formatted
+end
+
+function DrillMath.formatOneIn(oneIn: number): string
+	local rounded = math.max(1, math.floor(oneIn + 0.5))
+	return "1 in " .. formatWithCommas(rounded)
+end
+
+function DrillMath.formatMeters(meters: number): string
+	local rounded = math.max(0, math.floor(meters + 0.5))
+	return formatWithCommas(rounded) .. "m"
 end
 
 return DrillMath
