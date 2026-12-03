@@ -15,7 +15,9 @@ local UiKit = require(ClientModules:WaitForChild("UiKit"))
 local CutawayDirector = require(ClientModules:WaitForChild("CutawayDirector"))
 local Modals = require(ClientModules:WaitForChild("Modals"))
 local TrainingAnimator = require(ClientModules:WaitForChild("TrainingAnimator"))
+local StratumSignController = require(ClientModules:WaitForChild("StratumSignController"))
 TrainingAnimator.start()
+StratumSignController.start()
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local StateSync = Remotes:WaitForChild("StateSync") :: RemoteEvent
@@ -34,11 +36,11 @@ screenGui.ResetOnSpawn = false
 screenGui.IgnoreGuiInset = true
 screenGui.Parent = playerGui
 
--- Toast stack
+-- Toast stack below Top QuickNav
 local toastHolder = Instance.new("Frame")
 toastHolder.Name = "ToastHolder"
-toastHolder.Size = UDim2.fromOffset(400, 180)
-toastHolder.Position = UDim2.new(0.5, 0, 0, 86)
+toastHolder.Size = UDim2.fromOffset(440, 160)
+toastHolder.Position = UDim2.new(0.5, 0, 0, 68)
 toastHolder.AnchorPoint = Vector2.new(0.5, 0)
 toastHolder.BackgroundTransparency = 1
 toastHolder.Parent = screenGui
@@ -47,90 +49,312 @@ toastLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 toastLayout.Padding = UDim.new(0, 6)
 toastLayout.Parent = toastHolder
 
--- Top Stats Bar
-local topBar = UiKit.makeFrame({
-	name = "TopBar",
-	size = UDim2.fromOffset(740, 58),
-	position = UDim2.new(0.5, 0, 0, 14),
-	anchorPoint = Vector2.new(0.5, 0),
-	color = UiKit.Colors.PanelBg,
-	radius = 16,
-	parent = screenGui,
-})
+-- 1. Top-Center Quick-Warp Bar (Grow a Garden signature)
+local quickNav = Instance.new("Frame")
+quickNav.Name = "QuickNav"
+quickNav.Size = UDim2.fromOffset(0, 46)
+quickNav.AutomaticSize = Enum.AutomaticSize.X
+quickNav.Position = UDim2.new(0.5, 0, 0, 12)
+quickNav.AnchorPoint = Vector2.new(0.5, 0)
+quickNav.BackgroundTransparency = 1
+quickNav.Parent = screenGui
+local quickLayout = Instance.new("UIListLayout")
+quickLayout.FillDirection = Enum.FillDirection.Horizontal
+quickLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+quickLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+quickLayout.SortOrder = Enum.SortOrder.LayoutOrder
+quickLayout.Padding = UDim.new(0, 10)
+quickLayout.Parent = quickNav
 
-local cashLbl = UiKit.makeLabel({
-	size = UDim2.fromOffset(175, 50),
-	position = UDim2.fromOffset(14, 4),
-	text = "$0",
-	color = UiKit.Colors.Cash,
-	textSize = 21,
-	alignX = Enum.TextXAlignment.Left,
-	parent = topBar,
-})
-local powerLbl = UiKit.makeLabel({
-	size = UDim2.fromOffset(175, 50),
-	position = UDim2.fromOffset(195, 4),
-	text = "Power: 0",
+-- 2. Left-Edge Compact Cozy Menu Rail
+local sideRail = Instance.new("Frame")
+sideRail.Name = "SideRail"
+sideRail.Size = UDim2.fromOffset(66, 0)
+sideRail.AutomaticSize = Enum.AutomaticSize.Y
+sideRail.Position = UDim2.new(0, 14, 0.5, -12)
+sideRail.AnchorPoint = Vector2.new(0, 0.5)
+sideRail.BackgroundTransparency = 1
+sideRail.Parent = screenGui
+local sideLayout = Instance.new("UIListLayout")
+sideLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+sideLayout.SortOrder = Enum.SortOrder.LayoutOrder
+sideLayout.Padding = UDim.new(0, 10)
+sideLayout.Parent = sideRail
+
+-- 3. Bottom-Left Cozy Currency Stack
+local statStack = Instance.new("Frame")
+statStack.Name = "StatStack"
+statStack.Size = UDim2.fromOffset(0, 0)
+statStack.AutomaticSize = Enum.AutomaticSize.XY
+statStack.Position = UDim2.new(0, 16, 1, -16)
+statStack.AnchorPoint = Vector2.new(0, 1)
+statStack.BackgroundTransparency = 1
+statStack.Parent = screenGui
+local statLayout = Instance.new("UIListLayout")
+statLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+statLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+statLayout.SortOrder = Enum.SortOrder.LayoutOrder
+statLayout.Padding = UDim.new(0, 8)
+statLayout.Parent = statStack
+
+local powerRow = Instance.new("Frame")
+powerRow.Name = "PowerRow"
+powerRow.Size = UDim2.fromOffset(0, 36)
+powerRow.AutomaticSize = Enum.AutomaticSize.X
+powerRow.BackgroundTransparency = 1
+powerRow.LayoutOrder = 1
+powerRow.Parent = statStack
+local powerRowLayout = Instance.new("UIListLayout")
+powerRowLayout.FillDirection = Enum.FillDirection.Horizontal
+powerRowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+powerRowLayout.SortOrder = Enum.SortOrder.LayoutOrder
+powerRowLayout.Padding = UDim.new(0, 6)
+powerRowLayout.Parent = powerRow
+
+local powerPill = UiKit.makeFrame({
+	name = "PowerPill",
+	size = UDim2.fromOffset(0, 36),
 	color = UiKit.Colors.Power,
-	textSize = 20,
-	alignX = Enum.TextXAlignment.Left,
-	parent = topBar,
+	radius = 18,
+	gloss = true,
+	parent = powerRow,
 })
-local cpsLbl = UiKit.makeLabel({
-	size = UDim2.fromOffset(165, 50),
-	position = UDim2.fromOffset(375, 4),
+powerPill.AutomaticSize = Enum.AutomaticSize.X
+powerPill.LayoutOrder = 1
+UiKit.addPadding(powerPill, 0, 12, 0, 6)
+local powerInnerLayout = Instance.new("UIListLayout")
+powerInnerLayout.FillDirection = Enum.FillDirection.Horizontal
+powerInnerLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+powerInnerLayout.SortOrder = Enum.SortOrder.LayoutOrder
+powerInnerLayout.Padding = UDim.new(0, 7)
+powerInnerLayout.Parent = powerPill
+
+local pwrBadge = UiKit.makeFrame({
+	size = UDim2.fromOffset(36, 24),
+	color = Color3.fromRGB(218, 126, 14),
+	radius = 12,
+	stroke = false,
+	parent = powerPill,
+})
+pwrBadge.LayoutOrder = 1
+UiKit.makeLabel({
+	size = UDim2.fromScale(1, 1),
+	text = "PWR",
+	color = UiKit.Colors.TextOnColor,
+	textSize = 11,
+	textStroke = true,
+	parent = pwrBadge,
+})
+local powerLbl = Instance.new("TextLabel")
+powerLbl.Name = "PowerValue"
+powerLbl.Size = UDim2.fromOffset(0, 32)
+powerLbl.AutomaticSize = Enum.AutomaticSize.X
+powerLbl.BackgroundTransparency = 1
+powerLbl.Text = "0"
+powerLbl.TextColor3 = UiKit.Colors.TextOnColor
+powerLbl.Font = Enum.Font.FredokaOne
+powerLbl.TextSize = 19
+powerLbl.LayoutOrder = 2
+powerLbl.Parent = powerPill
+UiKit.addStroke(powerLbl, 1.8, UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
+
+local rebirthChip, rebirthChipLbl = UiKit.makePill({
+	name = "RebirthChip",
+	height = 30,
+	text = "R1",
+	color = UiKit.Colors.Purple,
+	textColor = UiKit.Colors.TextOnColor,
+	strokeColor = UiKit.Colors.Stroke,
+	strokeThickness = 2,
+	textSize = 13,
+	textStroke = true,
+	parent = powerRow,
+})
+rebirthChip.LayoutOrder = 2
+rebirthChip.Visible = false
+
+local cashRow = Instance.new("Frame")
+cashRow.Name = "CashRow"
+cashRow.Size = UDim2.fromOffset(0, 44)
+cashRow.AutomaticSize = Enum.AutomaticSize.X
+cashRow.BackgroundTransparency = 1
+cashRow.LayoutOrder = 2
+cashRow.Parent = statStack
+local cashRowLayout = Instance.new("UIListLayout")
+cashRowLayout.FillDirection = Enum.FillDirection.Horizontal
+cashRowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+cashRowLayout.SortOrder = Enum.SortOrder.LayoutOrder
+cashRowLayout.Padding = UDim.new(0, 6)
+cashRowLayout.Parent = cashRow
+
+local cashPill = UiKit.makeFrame({
+	name = "CashPill",
+	size = UDim2.fromOffset(0, 44),
+	color = UiKit.Colors.Cash,
+	radius = 22,
+	gloss = true,
+	parent = cashRow,
+})
+cashPill.AutomaticSize = Enum.AutomaticSize.X
+cashPill.LayoutOrder = 1
+UiKit.addPadding(cashPill, 0, 14, 0, 6)
+local cashInnerLayout = Instance.new("UIListLayout")
+cashInnerLayout.FillDirection = Enum.FillDirection.Horizontal
+cashInnerLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+cashInnerLayout.SortOrder = Enum.SortOrder.LayoutOrder
+cashInnerLayout.Padding = UDim.new(0, 8)
+cashInnerLayout.Parent = cashPill
+
+local coinBadge = UiKit.makeFrame({
+	size = UDim2.fromOffset(30, 30),
+	color = Color3.fromRGB(255, 208, 48),
+	radius = 15,
+	strokeThickness = 2,
+	parent = cashPill,
+})
+coinBadge.LayoutOrder = 1
+UiKit.makeLabel({
+	size = UDim2.fromScale(1, 1),
+	text = "$",
+	color = UiKit.Colors.TextOnColor,
+	textSize = 18,
+	textStroke = true,
+	parent = coinBadge,
+})
+local cashLbl = Instance.new("TextLabel")
+cashLbl.Name = "CashValue"
+cashLbl.Size = UDim2.fromOffset(0, 40)
+cashLbl.AutomaticSize = Enum.AutomaticSize.X
+cashLbl.BackgroundTransparency = 1
+cashLbl.Text = "$0"
+cashLbl.TextColor3 = UiKit.Colors.TextOnColor
+cashLbl.Font = Enum.Font.FredokaOne
+cashLbl.TextSize = 23
+cashLbl.LayoutOrder = 2
+cashLbl.Parent = cashPill
+UiKit.addStroke(cashLbl, 2, UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
+
+local cpsChip, cpsLbl = UiKit.makePill({
+	name = "CpsChip",
+	height = 32,
 	text = "+$0/s",
-	color = UiKit.Colors.Luck,
-	textSize = 19,
-	alignX = Enum.TextXAlignment.Left,
-	parent = topBar,
-})
-local bitLbl = UiKit.makeLabel({
-	size = UDim2.fromOffset(185, 50),
-	position = UDim2.fromOffset(545, 4),
-	text = "Bit: Rust Auger",
-	color = UiKit.Colors.TextMain,
-	font = Enum.Font.GothamBold,
+	color = UiKit.Colors.PanelBg,
+	textColor = UiKit.Colors.CashDark,
+	strokeColor = UiKit.Colors.Stroke,
+	strokeThickness = 2,
 	textSize = 14,
-	alignX = Enum.TextXAlignment.Right,
-	parent = topBar,
+	textStroke = false,
+	parent = cashRow,
+})
+cpsChip.LayoutOrder = 2
+cpsChip.Visible = false
+
+-- 4. Bottom-Center Compact Bit & Auto Tray
+local bottomTray = Instance.new("Frame")
+bottomTray.Name = "BottomTray"
+bottomTray.Size = UDim2.fromOffset(0, 46)
+bottomTray.AutomaticSize = Enum.AutomaticSize.X
+bottomTray.Position = UDim2.new(0.5, 0, 1, -16)
+bottomTray.AnchorPoint = Vector2.new(0.5, 1)
+bottomTray.BackgroundTransparency = 1
+bottomTray.Parent = screenGui
+local trayLayout = Instance.new("UIListLayout")
+trayLayout.FillDirection = Enum.FillDirection.Horizontal
+trayLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+trayLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+trayLayout.SortOrder = Enum.SortOrder.LayoutOrder
+trayLayout.Padding = UDim.new(0, 8)
+trayLayout.Parent = bottomTray
+
+local bitBtn = Instance.new("TextButton")
+bitBtn.Name = "EquippedBitBtn"
+bitBtn.Size = UDim2.fromOffset(0, 44)
+bitBtn.AutomaticSize = Enum.AutomaticSize.X
+bitBtn.BackgroundColor3 = UiKit.Colors.PanelBg
+bitBtn.Text = ""
+bitBtn.AutoButtonColor = false
+bitBtn.BorderSizePixel = 0
+bitBtn.LayoutOrder = 1
+bitBtn.Parent = bottomTray
+UiKit.addCorner(bitBtn, 16)
+UiKit.addStroke(bitBtn, 2.5, UiKit.Colors.Stroke)
+UiKit.addGloss(bitBtn, 0.1)
+UiKit.addPadding(bitBtn, 0, 10, 0, 10)
+UiKit.attachSpring(bitBtn)
+
+local bitLayout = Instance.new("UIListLayout")
+bitLayout.FillDirection = Enum.FillDirection.Horizontal
+bitLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+bitLayout.SortOrder = Enum.SortOrder.LayoutOrder
+bitLayout.Padding = UDim.new(0, 8)
+bitLayout.Parent = bitBtn
+
+local bitDot = UiKit.makeFrame({
+	name = "BitDot",
+	size = UDim2.fromOffset(20, 20),
+	color = GameConfig.DRILL_BITS[1].color,
+	radius = 10,
+	strokeThickness = 2,
+	parent = bitBtn,
+})
+bitDot.LayoutOrder = 1
+local bitInnerDot = UiKit.makeFrame({
+	name = "BitCore",
+	size = UDim2.fromOffset(8, 8),
+	position = UDim2.fromScale(0.5, 0.5),
+	anchorPoint = Vector2.new(0.5, 0.5),
+	color = GameConfig.DRILL_BITS[1].accentColor,
+	radius = 4,
+	stroke = false,
+	parent = bitDot,
 })
 
--- Training Indicator Pill
+local bitLbl = Instance.new("TextLabel")
+bitLbl.Name = "BitName"
+bitLbl.Size = UDim2.fromOffset(0, 38)
+bitLbl.AutomaticSize = Enum.AutomaticSize.X
+bitLbl.BackgroundTransparency = 1
+bitLbl.Text = "Rust Auger"
+bitLbl.TextColor3 = UiKit.Colors.TextMain
+bitLbl.Font = Enum.Font.FredokaOne
+bitLbl.TextSize = 15
+bitLbl.LayoutOrder = 2
+bitLbl.Parent = bitBtn
+
+local bitQtyChip, bitQtyLbl = UiKit.makePill({
+	name = "BitQty",
+	height = 24,
+	text = "Inf",
+	color = UiKit.Colors.CardTint,
+	textColor = UiKit.Colors.TextMuted,
+	strokeColor = UiKit.Colors.StrokeSoft,
+	strokeThickness = 1.5,
+	textSize = 12,
+	paddingX = 8,
+	parent = bitBtn,
+})
+bitQtyChip.LayoutOrder = 3
+
+-- Training Indicator Pill above BottomTray
 local trainPill = UiKit.makeFrame({
 	name = "TrainPill",
-	size = UDim2.fromOffset(290, 38),
-	position = UDim2.new(0.5, 0, 1, -92),
+	size = UDim2.fromOffset(290, 36),
+	position = UDim2.new(0.5, 0, 1, -70),
 	anchorPoint = Vector2.new(0.5, 1),
-	color = Color3.fromRGB(48, 36, 18),
-	radius = 12,
+	color = Color3.fromRGB(255, 236, 178),
+	radius = 18,
+	gloss = true,
 	parent = screenGui,
 })
 trainPill.Visible = false
 local trainPillLbl = UiKit.makeLabel({
-	size = UDim2.fromScale(1, 1),
-	text = "DRILLING BOULDER... +Power/sec",
-	color = UiKit.Colors.Power,
-	textSize = 15,
+	size = UDim2.new(1, -16, 1, 0),
+	position = UDim2.fromOffset(8, 0),
+	text = "QUARRY TRAINING  +2 Power/s",
+	color = UiKit.Colors.PowerDark,
+	textSize = 14,
 	parent = trainPill,
 })
-
--- Bottom Action Dock
-local dock = UiKit.makeFrame({
-	name = "BottomDock",
-	size = UDim2.fromOffset(844, 62),
-	position = UDim2.new(0.5, 0, 1, -16),
-	anchorPoint = Vector2.new(0.5, 1),
-	color = UiKit.Colors.PanelBg,
-	radius = 16,
-	parent = screenGui,
-})
-local dockLayout = Instance.new("UIListLayout")
-dockLayout.FillDirection = Enum.FillDirection.Horizontal
-dockLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-dockLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-dockLayout.Padding = UDim.new(0, 8)
-dockLayout.Parent = dock
 
 local clientState: { [string]: any } = {
 	profile = nil,
@@ -148,6 +372,8 @@ local wasOnStrip = false
 local modalCtrl: any = nil
 
 local autoBtn: TextButton = nil :: any
+local indexBadgeLbl: TextLabel? = nil
+local rebirthBadgeLbl: TextLabel? = nil
 
 local function updateHud()
 	local profile = clientState.profile
@@ -155,20 +381,45 @@ local function updateHud()
 		return
 	end
 	cashLbl.Text = "$" .. DrillMath.formatNumber(profile.cash)
-	powerLbl.Text = "Power: " .. DrillMath.formatNumber(profile.power)
-	cpsLbl.Text = string.format("+$%s/s | R%d", DrillMath.formatNumber(clientState.cashPerSec or 0), profile.rebirths)
+	powerLbl.Text = DrillMath.formatNumber(profile.power)
+
+	local cps = clientState.cashPerSec or 0
+	cpsChip.Visible = cps > 0
+	cpsLbl.Text = "+$" .. DrillMath.formatNumber(cps) .. "/s"
+
+	rebirthChip.Visible = profile.rebirths > 0
+	rebirthChipLbl.Text = "R" .. tostring(profile.rebirths)
 
 	local bitDef = GameConfig.BitsById[profile.equippedBitId] or GameConfig.DRILL_BITS[1]
-	local qtyStr = if bitDef.infinite then "Inf" else tostring(profile.bits[bitDef.id] or 0)
-	bitLbl.Text = string.format("%s (%s)", bitDef.name, qtyStr)
+	bitLbl.Text = bitDef.name
+	bitDot.BackgroundColor3 = bitDef.color
+	bitInnerDot.BackgroundColor3 = bitDef.accentColor
+	if bitDef.infinite then
+		bitQtyLbl.Text = "Inf"
+		bitQtyLbl.TextColor3 = UiKit.Colors.TextMuted
+	else
+		bitQtyLbl.Text = "x" .. tostring(profile.bits[bitDef.id] or 0)
+		bitQtyLbl.TextColor3 = UiKit.Colors.LuckDark
+	end
+
+	if indexBadgeLbl then
+		indexBadgeLbl.Text = string.format("%d/%d", clientState.uniqueIndexCount or 0, #GameConfig.FINDS)
+	end
+
+	if rebirthBadgeLbl and rebirthBadgeLbl.Parent then
+		local cost = DrillMath.getRebirthCost(profile.rebirths)
+		local ready = profile.cash >= cost and profile.bestDepth >= GameConfig.REBIRTH.minBestDepth
+		local badgeFrame = rebirthBadgeLbl.Parent :: GuiObject
+		badgeFrame.Visible = ready
+	end
 
 	if autoBtn then
 		if profile.passes.AutoDrill then
-			autoBtn.Text = if profile.autoDrill then "Auto: ON" else "Auto: OFF"
-			autoBtn.BackgroundColor3 = if profile.autoDrill then UiKit.Colors.Cash else Color3.fromRGB(70, 82, 98)
+			autoBtn.Text = if profile.autoDrill then "Auto ON" else "Auto OFF"
+			autoBtn.BackgroundColor3 = if profile.autoDrill then UiKit.Colors.Cash else Color3.fromRGB(142, 128, 110)
 		else
 			autoBtn.Text = "Auto [Lock]"
-			autoBtn.BackgroundColor3 = Color3.fromRGB(66, 60, 80)
+			autoBtn.BackgroundColor3 = Color3.fromRGB(146, 114, 152)
 		end
 	end
 
@@ -176,7 +427,7 @@ local function updateHud()
 	if clientState.isTraining then
 		local rigDef = GameConfig.RigsByTier[profile.rigTier] or GameConfig.RIG_TIERS[1]
 		local mult = DrillMath.getRebirthPowerMultiplier(profile.rebirths) * (if profile.passes.DoublePower then 2 else 1)
-		trainPillLbl.Text = string.format("QUARRY TRAINING (+%s Power/s)", DrillMath.formatNumber(rigDef.powerPerSec * mult))
+		trainPillLbl.Text = string.format("QUARRY TRAINING  +%s Power/s", DrillMath.formatNumber(rigDef.powerPerSec * mult))
 	end
 end
 
@@ -241,7 +492,6 @@ local function triggerDrillFlow(autoMode: boolean)
 	end
 
 	if autoMode then
-		-- Quick visual cutaway without blocking indefinitely in Auto-Drill mode
 		task.spawn(function()
 			CutawayDirector.playPlunge(screenGui, clientState.plotIndex, res, function(choice, uid)
 				if choice == "PlaceBest" then
@@ -294,53 +544,209 @@ modalCtrl = Modals.createController(screenGui, {
 	end,
 })
 
-local function addDockButton(label: string, color: Color3, onClick: () -> ())
-	local btn = UiKit.makeButton({
-		size = UDim2.fromOffset(96, 44),
-		text = label,
-		color = color,
-		textSize = 14,
-		radius = 10,
-		parent = dock,
-	})
-	btn.Activated:Connect(onClick)
-	return btn
-end
-
-addDockButton("My Plot", UiKit.Colors.Accent, function()
-	TrainAction:FireServer({ action = "TeleportPlot" })
-end)
-addDockButton("Bit Shop", Color3.fromRGB(235, 145, 45), function()
+bitBtn.Activated:Connect(function()
 	if clientState.profile then
 		modalCtrl.open("BitShop", clientState)
 	end
 end)
-addDockButton("Museum", UiKit.Colors.Cash, function()
+
+-- Populate Top-Center QuickNav (Bits | My Plot | Museum)
+local bitsNavBtn = UiKit.makeButton({
+	name = "BitsNavBtn",
+	size = UDim2.fromOffset(106, 42),
+	text = "Bits",
+	color = UiKit.Colors.Coral,
+	textSize = 16,
+	radius = 14,
+	parent = quickNav,
+})
+bitsNavBtn.LayoutOrder = 1
+bitsNavBtn.Activated:Connect(function()
+	if clientState.profile then
+		modalCtrl.open("BitShop", clientState)
+	end
+end)
+
+local plotNavBtn = UiKit.makeButton({
+	name = "MyPlotNavBtn",
+	size = UDim2.fromOffset(116, 44),
+	text = "My Plot",
+	color = UiKit.Colors.Cash,
+	textSize = 17,
+	radius = 15,
+	parent = quickNav,
+})
+plotNavBtn.LayoutOrder = 2
+plotNavBtn.Activated:Connect(function()
+	TrainAction:FireServer({ action = "TeleportPlot" })
+end)
+
+local museumNavBtn = UiKit.makeButton({
+	name = "MuseumNavBtn",
+	size = UDim2.fromOffset(106, 42),
+	text = "Museum",
+	color = UiKit.Colors.Power,
+	textSize = 16,
+	radius = 14,
+	parent = quickNav,
+})
+museumNavBtn.LayoutOrder = 3
+museumNavBtn.Activated:Connect(function()
 	if clientState.profile then
 		modalCtrl.open("Museum", clientState)
 	end
 end)
-addDockButton("Quarry", Color3.fromRGB(205, 130, 65), function()
+
+-- Populate Left SideRail with crisp geometric icon builders (font-safe across all OS/devices)
+local quarryTile = UiKit.makeIconTile({
+	name = "QuarryTile",
+	label = "Quarry",
+	color = Color3.fromRGB(235, 146, 56),
+	iconBuilder = function(holder)
+		local rock = UiKit.makeFrame({
+			size = UDim2.fromOffset(22, 16),
+			position = UDim2.new(0.5, 0, 1, -2),
+			anchorPoint = Vector2.new(0.5, 1),
+			color = Color3.fromRGB(255, 226, 178),
+			radius = 6,
+			strokeThickness = 1.5,
+			parent = holder,
+		})
+		UiKit.makeFrame({
+			size = UDim2.fromOffset(8, 12),
+			position = UDim2.new(0.5, 0, 0, -4),
+			anchorPoint = Vector2.new(0.5, 0),
+			color = Color3.fromRGB(255, 248, 232),
+			radius = 3,
+			strokeThickness = 1.5,
+			parent = rock,
+		})
+	end,
+	parent = sideRail,
+})
+quarryTile.LayoutOrder = 1
+quarryTile.Activated:Connect(function()
 	if clientState.profile then
 		modalCtrl.open("Quarry", clientState)
 	end
 end)
-addDockButton("Index", UiKit.Colors.Luck, function()
+
+local indexTile, idxBadge = UiKit.makeIconTile({
+	name = "IndexTile",
+	label = "Index",
+	color = UiKit.Colors.Luck,
+	badgeText = "0/" .. #GameConfig.FINDS,
+	iconBuilder = function(holder)
+		local pageL = UiKit.makeFrame({
+			size = UDim2.fromOffset(12, 18),
+			position = UDim2.new(0.5, -5, 0.5, 0),
+			anchorPoint = Vector2.new(0.5, 0.5),
+			color = UiKit.Colors.PanelBg,
+			radius = 3,
+			strokeThickness = 1.5,
+			parent = holder,
+		})
+		pageL.Rotation = -6
+		local pageR = UiKit.makeFrame({
+			size = UDim2.fromOffset(12, 18),
+			position = UDim2.new(0.5, 5, 0.5, 0),
+			anchorPoint = Vector2.new(0.5, 0.5),
+			color = UiKit.Colors.PanelBg,
+			radius = 3,
+			strokeThickness = 1.5,
+			parent = holder,
+		})
+		pageR.Rotation = 6
+	end,
+	parent = sideRail,
+})
+indexBadgeLbl = idxBadge
+indexTile.LayoutOrder = 2
+indexTile.Activated:Connect(function()
 	if clientState.profile then
 		modalCtrl.open("Index", clientState)
 	end
 end)
-addDockButton("Rebirth", UiKit.Colors.Purple, function()
+
+local rebirthTile, rebBadge = UiKit.makeIconTile({
+	name = "RebirthTile",
+	label = "Rebirth",
+	color = UiKit.Colors.Purple,
+	badgeText = "!",
+	iconBuilder = function(holder)
+		local gem = UiKit.makeFrame({
+			size = UDim2.fromOffset(16, 16),
+			position = UDim2.fromScale(0.5, 0.5),
+			anchorPoint = Vector2.new(0.5, 0.5),
+			color = Color3.fromRGB(246, 224, 255),
+			radius = 4,
+			strokeThickness = 1.5,
+			parent = holder,
+		})
+		gem.Rotation = 45
+	end,
+	parent = sideRail,
+})
+rebirthBadgeLbl = rebBadge
+rebirthTile.LayoutOrder = 3
+if rebirthBadgeLbl and rebirthBadgeLbl.Parent then
+	local badgeFrame = rebirthBadgeLbl.Parent :: GuiObject
+	badgeFrame.BackgroundColor3 = UiKit.Colors.Cash
+	badgeFrame.Size = UDim2.fromOffset(20, 20)
+	badgeFrame.Visible = false
+	rebirthBadgeLbl.TextColor3 = UiKit.Colors.TextOnColor
+end
+rebirthTile.Activated:Connect(function()
 	if clientState.profile then
 		modalCtrl.open("Rebirth", clientState)
 	end
 end)
-addDockButton("Store", Color3.fromRGB(220, 75, 135), function()
+
+local storeTile = UiKit.makeIconTile({
+	name = "StoreTile",
+	label = "Store",
+	color = UiKit.Colors.Pink,
+	iconBuilder = function(holder)
+		local box = UiKit.makeFrame({
+			size = UDim2.fromOffset(20, 16),
+			position = UDim2.new(0.5, 0, 1, -2),
+			anchorPoint = Vector2.new(0.5, 1),
+			color = UiKit.Colors.PanelBg,
+			radius = 4,
+			strokeThickness = 1.5,
+			parent = holder,
+		})
+		UiKit.makeFrame({
+			size = UDim2.fromOffset(24, 5),
+			position = UDim2.new(0.5, 0, 0, -3),
+			anchorPoint = Vector2.new(0.5, 0),
+			color = UiKit.Colors.Power,
+			radius = 2,
+			strokeThickness = 1.5,
+			parent = box,
+		})
+	end,
+	parent = sideRail,
+})
+storeTile.LayoutOrder = 4
+storeTile.Activated:Connect(function()
 	if clientState.profile then
 		modalCtrl.open("Store", clientState)
 	end
 end)
-autoBtn = addDockButton("Auto [Lock]", Color3.fromRGB(66, 60, 80), function()
+
+-- Auto-Drill toggle in BottomTray
+autoBtn = UiKit.makeButton({
+	name = "AutoDrillBtn",
+	size = UDim2.fromOffset(102, 44),
+	text = "Auto [Lock]",
+	color = Color3.fromRGB(146, 114, 152),
+	textSize = 14,
+	radius = 16,
+	parent = bottomTray,
+})
+autoBtn.LayoutOrder = 2
+autoBtn.Activated:Connect(function()
 	if not clientState.profile then
 		return
 	end
@@ -361,7 +767,6 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 		return
 	end
 
-	-- Walk up to see if prompt belongs to a specific Plot
 	local cur: Instance? = parent
 	local plotIdx: number? = nil
 	while cur and cur ~= workspace do
@@ -404,6 +809,12 @@ StateSync.OnClientEvent:Connect(function(payload: any)
 	if type(payload) ~= "table" then
 		return
 	end
+
+	local hasStructuralChange = (payload.profile ~= nil)
+		or (payload.shop ~= nil)
+		or (payload.cashPerSec ~= nil)
+		or (payload.uniqueIndexCount ~= nil)
+
 	if payload.profile then
 		clientState.profile = payload.profile
 	end
@@ -444,7 +855,11 @@ StateSync.OnClientEvent:Connect(function(payload: any)
 
 	updateHud()
 	if modalCtrl then
-		modalCtrl.refresh(clientState)
+		if hasStructuralChange then
+			modalCtrl.refresh(clientState)
+		else
+			modalCtrl.updateTimer(clientState)
+		end
 	end
 end)
 

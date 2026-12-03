@@ -12,6 +12,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local DrillMath = require(ReplicatedStorage.Shared.DrillMath)
 local ModelFactory = require(ReplicatedStorage.Shared.ModelFactory)
 local UiKit = require(script.Parent.UiKit)
+local StratumSignController = require(script.Parent.StratumSignController)
 
 local CutawayDirector = {}
 
@@ -29,6 +30,19 @@ local function depthToWorldY(depthMeters: number): number
 		topY = bottomY
 	end
 	return 2
+end
+
+local function worldYToDepth(worldY: number): number
+	local topY = DECK_Y
+	for _, s in ipairs(GameConfig.STRATA) do
+		local bottomY = topY - s.visualHeight
+		if worldY >= bottomY then
+			local alpha = math.clamp((topY - worldY) / math.max(1, s.visualHeight), 0, 1)
+			return math.floor(s.minDepth + alpha * (s.maxDepth - s.minDepth) + 0.5)
+		end
+		topY = bottomY
+	end
+	return GameConfig.MAX_DEPTH
 end
 
 local GREEN_COLOR = Color3.fromRGB(65, 245, 125)
@@ -56,7 +70,7 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, bitId: string): num
 	local overlay = UiKit.makeFrame({
 		name = "PowerGaugeOverlay",
 		size = UDim2.fromScale(1, 1),
-		color = Color3.new(0, 0, 0),
+		color = Color3.fromRGB(42, 28, 18),
 		transparency = 0.45,
 		stroke = false,
 		parent = screenGui,
@@ -64,42 +78,74 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, bitId: string): num
 
 	local card = UiKit.makeFrame({
 		name = "GaugeCard",
-		size = UDim2.fromOffset(370, 540),
+		size = UDim2.fromOffset(360, 530),
 		position = UDim2.fromScale(0.5, 0.5),
 		anchorPoint = Vector2.new(0.5, 0.5),
 		color = UiKit.Colors.PanelBg,
-		radius = 18,
+		radius = 22,
+		strokeThickness = 3.5,
 		parent = overlay,
+	})
+	card.ClipsDescendants = true
+
+	local cardScale = Instance.new("UIScale")
+	cardScale.Scale = 0.90
+	cardScale.Parent = card
+	TweenService:Create(cardScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+	local header = UiKit.makeFrame({
+		name = "Header",
+		size = UDim2.new(1, 0, 0, 50),
+		color = UiKit.Colors.Power,
+		stroke = false,
+		gloss = true,
+		parent = card,
+	})
+	UiKit.makeFrame({
+		size = UDim2.new(1, 0, 0, 3),
+		position = UDim2.new(0, 0, 1, 0),
+		anchorPoint = Vector2.new(0, 1),
+		color = UiKit.Colors.Stroke,
+		stroke = false,
+		parent = header,
 	})
 
 	UiKit.makeLabel({
 		name = "TitleLabel",
-		size = UDim2.new(1, -96, 0, 34),
-		position = UDim2.new(0.5, 0, 0, 12),
-		anchorPoint = Vector2.new(0.5, 0),
-		text = "TIME YOUR DRILL LAUNCH!",
-		color = UiKit.Colors.Power,
-		textSize = 19,
-		parent = card,
+		size = UDim2.new(1, -64, 1, -2),
+		position = UDim2.fromOffset(16, 0),
+		text = "TIME YOUR DRILL!",
+		color = UiKit.Colors.TextOnColor,
+		textSize = 20,
+		alignX = Enum.TextXAlignment.Left,
+		textStroke = true,
+		parent = header,
 	})
 
-	UiKit.makeLabel({
-		size = UDim2.new(1, -24, 0, 22),
-		position = UDim2.fromOffset(12, 46),
-		text = "Bit: " .. bitDef.name .. string.format(" (x%.1f Luck)", bitDef.luckMult),
-		color = UiKit.Colors.TextMuted,
-		font = Enum.Font.GothamBold,
-		textSize = 14,
+	UiKit.makePill({
+		name = "BitPill",
+		height = 26,
+		position = UDim2.new(0.5, 0, 0, 60),
+		anchorPoint = Vector2.new(0.5, 0),
+		text = bitDef.name .. string.format("  •  x%.1f Luck", bitDef.luckMult),
+		color = UiKit.Colors.CardTint,
+		textColor = UiKit.Colors.TextMain,
+		strokeColor = UiKit.Colors.StrokeSoft,
+		strokeThickness = 1.5,
+		dotColor = bitDef.color,
+		textSize = 12,
+		paddingX = 12,
 		parent = card,
 	})
 
 	local trackBezel = UiKit.makeFrame({
 		name = "TrackBezel",
-		size = UDim2.fromOffset(82, 372),
-		position = UDim2.new(0.5, 0, 0, 76),
+		size = UDim2.fromOffset(82, 360),
+		position = UDim2.new(0.5, 0, 0, 96),
 		anchorPoint = Vector2.new(0.5, 0),
-		color = Color3.fromRGB(16, 18, 28),
-		radius = 16,
+		color = Color3.fromRGB(52, 34, 24),
+		radius = 18,
+		strokeThickness = 3,
 		parent = card,
 	})
 
@@ -131,58 +177,64 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, bitId: string): num
 		position = UDim2.fromScale(0, sweetY),
 		anchorPoint = Vector2.new(0, 0.5),
 		color = Color3.new(1, 1, 1),
-		transparency = 0.78,
+		transparency = 0.72,
 		radius = 10,
 		stroke = false,
 		parent = track,
 	})
 	sweetBand.ZIndex = 2
 
-	-- Dynamic MAX! target label aligned to the randomized green zone
-	UiKit.makeLabel({
+	-- Dynamic MAX! target badge aligned to the randomized green zone
+	UiKit.makePill({
 		name = "MaxZoneLabel",
-		size = UDim2.fromOffset(92, 24),
-		position = UDim2.new(0.5, 50, 0, 82 + sweetY * 360),
+		height = 24,
+		position = UDim2.new(0.5, 48, 0, 102 + sweetY * 348),
 		anchorPoint = Vector2.new(0, 0.5),
 		text = "◄ MAX!",
-		color = GREEN_COLOR,
-		textSize = 16,
-		alignX = Enum.TextXAlignment.Left,
+		color = UiKit.Colors.Cash,
+		textColor = UiKit.Colors.TextOnColor,
+		strokeColor = UiKit.Colors.Stroke,
+		strokeThickness = 2,
+		textSize = 13,
+		textStroke = true,
+		paddingX = 8,
 		parent = card,
 	})
 
 	local marker = UiKit.makeFrame({
 		name = "Needle",
-		size = UDim2.new(1, 22, 0, 12),
+		size = UDim2.new(1, 24, 0, 14),
 		position = UDim2.new(0.5, 0, 1, 0),
 		anchorPoint = Vector2.new(0.5, 0.5),
 		color = Color3.new(1, 1, 1),
-		radius = 6,
+		radius = 7,
+		strokeThickness = 2.5,
 		parent = track,
 	})
 	marker.ZIndex = 5
 
 	local tapBtn = UiKit.makeButton({
 		name = "TapLaunchBtn",
-		size = UDim2.fromOffset(240, 48),
-		position = UDim2.new(0.5, 0, 1, -20),
+		size = UDim2.fromOffset(252, 48),
+		position = UDim2.new(0.5, 0, 1, -16),
 		anchorPoint = Vector2.new(0.5, 1),
 		text = "DRILL NOW! [SPACE / TAP]",
-		color = Color3.fromRGB(65, 205, 110),
+		color = UiKit.Colors.Cash,
 		textSize = 17,
+		radius = 14,
 		parent = card,
 	})
 
 	local cancelBtn = UiKit.makeButton({
 		name = "CancelBtn",
-		size = UDim2.fromOffset(32, 32),
-		position = UDim2.new(1, -10, 0, 10),
-		anchorPoint = Vector2.new(1, 0),
+		size = UDim2.fromOffset(34, 34),
+		position = UDim2.new(1, -10, 0.5, -1),
+		anchorPoint = Vector2.new(1, 0.5),
 		text = "X",
 		color = UiKit.Colors.Danger,
 		textSize = 16,
-		radius = 8,
-		parent = card,
+		radius = 10,
+		parent = header,
 	})
 
 	local resolved = false
@@ -290,43 +342,117 @@ function CutawayDirector.playPlunge(
 	sparks.Color = ColorSequence.new(Color3.fromRGB(255, 195, 95))
 	sparks.Parent = primary
 
-	-- Floating HUD banner during plunge
+	-- Floating HUD banner during plunge (positioned below Top QuickNav)
 	local banner = UiKit.makeFrame({
 		name = "PlungeBanner",
-		size = UDim2.fromOffset(360, 74),
-		position = UDim2.new(0.5, 0, 0, 78),
+		size = UDim2.fromOffset(390, 96),
+		position = UDim2.new(0.5, 0, 0, 68),
 		anchorPoint = Vector2.new(0.5, 0),
 		color = UiKit.Colors.PanelBg,
-		radius = 14,
+		radius = 18,
+		strokeThickness = 3,
+		gloss = true,
 		parent = screenGui,
 	})
 	local depthLbl = UiKit.makeLabel({
-		size = UDim2.new(1, -16, 0, 38),
+		size = UDim2.new(1, -16, 0, 36),
 		position = UDim2.fromOffset(8, 4),
 		text = "0m",
 		color = UiKit.Colors.Power,
-		textSize = 28,
+		textSize = 27,
+		textStroke = true,
 		parent = banner,
 	})
 	local stratumLbl = UiKit.makeLabel({
-		size = UDim2.new(1, -16, 0, 26),
-		position = UDim2.fromOffset(8, 42),
-		text = "Red Topsoil  |  x1.0 Luck",
-		color = UiKit.Colors.Luck,
+		size = UDim2.new(1, -16, 0, 22),
+		position = UDim2.fromOffset(8, 40),
+		text = "Dirt & Topsoil  •  x1.0 Luck",
+		color = UiKit.Colors.LuckDark,
+		font = Enum.Font.FredokaOne,
+		textSize = 14,
+		textStroke = true,
+		parent = banner,
+	})
+	local descLbl = UiKit.makeLabel({
+		size = UDim2.new(1, -24, 0, 26),
+		position = UDim2.fromOffset(12, 64),
+		text = GameConfig.STRATA[1].description,
+		color = UiKit.Colors.TextMuted,
 		font = Enum.Font.GothamBold,
-		textSize = 15,
+		textSize = 12,
+		truncate = true,
 		parent = banner,
 	})
 
-	-- Move camera to dramatic cutaway angle framing the outward +Z face and stratum descriptions
-	local startCamCF = CFrame.lookAt(Vector3.new(colX + 18, DECK_Y - 12, frontZ + 72), Vector3.new(colX, DECK_Y - 22, frontZ - 2))
+	-- Compact proportional vertical Depth Rail on the right edge
+	local depthRail = UiKit.makeFrame({
+		name = "DepthRail",
+		size = UDim2.fromOffset(28, 320),
+		position = UDim2.new(1, -20, 0.5, 0),
+		anchorPoint = Vector2.new(1, 0.5),
+		color = UiKit.Colors.PanelBg,
+		radius = 14,
+		strokeThickness = 2.5,
+		parent = screenGui,
+	})
+	local railTrack = UiKit.makeFrame({
+		name = "RailTrack",
+		size = UDim2.new(1, -8, 1, -8),
+		position = UDim2.fromOffset(4, 4),
+		color = UiKit.Colors.CardTint,
+		radius = 10,
+		stroke = false,
+		parent = depthRail,
+	})
+	railTrack.ClipsDescendants = true
+	local railLayout = Instance.new("UIListLayout")
+	railLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	railLayout.Padding = UDim.new(0, 0)
+	railLayout.Parent = railTrack
+
+	for idx, s in ipairs(GameConfig.STRATA) do
+		local band = UiKit.makeFrame({
+			name = "Band_" .. s.id,
+			size = UDim2.fromScale(1, s.visualHeight / math.max(1, GameConfig.TOTAL_COLUMN_HEIGHT)),
+			color = s.color,
+			stroke = false,
+			parent = railTrack,
+		})
+		band.LayoutOrder = idx
+	end
+
+	local pointerLayer = Instance.new("Frame")
+	pointerLayer.Name = "PointerLayer"
+	pointerLayer.Size = UDim2.new(1, -8, 1, -8)
+	pointerLayer.Position = UDim2.fromOffset(4, 4)
+	pointerLayer.BackgroundTransparency = 1
+	pointerLayer.ZIndex = 3
+	pointerLayer.Parent = depthRail
+
+	local railPointer = UiKit.makeFrame({
+		name = "Pointer",
+		size = UDim2.new(1, 8, 0, 8),
+		position = UDim2.new(0.5, 0, 0, 0),
+		anchorPoint = Vector2.new(0.5, 0.5),
+		color = Color3.new(1, 1, 1),
+		radius = 4,
+		strokeThickness = 2,
+		parent = pointerLayer,
+	})
+	railPointer.ZIndex = 4
+
+	-- Move camera to dramatic cutaway angle framing the outward +Z face and responsive stratum descriptions
+	local camOffsetX = if colX > 110 then -18 else 18
+	StratumSignController.setPlungeFocus(colX, DECK_Y)
+	local startCamCF = CFrame.lookAt(Vector3.new(colX + camOffsetX, DECK_Y - 12, frontZ + 72), Vector3.new(colX, DECK_Y - 22, frontZ - 2))
 	TweenService:Create(cam, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = startCamCF }):Play()
 	task.wait(0.35)
 
 	local targetDepth = plungeData.depth :: number
 	local targetY = depthToWorldY(targetDepth)
 	local startY = DECK_Y + 2
-	local duration = if autoMode then 1.2 else math.clamp(1.6 + (targetDepth / GameConfig.MAX_DEPTH) * 3.4, 1.6, 5.0)
+	local visualFrac = math.clamp((startY - targetY) / math.max(1, GameConfig.TOTAL_COLUMN_HEIGHT), 0, 1)
+	local duration = if autoMode then 1.2 else math.clamp(1.7 + visualFrac * 5.3, 1.7, 7.0)
 
 	local elapsed = 0
 	local spinAngle = 0
@@ -338,29 +464,37 @@ function CutawayDirector.playPlunge(
 		local eased = 1 - (1 - alpha) ^ 3
 
 		local curY = startY + (targetY - startY) * eased
-		local curDepth = math.floor(targetDepth * eased)
+		local curDepth = math.min(targetDepth, worldYToDepth(curY))
 		local stratum = DrillMath.getDeepestStratum(curDepth)
+
+		StratumSignController.setPlungeFocus(colX, curY)
 
 		spinAngle += dt * (28 - 14 * alpha)
 		drillModel:PivotTo(CFrame.new(colX, curY, frontZ) * CFrame.Angles(0, spinAngle, 0))
 		sparks.Color = ColorSequence.new(stratum.color)
 
-		depthLbl.Text = string.format("%dm", curDepth)
-		stratumLbl.Text = string.format("%s  |  Stratum x%.1f Luck", stratum.name, stratum.luckMult)
+		depthLbl.Text = DrillMath.formatMeters(curDepth)
+		stratumLbl.Text = string.format("%s  •  x%.1f Luck", stratum.name, stratum.luckMult)
 		stratumLbl.TextColor3 = stratum.color
+		descLbl.Text = stratum.description
+
+		local railAlpha = math.clamp((DECK_Y - curY) / math.max(1, GameConfig.TOTAL_COLUMN_HEIGHT), 0, 1)
+		railPointer.Position = UDim2.new(0.5, 0, railAlpha, 0)
 
 		local shake = math.sin(elapsed * 45) * 0.25 * (1 - alpha * 0.6)
 		cam.CFrame = CFrame.lookAt(
-			Vector3.new(colX + 18 + shake, curY + 10, frontZ + 72),
+			Vector3.new(colX + camOffsetX + shake, curY + 10, frontZ + 72),
 			Vector3.new(colX, curY - 6, frontZ - 2)
 		)
 	end
 
 	sparks.Rate = 0
-	depthLbl.Text = string.format("FINAL DEPTH: %dm!", targetDepth)
+	depthLbl.Text = "FINAL DEPTH: " .. DrillMath.formatMeters(targetDepth)
 	task.wait(0.45)
 
+	StratumSignController.clearPlungeFocus()
 	banner:Destroy()
+	depthRail:Destroy()
 	drillModel:Destroy()
 
 	-- Show Dramatic Real-Time RNG Reveal
@@ -374,22 +508,22 @@ function CutawayDirector.playPlunge(
 	local modal = UiKit.makeFrame({
 		name = "RevealModal",
 		size = UDim2.fromScale(1, 1),
-		color = Color3.new(0, 0, 0),
-		transparency = 0.25,
+		color = Color3.fromRGB(42, 28, 18),
+		transparency = 0.32,
 		stroke = false,
 		parent = screenGui,
 	})
 	local card = UiKit.makeFrame({
 		name = "RevealCard",
-		size = UDim2.fromOffset(420, 548),
+		size = UDim2.fromOffset(410, 536),
 		position = UDim2.fromScale(0.5, 0.5),
 		anchorPoint = Vector2.new(0.5, 0.5),
 		color = UiKit.Colors.PanelBg,
-		radius = 18,
+		radius = 22,
 		stroke = false,
 		parent = modal,
 	})
-	local cardStroke = UiKit.addStroke(card, 3, UiKit.Colors.Accent)
+	local cardStroke = UiKit.addStroke(card, 3.5, UiKit.Colors.Accent)
 	local cardScale = Instance.new("UIScale")
 	cardScale.Scale = 1
 	cardScale.Parent = card
@@ -398,29 +532,29 @@ function CutawayDirector.playPlunge(
 		size = UDim2.new(1, -24, 0, 32),
 		position = UDim2.fromOffset(12, 14),
 		text = "ROLLING ARTIFACT RNG...",
-		color = UiKit.Colors.Power,
+		color = UiKit.Colors.PowerDark,
 		textSize = 23,
 		parent = card,
 	})
 
 	UiKit.makeLabel({
-		size = UDim2.new(1, -24, 0, 22),
+		size = UDim2.new(1, -24, 0, 20),
 		position = UDim2.fromOffset(12, 46),
-		text = string.format("Depth: %dm  |  Luck x%.1f", targetDepth, plungeData.effectiveLuck or 1),
+		text = string.format("Depth: %dm   •   Luck x%.1f", targetDepth, plungeData.effectiveLuck or 1),
 		color = UiKit.Colors.TextMuted,
 		font = Enum.Font.GothamBold,
-		textSize = 14,
+		textSize = 13,
 		parent = card,
 	})
 
 	-- Radiant glow frame behind ViewportFrame
 	local glowFrame = UiKit.makeFrame({
 		name = "GlowFrame",
-		size = UDim2.fromOffset(244, 204),
-		position = UDim2.new(0.5, 0, 0, 74),
+		size = UDim2.fromOffset(244, 198),
+		position = UDim2.new(0.5, 0, 0, 72),
 		anchorPoint = Vector2.new(0.5, 0),
 		color = UiKit.Colors.Accent,
-		transparency = 0.72,
+		transparency = 0.65,
 		radius = 18,
 		stroke = false,
 		parent = card,
@@ -428,15 +562,15 @@ function CutawayDirector.playPlunge(
 
 	-- 3D ViewportFrame preview of rolling / unearthed Find
 	local vp = Instance.new("ViewportFrame")
-	vp.Size = UDim2.fromOffset(230, 190)
-	vp.Position = UDim2.new(0.5, 0, 0, 81)
+	vp.Size = UDim2.fromOffset(230, 184)
+	vp.Position = UDim2.new(0.5, 0, 0, 79)
 	vp.AnchorPoint = Vector2.new(0.5, 0)
-	vp.BackgroundColor3 = UiKit.Colors.PanelAlt
-	vp.Ambient = Color3.fromRGB(165, 170, 185)
-	vp.LightColor = Color3.fromRGB(255, 250, 240)
+	vp.BackgroundColor3 = Color3.fromRGB(244, 234, 214)
+	vp.Ambient = Color3.fromRGB(205, 198, 185)
+	vp.LightColor = Color3.fromRGB(255, 248, 235)
 	vp.Parent = card
-	UiKit.addCorner(vp, 14)
-	local vpStroke = UiKit.addStroke(vp, 2.5, UiKit.Colors.Accent)
+	UiKit.addCorner(vp, 16)
+	local vpStroke = UiKit.addStroke(vp, 3, UiKit.Colors.Accent)
 
 	local vpCam = Instance.new("Camera")
 	vpCam.FieldOfView = 55
@@ -468,41 +602,45 @@ function CutawayDirector.playPlunge(
 
 	local nameLbl = UiKit.makeLabel({
 		size = UDim2.new(1, -24, 0, 32),
-		position = UDim2.fromOffset(12, 280),
+		position = UDim2.fromOffset(12, 272),
 		text = "...",
 		color = UiKit.Colors.TextMain,
 		textSize = 23,
 		parent = card,
 	})
+	local nameStroke = UiKit.addStroke(nameLbl, 1.6, UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
+	nameStroke.Enabled = false
 
 	local rarityPill = UiKit.makeFrame({
 		name = "RarityPill",
-		size = UDim2.fromOffset(330, 32),
-		position = UDim2.new(0.5, 0, 0, 316),
+		size = UDim2.fromOffset(316, 30),
+		position = UDim2.new(0.5, 0, 0, 308),
 		anchorPoint = Vector2.new(0.5, 0),
-		color = UiKit.Colors.PanelAlt,
-		radius = 10,
+		color = UiKit.Colors.Accent,
+		radius = 15,
 		stroke = false,
+		gloss = true,
 		parent = card,
 	})
-	local rarityStroke = UiKit.addStroke(rarityPill, 2, UiKit.Colors.Accent)
+	local rarityStroke = UiKit.addStroke(rarityPill, 2, UiKit.Colors.Stroke)
 	local rarityPillLbl = UiKit.makeLabel({
 		size = UDim2.new(1, -12, 1, 0),
 		position = UDim2.fromOffset(6, 0),
 		text = "ROLLING...",
-		color = UiKit.Colors.TextMain,
-		font = Enum.Font.GothamBold,
-		textSize = 15,
+		color = UiKit.Colors.TextOnColor,
+		font = Enum.Font.FredokaOne,
+		textSize = 14,
+		textStroke = true,
 		parent = rarityPill,
 	})
 
 	local mutStripLbl = UiKit.makeLabel({
 		size = UDim2.new(1, -24, 0, 22),
-		position = UDim2.fromOffset(12, 354),
+		position = UDim2.fromOffset(12, 344),
 		text = "Mutation Roll: ...",
 		color = UiKit.Colors.TextMuted,
 		font = Enum.Font.GothamBold,
-		textSize = 14,
+		textSize = 13,
 		parent = card,
 	})
 
@@ -513,22 +651,22 @@ function CutawayDirector.playPlunge(
 	local multLbl = UiKit.makeLabel({
 		name = "ItemMultLabel",
 		size = UDim2.new(1, -24, 0, 22),
-		position = UDim2.fromOffset(12, 376),
+		position = UDim2.fromOffset(12, 368),
 		text = "Item Multiplier: x1.0",
-		color = UiKit.Colors.Power,
+		color = UiKit.Colors.PowerDark,
 		font = Enum.Font.GothamBold,
-		textSize = 15,
+		textSize = 14,
 		parent = card,
 	})
 
 	local metricsLbl = UiKit.makeLabel({
 		name = "MetricsLabel",
 		size = UDim2.new(1, -24, 0, 24),
-		position = UDim2.fromOffset(12, 400),
+		position = UDim2.fromOffset(12, 392),
 		text = "",
-		color = UiKit.Colors.Cash,
-		font = Enum.Font.GothamBold,
-		textSize = 14,
+		color = UiKit.Colors.CashDark,
+		font = Enum.Font.FredokaOne,
+		textSize = 16,
 		parent = card,
 	})
 
@@ -580,18 +718,19 @@ function CutawayDirector.playPlunge(
 		setPreviewModel(tDef.id, tMut.id)
 		local tPrefix = if tMut.id ~= "Normal" then ("[" .. tMut.name .. "] ") else ""
 		nameLbl.Text = tPrefix .. tDef.name
-		nameLbl.TextColor3 = tMut.color
+		nameLbl.TextColor3 = if tMut.id == "Normal" then UiKit.Colors.TextMain else tMut.color
+		nameStroke.Enabled = tMut.id ~= "Normal"
 
+		rarityPill.BackgroundColor3 = tRar.color
 		rarityPillLbl.Text = string.format("%s  •  %s", string.upper(tRar.name), DrillMath.formatOneIn(tOneIn))
-		rarityPillLbl.TextColor3 = tRar.color
-		rarityStroke.Color = tRar.color
+		rarityStroke.Color = UiKit.darken(tRar.color, 0.35)
 		vpStroke.Color = displayCol
 		cardStroke.Color = displayCol
 		glowFrame.BackgroundColor3 = displayCol
 		mutStripLbl.Text = "Mutation Roll: " .. tMut.name
-		mutStripLbl.TextColor3 = tMut.color
+		mutStripLbl.TextColor3 = if tMut.id == "Normal" then UiKit.Colors.TextMuted else UiKit.darken(tMut.color, 0.25)
 		multLbl.Text = string.format("Item Multiplier: %s (%s)", DrillMath.formatMultiplier(tMut.cashMult * rebirthMult), tMut.name)
-		multLbl.TextColor3 = tMut.color
+		multLbl.TextColor3 = if tMut.id == "Normal" then UiKit.Colors.PowerDark else UiKit.darken(tMut.color, 0.25)
 
 		if i < totalTicks then
 			cardScale.Scale = 1.07
@@ -659,16 +798,18 @@ function CutawayDirector.playPlunge(
 	end
 
 	headerLbl.Text = if plungeData.isNewDiscovery then "NEW DISCOVERY!" else "EXCAVATED!"
-	headerLbl.TextColor3 = if plungeData.isNewDiscovery then UiKit.Colors.Power else UiKit.Colors.Luck
+	headerLbl.TextColor3 = if plungeData.isNewDiscovery then UiKit.Colors.PowerDark else UiKit.Colors.LuckDark
 
 	local mutPrefix = if findInst.mutationId ~= "Normal" then ("[" .. mutDef.name .. "] ") else ""
 	nameLbl.Text = mutPrefix .. (if findDef then findDef.name else findInst.findId)
-	nameLbl.TextColor3 = mutDef.color
+	nameLbl.TextColor3 = if findInst.mutationId == "Normal" then UiKit.Colors.TextMain else mutDef.color
+	nameStroke.Enabled = findInst.mutationId ~= "Normal"
 
+	rarityPill.BackgroundColor3 = rarityDef.color
 	rarityPillLbl.Text = string.format("%s  •  %s", string.upper(rarityDef.name), DrillMath.formatOneIn(baseOneIn))
-	rarityPillLbl.TextColor3 = rarityDef.color
+	rarityStroke.Color = UiKit.darken(rarityDef.color, 0.35)
 	mutStripLbl.Text = string.format("Roll Odds w/ x%.1f Luck: %s", plungeData.effectiveLuck or 1, DrillMath.formatOneIn(effOneIn))
-	mutStripLbl.TextColor3 = UiKit.Colors.Luck
+	mutStripLbl.TextColor3 = UiKit.Colors.LuckDark
 	if rebirthMult > 1 then
 		multLbl.Text = string.format(
 			"Item Multiplier: %s  (%s %s × R %s)",
@@ -680,9 +821,9 @@ function CutawayDirector.playPlunge(
 	else
 		multLbl.Text = string.format("Item Multiplier: %s  (%s)", DrillMath.formatMultiplier(totalMult), mutDef.name)
 	end
-	multLbl.TextColor3 = if totalMult > 1 then UiKit.Colors.Power else UiKit.Colors.TextMain
+	multLbl.TextColor3 = if totalMult > 1 then UiKit.Colors.PowerDark else UiKit.Colors.TextMuted
 	metricsLbl.Text = string.format(
-		"Income: $%s/s   |   Sell Value: $%s",
+		"$%s/s   •   Sell $%s",
 		DrillMath.formatNumber(plungeData.cashPerSec),
 		DrillMath.formatNumber(plungeData.sellValue)
 	)
@@ -709,11 +850,11 @@ function CutawayDirector.playPlunge(
 	local placeBtn = UiKit.makeButton({
 		name = "PlaceBestBtn",
 		size = UDim2.fromOffset(176, 42),
-		position = UDim2.new(0.5, -184, 1, -110),
+		position = UDim2.new(0.5, -184, 1, -108),
 		text = "Auto-Place Best",
 		color = UiKit.Colors.Cash,
-		textColor = Color3.fromRGB(16, 28, 18),
 		textSize = 16,
+		radius = 12,
 		parent = card,
 	})
 	placeBtn.Activated:Connect(function()
@@ -723,10 +864,11 @@ function CutawayDirector.playPlunge(
 	local sellBtn = UiKit.makeButton({
 		name = "QuickSellBtn",
 		size = UDim2.fromOffset(176, 42),
-		position = UDim2.new(0.5, 8, 1, -110),
+		position = UDim2.new(0.5, 8, 1, -108),
 		text = "Quick Sell",
 		color = UiKit.Colors.Danger,
 		textSize = 16,
+		radius = 12,
 		parent = card,
 	})
 	sellBtn.Activated:Connect(function()
@@ -736,10 +878,11 @@ function CutawayDirector.playPlunge(
 	local keepBtn = UiKit.makeButton({
 		name = "KeepInBagBtn",
 		size = UDim2.fromOffset(368, 42),
-		position = UDim2.new(0.5, -184, 1, -58),
+		position = UDim2.new(0.5, -184, 1, -56),
 		text = "Keep in Bag",
 		color = UiKit.Colors.Accent,
 		textSize = 16,
+		radius = 12,
 		parent = card,
 	})
 	keepBtn.Activated:Connect(function()
