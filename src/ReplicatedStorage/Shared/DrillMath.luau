@@ -7,6 +7,12 @@ local DrillMath = {}
 
 export type RngFn = () -> number
 
+export type MuseumSetBonus = {
+	cashMult: number,
+	luckBonus: number,
+	activeSets: { string },
+}
+
 local function defaultRng(): number
 	return math.random()
 end
@@ -33,6 +39,67 @@ end
 function DrillMath.getRebirthCost(rebirths: number): number
 	local r = math.max(0, math.floor(rebirths))
 	return math.floor(GameConfig.REBIRTH.baseCashCost * (GameConfig.REBIRTH.costScale ^ r))
+end
+
+function DrillMath.getDepthMilestoneLuckBonus(claimedMap: { [string]: boolean }?): number
+	if type(claimedMap) ~= "table" then
+		return 0
+	end
+	local bonus = 0
+	for _, milestone in ipairs(GameConfig.DEPTH_MILESTONES) do
+		if claimedMap[milestone.id] == true then
+			bonus += milestone.luckBonus
+		end
+	end
+	return bonus
+end
+
+function DrillMath.getSizeDef(sizeId: string?): GameConfig.SizeDef
+	if sizeId and GameConfig.SizesById[sizeId] then
+		return GameConfig.SizesById[sizeId]
+	end
+	return GameConfig.SizesById.Normal or GameConfig.SIZES[2]
+end
+
+function DrillMath.rollSize(effectiveLuck: number, minSizeId: string?, rng: RngFn?): (GameConfig.SizeDef, number)
+	local rand = rng or defaultRng
+	local minOrder = if minSizeId and GameConfig.SizesById[minSizeId] then GameConfig.SizesById[minSizeId].order else 1
+	local luckShift = math.log10(math.max(1, effectiveLuck) + 1) * 0.45
+
+	local candidates: { { def: GameConfig.SizeDef, weight: number } } = {}
+	local totalWeight = 0
+	for _, sz in ipairs(GameConfig.SIZES) do
+		if sz.order >= minOrder then
+			local w = sz.weight
+			if sz.order >= 3 then
+				w *= (1 + luckShift * (sz.order - 2))
+			end
+			table.insert(candidates, { def = sz, weight = w })
+			totalWeight += w
+		end
+	end
+
+	local chosen = if #candidates > 0 then candidates[1].def else DrillMath.getSizeDef("Normal")
+	if totalWeight > 0 then
+		local roll = rand() * totalWeight
+		local cum = 0
+		for _, entry in ipairs(candidates) do
+			cum += entry.weight
+			if roll <= cum then
+				chosen = entry.def
+				break
+			end
+		end
+	end
+
+	local weightKg = math.floor((2.5 * chosen.weightMult * (0.85 + rand() * 0.35)) * 10 + 0.5) / 10
+	return chosen, weightKg
+end
+
+function DrillMath.rollSuperchargedCrit(timingScore: number, streak: number, rng: RngFn?): boolean
+	local rand = rng or defaultRng
+	local chance = (if timingScore >= 0.99 then 0.15 else 0.06) + math.min(0.08, math.max(0, streak) * 0.02)
+	return rand() < chance
 end
 
 function DrillMath.getIndexLuckBonus(uniqueCount: number): number
@@ -139,6 +206,33 @@ function DrillMath.getMutationProbability(mutationId: string, mutBonus: number):
 	return survive
 end
 
+function DrillMath.rollMutationForced(mutBonus: number, rng: RngFn?): GameConfig.MutationDef
+	local rand = rng or defaultRng
+	local bonusScale = 1 + math.max(0, mutBonus) * 3.0
+	local totalWeight = 0
+	local entries: { { mut: GameConfig.MutationDef, weight: number } } = {}
+	for _, mutId in ipairs(MUTATION_ROLL_ORDER) do
+		local mutDef = GameConfig.MUTATIONS[mutId]
+		if mutDef then
+			local w = math.min(0.45, mutDef.baseChance * bonusScale)
+			table.insert(entries, { mut = mutDef, weight = w })
+			totalWeight += w
+		end
+	end
+	if #entries == 0 then
+		return GameConfig.MUTATIONS.Golden
+	end
+	local roll = rand() * totalWeight
+	local cum = 0
+	for _, entry in ipairs(entries) do
+		cum += entry.weight
+		if roll <= cum then
+			return entry.mut
+		end
+	end
+	return entries[#entries].mut
+end
+
 function DrillMath.rollMutation(mutBonus: number, rng: RngFn?): GameConfig.MutationDef
 	local rand = rng or defaultRng
 	local bonusScale = 1 + math.max(0, mutBonus) * 3.0
@@ -183,7 +277,7 @@ function DrillMath.rollFind(
 	return chosen, mutation
 end
 
-function DrillMath.computeBaseOneIn(findId: string, mutationId: string): number
+function DrillMath.computeBaseOneIn(findId: string, mutationId: string, sizeId: string?): number
 	local findDef = GameConfig.FindsById[findId]
 	if not findDef then
 		return 1
@@ -206,6 +300,12 @@ function DrillMath.computeBaseOneIn(findId: string, mutationId: string): number
 		local mutDef = GameConfig.MUTATIONS[mutationId]
 		if mutDef and mutDef.baseChance > 0 then
 			oneIn /= mutDef.baseChance
+		end
+	end
+	if sizeId and sizeId ~= "Normal" then
+		local szDef = DrillMath.getSizeDef(sizeId)
+		if szDef.weight < 60 then
+			oneIn /= math.max(0.01, szDef.weight / 100)
 		end
 	end
 	return math.max(1, math.floor(oneIn + 0.5))
@@ -237,9 +337,10 @@ function DrillMath.computeRollOneIn(
 	return math.max(1, math.floor((1 / math.max(1e-9, pFind * pMut)) + 0.5))
 end
 
-function DrillMath.computeFindMultiplier(mutationId: string, rebirths: number): number
+function DrillMath.computeFindMultiplier(mutationId: string, rebirths: number, sizeId: string?): number
 	local mutDef = GameConfig.MUTATIONS[mutationId] or GameConfig.MUTATIONS.Normal
-	return mutDef.cashMult * DrillMath.getRebirthMultiplier(rebirths)
+	local sizeDef = DrillMath.getSizeDef(sizeId)
+	return mutDef.cashMult * sizeDef.cashMult * DrillMath.getRebirthMultiplier(rebirths)
 end
 
 function DrillMath.formatMultiplier(mult: number): string
@@ -249,38 +350,92 @@ function DrillMath.formatMultiplier(mult: number): string
 	return string.format("x%.2f", mult)
 end
 
-function DrillMath.computeFindCashPerSec(findId: string, mutationId: string, rebirths: number): number
+function DrillMath.computeFindCashPerSec(findId: string, mutationId: string, rebirths: number, sizeId: string?): number
 	local findDef = GameConfig.FindsById[findId]
 	if not findDef then
 		return 0
 	end
 	local mutDef = GameConfig.MUTATIONS[mutationId] or GameConfig.MUTATIONS.Normal
+	local sizeDef = DrillMath.getSizeDef(sizeId)
 	local rebirthMult = DrillMath.getRebirthMultiplier(rebirths)
-	return math.floor(findDef.baseCashPerSec * mutDef.cashMult * rebirthMult + 0.5)
+	return math.floor(findDef.baseCashPerSec * mutDef.cashMult * sizeDef.cashMult * rebirthMult + 0.5)
 end
 
-function DrillMath.computeFindSellValue(findId: string, mutationId: string): number
+function DrillMath.computeFindSellValue(findId: string, mutationId: string, sizeId: string?): number
 	local findDef = GameConfig.FindsById[findId]
 	if not findDef then
 		return 0
 	end
 	local mutDef = GameConfig.MUTATIONS[mutationId] or GameConfig.MUTATIONS.Normal
-	return math.floor(findDef.sellValue * mutDef.cashMult + 0.5)
+	local sizeDef = DrillMath.getSizeDef(sizeId)
+	return math.floor(findDef.sellValue * mutDef.cashMult * sizeDef.cashMult + 0.5)
 end
 
 function DrillMath.computeTotalCashPerSec(
-	placedList: { { findId: string, mutationId: string } },
+	placedList: { { findId: string, mutationId: string, sizeId: string? } },
 	rebirths: number
 ): number
 	local total = 0
 	for _, item in ipairs(placedList) do
-		total += DrillMath.computeFindCashPerSec(item.findId, item.mutationId, rebirths)
+		total += DrillMath.computeFindCashPerSec(item.findId, item.mutationId, rebirths, item.sizeId)
 	end
 	return total
 end
 
+function DrillMath.computeMuseumSetBonus(
+	placedList: { { findId: string, mutationId: string } }
+): MuseumSetBonus
+	local fossils = 0
+	local crystals = 0
+	local relics = 0
+	local mutated = 0
+
+	for _, item in ipairs(placedList) do
+		local findDef = GameConfig.FindsById[item.findId]
+		if findDef then
+			if findDef.category == "Fossil" then
+				fossils += 1
+			elseif findDef.category == "Crystal" then
+				crystals += 1
+			elseif findDef.category == "Relic" then
+				relics += 1
+			end
+		end
+		if item.mutationId and item.mutationId ~= "Normal" then
+			mutated += 1
+		end
+	end
+
+	local cashBonus = 0
+	local luckBonus = 0
+	local activeSets: { string } = {}
+	if fossils >= 3 then
+		cashBonus += 0.15
+		table.insert(activeSets, "Paleontology Hall (+15% Cash)")
+	end
+	if crystals >= 3 then
+		cashBonus += 0.15
+		table.insert(activeSets, "Prismatic Gallery (+15% Cash)")
+	end
+	if relics >= 3 then
+		cashBonus += 0.15
+		table.insert(activeSets, "Ancient Vault (+15% Cash)")
+	end
+	if mutated >= 3 then
+		cashBonus += 0.20
+		luckBonus += 0.15
+		table.insert(activeSets, "Chromatic Showcase (+20% Cash, +15% Luck)")
+	end
+
+	return {
+		cashMult = 1 + cashBonus,
+		luckBonus = luckBonus,
+		activeSets = activeSets,
+	}
+end
+
 function DrillMath.computeOfflineEarnings(
-	placedList: { { findId: string, mutationId: string } },
+	placedList: { { findId: string, mutationId: string, sizeId: string? } },
 	elapsedSeconds: number,
 	rebirths: number
 ): number
@@ -334,6 +489,42 @@ end
 function DrillMath.formatMeters(meters: number): string
 	local rounded = math.max(0, math.floor(meters + 0.5))
 	return formatWithCommas(rounded) .. "m"
+end
+
+function DrillMath.formatWeight(weightKg: number?): string
+	local w = math.max(0.1, tonumber(weightKg) or 2.5)
+	return string.format("%.1f kg", w)
+end
+
+function DrillMath.rollTrainingBonusTier(rng: RngFn?): GameConfig.TrainingBonusTierDef
+	local rand = rng or defaultRng
+	local tiers = GameConfig.TRAINING_MINIGAME.bonusTiers
+	local totalWeight = 0
+	for _, tier in ipairs(tiers) do
+		totalWeight += math.max(0, tier.weight)
+	end
+	if totalWeight <= 0 then
+		return tiers[1]
+	end
+	local roll = rand() * totalWeight
+	local cumulative = 0
+	for _, tier in ipairs(tiers) do
+		cumulative += math.max(0, tier.weight)
+		if roll <= cumulative then
+			return tier
+		end
+	end
+	return tiers[1]
+end
+
+function DrillMath.computeTrainingMinigamePower(powerPerSec: number, multiplier: number, baseSeconds: number?): number
+	local safeRate = math.max(0, powerPerSec)
+	local secs = if baseSeconds ~= nil then math.max(0, baseSeconds) else GameConfig.TRAINING_MINIGAME.baseChainSeconds
+	local mult = math.max(0, multiplier)
+	if safeRate <= 0 or secs <= 0 or mult <= 0 then
+		return 0
+	end
+	return math.max(1, math.floor(safeRate * secs * mult + 0.5))
 end
 
 return DrillMath

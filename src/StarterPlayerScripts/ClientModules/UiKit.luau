@@ -693,74 +693,8 @@ function UiKit.makeIconTile(props: {
 	return tile, badgeLbl
 end
 
-function UiKit.popToast(container: Frame, message: string, color: Color3?)
-	local accent = color or UiKit.Colors.Power
-
-	local toast = Instance.new("Frame")
-	toast.Name = "Toast"
-	toast.Size = UDim2.fromOffset(0, 40)
-	toast.AutomaticSize = Enum.AutomaticSize.X
-	toast.BackgroundColor3 = Color3.fromRGB(48, 48, 54)
-	toast.BackgroundTransparency = 0.06
-	toast.BorderSizePixel = 0
-	toast.Parent = container
-	UiKit.addCorner(toast, 3)
-	local stroke = UiKit.addStroke(toast, 2.8, UiKit.Colors.Stroke)
-
-	local sizeConstraint = Instance.new("UISizeConstraint")
-	sizeConstraint.MinSize = Vector2.new(230, 40)
-	sizeConstraint.MaxSize = Vector2.new(440, 48)
-	sizeConstraint.Parent = toast
-
-	UiKit.addPadding(toast, 0, 14, 0, 10)
-
-	local layout = Instance.new("UIListLayout")
-	layout.FillDirection = Enum.FillDirection.Horizontal
-	layout.VerticalAlignment = Enum.VerticalAlignment.Center
-	layout.Padding = UDim.new(0, 10)
-	layout.Parent = toast
-
-	local bar = Instance.new("Frame")
-	bar.Name = "AccentBar"
-	bar.Size = UDim2.fromOffset(8, 22)
-	bar.BackgroundColor3 = accent
-	bar.BorderSizePixel = 0
-	bar.Parent = toast
-	UiKit.addCorner(bar, 2)
-	UiKit.addStroke(bar, 1.8, UiKit.Colors.Stroke)
-
-	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.fromOffset(0, 36)
-	lbl.AutomaticSize = Enum.AutomaticSize.X
-	lbl.BackgroundTransparency = 1
-	lbl.Text = message
-	lbl.TextColor3 = UiKit.Colors.TextOnColor
-	lbl.Font = Enum.Font.GothamBlack
-	lbl.TextSize = 15
-	lbl.TextTruncate = Enum.TextTruncate.AtEnd
-	lbl.Parent = toast
-	local txtStroke = UiKit.addStroke(lbl, 2, UiKit.Colors.Stroke, Enum.ApplyStrokeMode.Contextual)
-
-	local scale = Instance.new("UIScale")
-	scale.Scale = 0.85
-	scale.Parent = toast
-	TweenService:Create(scale, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-
-	task.delay(2.5, function()
-		if toast.Parent then
-			local info = TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-			local tw = TweenService:Create(toast, info, { BackgroundTransparency = 1 })
-			TweenService:Create(lbl, info, { TextTransparency = 1 }):Play()
-			TweenService:Create(txtStroke, info, { Transparency = 1 }):Play()
-			TweenService:Create(bar, info, { BackgroundTransparency = 1 }):Play()
-			TweenService:Create(stroke, info, { Transparency = 1 }):Play()
-			tw:Play()
-			tw.Completed:Wait()
-			if toast.Parent then
-				toast:Destroy()
-			end
-		end
-	end)
+function UiKit.popToast(_container: Frame, _message: string, _color: Color3?)
+	return
 end
 
 -- Crisp pure-Luau cartoon vector icons matching the reference stud-simulator artwork

@@ -11,6 +11,8 @@ export type FindInstance = {
 	uid: string,
 	findId: string,
 	mutationId: string,
+	sizeId: string?,
+	weightKg: number?,
 	foundAt: number,
 }
 
@@ -22,8 +24,13 @@ export type PlayerProfile = {
 	equippedBitId: string,
 	finds: { FindInstance },
 	placed: { [string]: string },
+	hotbar: { [string]: string },
+	heldUid: string?,
 	unlockedSlots: number,
 	discovered: { [string]: boolean },
+	claimedDepthMilestones: { [string]: boolean },
+	claimedIndexRewards: { [string]: boolean },
+	redeemedCodes: { [string]: boolean },
 	rebirths: number,
 	bestDepth: number,
 	vaultCash: number,
@@ -75,8 +82,13 @@ function DataService.createDefaultProfile(): PlayerProfile
 		equippedBitId = "rust_auger",
 		finds = {},
 		placed = {},
+		hotbar = {},
+		heldUid = nil,
 		unlockedSlots = GameConfig.DEFAULT_UNLOCKED_SLOTS,
 		discovered = {},
+		claimedDepthMilestones = {},
+		claimedIndexRewards = {},
+		redeemedCodes = {},
 		rebirths = 0,
 		bestDepth = 0,
 		vaultCash = 0,
@@ -112,6 +124,54 @@ function DataService.reconcile(raw: any): PlayerProfile
 	end
 	raw.unlockedSlots = math.clamp(raw.unlockedSlots or GameConfig.DEFAULT_UNLOCKED_SLOTS, GameConfig.DEFAULT_UNLOCKED_SLOTS, GameConfig.MAX_PEDESTAL_SLOTS)
 	raw.rigTier = math.clamp(raw.rigTier or 1, 1, #GameConfig.RIG_TIERS)
+
+	if type(raw.claimedDepthMilestones) ~= "table" then
+		raw.claimedDepthMilestones = {}
+	end
+	if type(raw.claimedIndexRewards) ~= "table" then
+		raw.claimedIndexRewards = {}
+	end
+	if type(raw.redeemedCodes) ~= "table" then
+		raw.redeemedCodes = {}
+	end
+
+	if type(raw.hotbar) ~= "table" then
+		raw.hotbar = {}
+	end
+	local validUids: { [string]: boolean } = {}
+	if type(raw.finds) == "table" then
+		for _, f in ipairs(raw.finds) do
+			if type(f) == "table" and type(f.uid) == "string" then
+				if type(f.sizeId) ~= "string" or not GameConfig.SizesById[f.sizeId] then
+					f.sizeId = "Normal"
+				end
+				validUids[f.uid] = true
+			end
+		end
+	end
+	local placedUids: { [string]: boolean } = {}
+	if type(raw.placed) == "table" then
+		for _, uid in pairs(raw.placed) do
+			if type(uid) == "string" then
+				placedUids[uid] = true
+			end
+		end
+	end
+	local hotbarUids: { [string]: boolean } = {}
+	local cleanHotbar: { [string]: string } = {}
+	for slot = 1, GameConfig.HOTBAR_SLOTS do
+		local k = tostring(slot)
+		local uid = raw.hotbar[k]
+		if type(uid) == "string" and validUids[uid] and not placedUids[uid] and not hotbarUids[uid] then
+			cleanHotbar[k] = uid
+			hotbarUids[uid] = true
+		end
+	end
+	raw.hotbar = cleanHotbar
+	if type(raw.heldUid) ~= "string" or not hotbarUids[raw.heldUid] then
+		raw.heldUid = nil
+	end
+
 	return raw :: PlayerProfile
 end
 

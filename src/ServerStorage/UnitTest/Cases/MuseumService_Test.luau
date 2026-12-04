@@ -69,4 +69,97 @@ return function(t)
 		expect.equal(amount, 123)
 		expect.equal(p.cash, 123)
 	end)
+
+	-- addToHotbar fills 5 slots, rejects a 6th item, and rejects placed items.
+	t.test("addToHotbar fills 5 slots and protects placed items", function()
+		local p = makeProfile()
+		for i = 1, 6 do
+			table.insert(p.finds, { uid = "u" .. i, findId = "clay_pottery", mutationId = "Normal", foundAt = i })
+		end
+		MuseumService.placeFind(p, "u6", 1)
+		local placedOk = MuseumService.addToHotbar(p, "u6")
+		expect.falsy(placedOk)
+
+		for i = 1, 5 do
+			local ok, _, slot = MuseumService.addToHotbar(p, "u" .. i)
+			expect.truthy(ok)
+			expect.equal(slot, i)
+		end
+
+		table.insert(p.finds, { uid = "u7", findId = "mossy_coin", mutationId = "Normal", foundAt = 7 })
+		local fullOk = MuseumService.addToHotbar(p, "u7")
+		expect.falsy(fullOk)
+	end)
+
+	-- removeFromHotbar keeps the item in Bag (finds) and clears heldUid.
+	t.test("removeFromHotbar stows item in bag and clears heldUid", function()
+		local p = makeProfile()
+		table.insert(p.finds, { uid = "u1", findId = "mossy_coin", mutationId = "Golden", foundAt = 1 })
+		MuseumService.addToHotbar(p, "u1")
+		MuseumService.setHeldFind(p, "u1")
+		expect.equal(p.heldUid, "u1")
+
+		local ok = MuseumService.removeFromHotbar(p, nil, 1)
+		expect.truthy(ok)
+		expect.equal(#p.finds, 1)
+		expect.equal(p.hotbar["1"], nil)
+		expect.equal(p.heldUid, nil)
+	end)
+
+	-- setHeldFind toggles hold on/off and rejects items not in hotbar.
+	t.test("setHeldFind toggles hold and requires hotbar membership", function()
+		local p = makeProfile()
+		table.insert(p.finds, { uid = "u1", findId = "mossy_coin", mutationId = "Normal", foundAt = 1 })
+		local notInHotbarOk = MuseumService.setHeldFind(p, "u1")
+		expect.falsy(notInHotbarOk)
+
+		MuseumService.addToHotbar(p, "u1")
+		local holdOk = MuseumService.setHeldFind(p, "u1")
+		expect.truthy(holdOk)
+		expect.equal(p.heldUid, "u1")
+
+		local toggleOffOk = MuseumService.setHeldFind(p, "u1")
+		expect.truthy(toggleOffOk)
+		expect.equal(p.heldUid, nil)
+	end)
+
+	-- placeFind and sellFind automatically prune hotbar and clear heldUid.
+	t.test("placeFind and sellFind prune hotbar and heldUid", function()
+		local p = makeProfile()
+		table.insert(p.finds, { uid = "u1", findId = "clay_pottery", mutationId = "Normal", foundAt = 1 })
+		table.insert(p.finds, { uid = "u2", findId = "mossy_coin", mutationId = "Normal", foundAt = 2 })
+		MuseumService.addToHotbar(p, "u1")
+		MuseumService.addToHotbar(p, "u2")
+		MuseumService.setHeldFind(p, "u1")
+
+		local placedOk = MuseumService.placeFind(p, "u1", 1)
+		expect.truthy(placedOk)
+		expect.equal(p.hotbar["1"], nil)
+		expect.equal(p.heldUid, nil)
+
+		MuseumService.setHeldFind(p, "u2")
+		local soldOk = MuseumService.sellFind(p, "u2")
+		expect.truthy(soldOk)
+		expect.equal(p.hotbar["2"], nil)
+		expect.equal(p.heldUid, nil)
+	end)
+
+	-- transferFind moves unplaced finds between players and protects placed ones.
+	t.test("transferFind transfers unplaced find and updates receiver discovered", function()
+		local sender = makeProfile()
+		local receiver = makeProfile()
+		table.insert(sender.finds, { uid = "g1", findId = "amber_beetle", mutationId = "Golden", sizeId = "Huge", foundAt = 1 })
+		table.insert(sender.finds, { uid = "g2", findId = "clay_pottery", mutationId = "Normal", sizeId = "Normal", foundAt = 2 })
+		MuseumService.placeFind(sender, "g2", 1)
+
+		local failOk = MuseumService.transferFind(sender, receiver, "g2")
+		expect.falsy(failOk)
+
+		local ok, _, transferred = MuseumService.transferFind(sender, receiver, "g1")
+		expect.truthy(ok)
+		expect.truthy(transferred ~= nil)
+		expect.equal(#sender.finds, 1)
+		expect.equal(#receiver.finds, 1)
+		expect.truthy(receiver.discovered["amber_beetle"] == true)
+	end)
 end

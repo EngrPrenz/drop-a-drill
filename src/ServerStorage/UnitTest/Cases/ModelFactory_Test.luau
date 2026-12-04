@@ -90,4 +90,87 @@ return function(t)
 		expect.truthy(folder:FindFirstChild("flint_arrowhead") ~= nil)
 		expect.truthy(folder:FindFirstChild("acorn_fossil") ~= nil)
 	end)
+
+	local function hasFiniteCFrame(cf: CFrame): boolean
+		local comps = { cf:GetComponents() }
+		for _, v in ipairs(comps) do
+			if v ~= v or v == math.huge or v == -math.huge then
+				return false
+			end
+		end
+		return true
+	end
+
+	t.test("builds all 11 drill bit variants with valid geometry", function()
+		expect.equal(#GameConfig.DRILL_BITS, 11)
+		for _, bitDef in ipairs(GameConfig.DRILL_BITS) do
+			local model = ModelFactory.buildDrillBitModel(bitDef.id, CFrame.new(0, 10, 0))
+			expect.truthy(model.PrimaryPart ~= nil)
+			expect.truthy(model:FindFirstChild("TipAnchor") ~= nil)
+
+			local partCount = 0
+			for _, desc in ipairs(model:GetDescendants()) do
+				if desc:IsA("BasePart") then
+					partCount += 1
+					expect.truthy(hasFiniteCFrame(desc.CFrame))
+				end
+			end
+			expect.truthy(partCount >= 15)
+			model:Destroy()
+		end
+	end)
+
+	t.test("previewMode builds lightweight geometry without VFX emitters or trails", function()
+		for _, bitDef in ipairs(GameConfig.DRILL_BITS) do
+			local model = ModelFactory.buildDrillBitModel(bitDef.id, CFrame.new(), {
+				previewMode = true,
+				includeVfx = false,
+			})
+			expect.truthy(model.PrimaryPart ~= nil)
+			for _, desc in ipairs(model:GetDescendants()) do
+				expect.falsy(desc:IsA("ParticleEmitter"))
+				expect.falsy(desc:IsA("Trail"))
+				if desc:IsA("BasePart") then
+					expect.falsy(desc.CastShadow)
+				end
+			end
+			model:Destroy()
+		end
+	end)
+
+	t.test("updateDrillBitAnimation runs cleanly scaled and unscaled", function()
+		for _, bitDef in ipairs(GameConfig.DRILL_BITS) do
+			local model = ModelFactory.buildDrillBitModel(bitDef.id, CFrame.new(5, 2, -3))
+			model:ScaleTo(1.5)
+			local baseCF = CFrame.new(5, 2, -3)
+			model:PivotTo(baseCF * CFrame.Angles(0, 1.2, 0))
+			ModelFactory.updateDrillBitAnimation(model, baseCF, 1.2, 0.75)
+
+			for _, desc in ipairs(model:GetDescendants()) do
+				if desc:IsA("BasePart") then
+					expect.truthy(hasFiniteCFrame(desc.CFrame))
+				end
+			end
+			model:Destroy()
+		end
+	end)
+
+	t.test("getDrillBitScale increases monotonically from T1 to T11", function()
+		local prev = 0
+		for _, bitDef in ipairs(GameConfig.DRILL_BITS) do
+			local scale = ModelFactory.getDrillBitScale(bitDef.id)
+			expect.truthy(scale > prev)
+			prev = scale
+		end
+	end)
+
+	t.test("buildFindModel scales larger when sizeId is Colossal", function()
+		local norm = ModelFactory.buildFindModel("clay_pottery", "Normal", CFrame.new(), "Normal")
+		local col = ModelFactory.buildFindModel("clay_pottery", "Normal", CFrame.new(), "Colossal")
+		local _, szNorm = norm:GetBoundingBox()
+		local _, szCol = col:GetBoundingBox()
+		expect.truthy(szCol.Y > szNorm.Y * 1.5)
+		norm:Destroy()
+		col:Destroy()
+	end)
 end

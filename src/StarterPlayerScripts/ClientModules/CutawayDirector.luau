@@ -4,6 +4,7 @@
 -- with glowing golden-yellow sunburst aura.
 
 local Players = game:GetService("Players")
+local SoundService = game:GetService("SoundService")
 local Workspace = game:GetService("Workspace")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -84,8 +85,595 @@ local function sampleGaugeColor(dist: number): Color3
 	end
 end
 
-function CutawayDirector.runPowerGauge(screenGui: ScreenGui, _bitId: string): number?
+local AUDIO_MOTOR = "rbxassetid://9125450626"
+local AUDIO_SOIL = "rbxassetid://9118771226"
+local AUDIO_ROCK_GRIND = "rbxassetid://9113807243"
+local AUDIO_DEEP_RUMBLE = "rbxassetid://1843827784"
+local AUDIO_ENTRY_DIRT = "rbxassetid://9114099903"
+local AUDIO_ROCK_BREAK = "rbxassetid://9118588165"
+local AUDIO_SHATTER = "rbxassetid://9125930310"
+
+local AUDIO_REVEAL_TICK = "rbxassetid://9126029394"
+local AUDIO_REVEAL_COMMON = "rbxassetid://96659579913194"
+local AUDIO_REVEAL_BLING = "rbxassetid://4612374036"
+local AUDIO_REVEAL_RARE = "rbxassetid://80777027985562"
+local AUDIO_REVEAL_CHIME = "rbxassetid://85343009717356"
+local AUDIO_REVEAL_JACKPOT = "rbxassetid://126452360116772"
+local AUDIO_REVEAL_FANFARE = "rbxassetid://124020670395643"
+local AUDIO_REVEAL_MUTATION = "rbxassetid://135385970610304"
+local AUDIO_GAUGE_PERFECT = "rbxassetid://78053644133942"
+local AUDIO_RECORD_CHIME = "rbxassetid://85343009717356"
+
+local function playRevealTick(progress: number, autoMode: boolean)
+	local s = Instance.new("Sound")
+	s.Name = "RevealTick"
+	s.SoundId = AUDIO_REVEAL_TICK
+	s.Volume = if autoMode then 0.26 else 0.42
+	s.PlaybackSpeed = 0.92 + math.clamp(progress, 0, 1) * 0.62
+	s.Parent = SoundService
+	s:Play()
+	s.Ended:Connect(function()
+		if s.Parent then
+			s:Destroy()
+		end
+	end)
+	task.delay(1.0, function()
+		if s.Parent then
+			s:Destroy()
+		end
+	end)
+end
+
+local function playExcavatedSfx(rarityId: string, mutationId: string, isNewDiscovery: boolean, autoMode: boolean)
+	local existing = SoundService:FindFirstChild("PlungeRevealAudio")
+	if existing then
+		existing:Destroy()
+	end
+
+	local folder = Instance.new("Folder")
+	folder.Name = "PlungeRevealAudio"
+	folder.Parent = SoundService
+
+	local gain = if autoMode then 0.65 else 1.0
+	local function spawnHit(name: string, soundId: string, volume: number, speed: number, delaySec: number?)
+		local function trigger()
+			if not folder.Parent then
+				return
+			end
+			local s = Instance.new("Sound")
+			s.Name = name
+			s.SoundId = soundId
+			s.Volume = volume * gain
+			s.PlaybackSpeed = speed
+			s.Parent = folder
+			s:Play()
+		end
+		if delaySec and delaySec > 0 then
+			task.delay(delaySec, trigger)
+		else
+			trigger()
+		end
+	end
+
+	if rarityId == "Legendary" or rarityId == "Mythic" then
+		local isMythic = rarityId == "Mythic"
+		spawnHit("RevealJackpot", AUDIO_REVEAL_JACKPOT, 0.78, if isMythic then 1.08 else 1.0)
+		spawnHit("RevealFanfare", AUDIO_REVEAL_FANFARE, 0.76, if isMythic then 1.06 else 1.0)
+		spawnHit("RevealBling", AUDIO_REVEAL_BLING, 0.62, 1.08)
+	elseif rarityId == "Rare" or rarityId == "Epic" then
+		local isEpic = rarityId == "Epic"
+		spawnHit("RevealBurst", AUDIO_REVEAL_RARE, 0.76, if isEpic then 1.08 else 1.0)
+		spawnHit("RevealChime", AUDIO_REVEAL_CHIME, 0.60, if isEpic then 1.12 else 1.0)
+		spawnHit("RevealBling", AUDIO_REVEAL_BLING, 0.52, 1.02)
+	else
+		local isUncommon = rarityId == "Uncommon"
+		spawnHit("RevealUpbeat", AUDIO_REVEAL_COMMON, 0.72, if isUncommon then 1.08 else 1.0)
+		spawnHit("RevealBling", AUDIO_REVEAL_BLING, 0.45, if isUncommon then 1.06 else 0.98)
+	end
+
+	if isNewDiscovery and rarityId ~= "Legendary" and rarityId ~= "Mythic" then
+		spawnHit("DiscoveryPop", AUDIO_REVEAL_CHIME, 0.50, 1.18, 0.04)
+	end
+
+	if mutationId ~= "Normal" then
+		local mutPitch = if mutationId == "Crystalline"
+			then 1.14
+			elseif mutationId == "Molten" then 0.90
+			elseif mutationId == "Void" then 0.82
+			else 1.0
+		spawnHit("MutationShimmer", AUDIO_REVEAL_MUTATION, 0.56, mutPitch, 0.06)
+	end
+
+	task.delay(4.5, function()
+		if folder.Parent then
+			folder:Destroy()
+		end
+	end)
+end
+
+type StratumAudioProfile = {
+	motorVol: number,
+	motorPitch: number,
+	highGain: number,
+	midGain: number,
+	lowGain: number,
+	distLevel: number,
+	soilVol: number,
+	soilPitch: number,
+	rockVol: number,
+	rockPitch: number,
+	rumbleVol: number,
+}
+
+local STRATUM_AUDIO: { [number]: StratumAudioProfile } = {
+	[1] = { motorVol = 0.24, motorPitch = 0.84, highGain = -16, midGain = -5, lowGain = 4, distLevel = 0.00, soilVol = 0.62, soilPitch = 1.00, rockVol = 0.00, rockPitch = 0.90, rumbleVol = 0.08 },
+	[2] = { motorVol = 0.30, motorPitch = 0.90, highGain = -11, midGain = -2, lowGain = 3, distLevel = 0.04, soilVol = 0.52, soilPitch = 0.92, rockVol = 0.14, rockPitch = 0.95, rumbleVol = 0.12 },
+	[3] = { motorVol = 0.38, motorPitch = 1.00, highGain = -4, midGain = 2, lowGain = 2, distLevel = 0.12, soilVol = 0.22, soilPitch = 0.88, rockVol = 0.36, rockPitch = 1.02, rumbleVol = 0.18 },
+	[4] = { motorVol = 0.44, motorPitch = 1.08, highGain = 1, midGain = 4, lowGain = 2, distLevel = 0.20, soilVol = 0.06, soilPitch = 0.85, rockVol = 0.50, rockPitch = 1.12, rumbleVol = 0.24 },
+	[5] = { motorVol = 0.48, motorPitch = 0.98, highGain = 3, midGain = 5, lowGain = 4, distLevel = 0.28, soilVol = 0.00, soilPitch = 0.80, rockVol = 0.60, rockPitch = 0.96, rumbleVol = 0.34 },
+	[6] = { motorVol = 0.54, motorPitch = 0.92, highGain = 4, midGain = 6, lowGain = 6, distLevel = 0.36, soilVol = 0.00, soilPitch = 0.80, rockVol = 0.68, rockPitch = 0.88, rumbleVol = 0.44 },
+	[7] = { motorVol = 0.56, motorPitch = 0.88, highGain = 2, midGain = 5, lowGain = 8, distLevel = 0.42, soilVol = 0.00, soilPitch = 0.80, rockVol = 0.58, rockPitch = 0.82, rumbleVol = 0.56 },
+	[8] = { motorVol = 0.60, motorPitch = 1.02, highGain = 5, midGain = 6, lowGain = 9, distLevel = 0.48, soilVol = 0.00, soilPitch = 0.80, rockVol = 0.54, rockPitch = 0.78, rumbleVol = 0.64 },
+}
+
+local function createDrillAudioController(autoMode: boolean)
+	local existing = SoundService:FindFirstChild("PlungeDrillAudio")
+	if existing then
+		existing:Destroy()
+	end
+
+	local folder = Instance.new("Folder")
+	folder.Name = "PlungeDrillAudio"
+	folder.Parent = SoundService
+
+	local gainScale = if autoMode then 0.65 else 1.0
+
+	local function makeSound(name: string, soundId: string, looped: boolean, volume: number, speed: number): Sound
+		local s = Instance.new("Sound")
+		s.Name = name
+		s.SoundId = soundId
+		s.Looped = looped
+		s.Volume = volume * gainScale
+		s.PlaybackSpeed = speed
+		s.Parent = folder
+		return s
+	end
+
+	local motorSound = makeSound("MotorLoop", AUDIO_MOTOR, true, 0.24, 0.84)
+	local eq = Instance.new("EqualizerSoundEffect")
+	eq.Priority = 1
+	eq.LowGain = 4
+	eq.MidGain = -5
+	eq.HighGain = -16
+	eq.Parent = motorSound
+
+	local dist = Instance.new("DistortionSoundEffect")
+	dist.Priority = 2
+	dist.Level = 0
+	dist.Enabled = true
+	dist.Parent = motorSound
+
+	local soilSound = makeSound("SoilLoop", AUDIO_SOIL, true, 0.55, 1.0)
+	local rockSound = makeSound("RockGrindLoop", AUDIO_ROCK_GRIND, true, 0.0, 0.95)
+	local rumbleSound = makeSound("DeepRumbleLoop", AUDIO_DEEP_RUMBLE, true, 0.08, 0.88)
+
+	local entryDirtSound = makeSound("EntryDirt", AUDIO_ENTRY_DIRT, false, 0.72, 1.0)
+	local rockBreakSound = makeSound("RockBreak", AUDIO_ROCK_BREAK, false, 0.75, 1.0)
+	local shatterSound = makeSound("RockShatter", AUDIO_SHATTER, false, 0.50, 1.0)
+
+	local fadingOut = false
+
+	return {
+		start = function()
+			motorSound:Play()
+			soilSound:Play()
+			rockSound:Play()
+			rumbleSound:Play()
+		end,
+		update = function(dt: number, stratumOrder: number, alpha: number)
+			if fadingOut or not folder.Parent then
+				return
+			end
+			local prof = STRATUM_AUDIO[math.clamp(stratumOrder, 1, #STRATUM_AUDIO)]
+			local lerpAlpha = math.clamp(dt * 8.5, 0, 1)
+			local speedFactor = 1 - alpha * 0.30
+
+			motorSound.Volume += (prof.motorVol * gainScale - motorSound.Volume) * lerpAlpha
+			motorSound.PlaybackSpeed += (prof.motorPitch * speedFactor - motorSound.PlaybackSpeed) * lerpAlpha
+			eq.HighGain += (prof.highGain - eq.HighGain) * lerpAlpha
+			eq.MidGain += (prof.midGain - eq.MidGain) * lerpAlpha
+			eq.LowGain += (prof.lowGain - eq.LowGain) * lerpAlpha
+			dist.Level += (prof.distLevel - dist.Level) * lerpAlpha
+
+			soilSound.Volume += (prof.soilVol * gainScale - soilSound.Volume) * lerpAlpha
+			soilSound.PlaybackSpeed += (prof.soilPitch * (0.95 + (1 - alpha) * 0.1) - soilSound.PlaybackSpeed) * lerpAlpha
+
+			rockSound.Volume += (prof.rockVol * gainScale - rockSound.Volume) * lerpAlpha
+			rockSound.PlaybackSpeed += (prof.rockPitch * speedFactor - rockSound.PlaybackSpeed) * lerpAlpha
+
+			rumbleSound.Volume += (prof.rumbleVol * gainScale - rumbleSound.Volume) * lerpAlpha
+		end,
+		onSurfaceEntry = function()
+			if not folder.Parent then
+				return
+			end
+			entryDirtSound.PlaybackSpeed = 0.95 + math.random() * 0.14
+			entryDirtSound:Play()
+		end,
+		onStratumBreach = function(stratumOrder: number)
+			if not folder.Parent then
+				return
+			end
+			local hardness = math.clamp((stratumOrder - 1) / 7, 0, 1)
+			rockBreakSound.Volume = (0.45 + hardness * 0.45) * gainScale
+			rockBreakSound.PlaybackSpeed = 1.15 - hardness * 0.35
+			rockBreakSound:Play()
+			if stratumOrder >= 4 then
+				shatterSound.Volume = (0.32 + hardness * 0.30) * gainScale
+				shatterSound.PlaybackSpeed = 1.05 - hardness * 0.22
+				shatterSound:Play()
+				task.delay(0.85, function()
+					if shatterSound.Parent then
+						shatterSound:Stop()
+					end
+				end)
+			end
+		end,
+		fadeOut = function(durationSec: number)
+			fadingOut = true
+			if not folder.Parent then
+				return
+			end
+			local ti = TweenInfo.new(durationSec, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+			TweenService:Create(motorSound, ti, { Volume = 0, PlaybackSpeed = 0.45 }):Play()
+			TweenService:Create(soilSound, ti, { Volume = 0 }):Play()
+			TweenService:Create(rockSound, ti, { Volume = 0 }):Play()
+			TweenService:Create(rumbleSound, ti, { Volume = 0 }):Play()
+		end,
+		destroy = function()
+			for _, child in ipairs(folder:GetChildren()) do
+				if child:IsA("Sound") then
+					child:Stop()
+				end
+			end
+			folder:Destroy()
+		end,
+	}
+end
+
+type BoreChunk = {
+	part: Part,
+	pos: Vector3,
+	vel: Vector3,
+	rot: Vector3,
+	spin: Vector3,
+	baseSize: Vector3,
+	age: number,
+	life: number,
+}
+
+type BoreRing = {
+	parts: { Part },
+	origin: Vector3,
+	age: number,
+	life: number,
+}
+
+local function createBoreEffectController(colX: number, wallFaceZ: number, deckY: number, bitScale: number)
+	local existing = Workspace:FindFirstChild("PlungeBoreVFX")
+	if existing then
+		existing:Destroy()
+	end
+
+	local folder = Instance.new("Folder")
+	folder.Name = "PlungeBoreVFX"
+	folder.Parent = Workspace
+
+	local boreWidth = 5.4 * bitScale
+	local tipOffset = 5.2 * bitScale
+	local rimSpacing = 4.8
+	local maxRimChips = 90
+	local maxChunks = 28
+
+	local function makeVfxPart(name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material): Part
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.CFrame = cf
+		p.Color = color
+		p.Material = material
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = false
+		p.CastShadow = false
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Parent = folder
+		return p
+	end
+
+	local tipPocket = makeVfxPart(
+		"TipPocket",
+		Vector3.new(boreWidth * 1.18, 2.2 * bitScale, 0.56),
+		CFrame.new(colX, deckY + 2, wallFaceZ + 0.28),
+		Color3.fromRGB(45, 32, 22),
+		Enum.Material.Slate
+	)
+	tipPocket.Transparency = 1
+
+	local activeSegOrder = -1
+	local activeSegTopY = deckY
+	local activeCavity: Part? = nil
+	local activeWallL: Part? = nil
+	local activeWallR: Part? = nil
+	local nextChipY = deckY - 1.5
+	local rimChipCount = 0
+	local chunkSpawnAccum = 0
+
+	local chunks: { BoreChunk } = {}
+	local rings: { BoreRing } = {}
+
+	local function spawnFlyingChunk(origin: Vector3, color: Color3, material: Enum.Material, sizeScale: number, speedMult: number)
+		if #chunks >= maxChunks then
+			local oldest = table.remove(chunks, 1)
+			if oldest and oldest.part.Parent then
+				oldest.part:Destroy()
+			end
+		end
+		local s = (0.45 + math.random() * 0.55) * sizeScale * bitScale
+		local baseSize = Vector3.new(s * (0.8 + math.random() * 0.5), s * (0.7 + math.random() * 0.5), s * (0.8 + math.random() * 0.5))
+		local p = makeVfxPart("DebrisChunk", baseSize, CFrame.new(origin), color, material)
+		local sideSign = if math.random() < 0.5 then -1 else 1
+		local vx = sideSign * (7 + math.random() * 14) * speedMult
+		local vy = (11 + math.random() * 16) * speedMult
+		local vz = (8 + math.random() * 13) * speedMult
+		table.insert(chunks, {
+			part = p,
+			pos = origin,
+			vel = Vector3.new(vx, vy, vz),
+			rot = Vector3.new(math.random() * 6, math.random() * 6, math.random() * 6),
+			spin = Vector3.new((math.random() - 0.5) * 14, (math.random() - 0.5) * 14, (math.random() - 0.5) * 14),
+			baseSize = baseSize,
+			age = 0,
+			life = 0.52 + math.random() * 0.30,
+		})
+	end
+
+	local function startSegment(stratum: GameConfig.StratumDef, topY: number)
+		activeSegOrder = stratum.order
+		activeSegTopY = topY
+		local cavityColor = stratum.color:Lerp(Color3.fromRGB(14, 10, 14), 0.72)
+		local cavityMat = if stratum.material == Enum.Material.Neon then Enum.Material.CrackedLava else stratum.material
+		local rimColor = stratum.color:Lerp(Color3.new(0, 0, 0), 0.28)
+		local rimMat = if stratum.material == Enum.Material.Neon then Enum.Material.CrackedLava else stratum.material
+
+		activeCavity = makeVfxPart(
+			"BoreCavity_" .. stratum.id,
+			Vector3.new(boreWidth, 0.2, 0.28),
+			CFrame.new(colX, topY - 0.1, wallFaceZ + 0.14),
+			cavityColor,
+			cavityMat
+		)
+		activeWallL = makeVfxPart(
+			"BoreWallL_" .. stratum.id,
+			Vector3.new(0.85 * bitScale, 0.2, 0.72),
+			CFrame.new(colX - boreWidth * 0.52, topY - 0.1, wallFaceZ + 0.36),
+			rimColor,
+			rimMat
+		)
+		activeWallR = makeVfxPart(
+			"BoreWallR_" .. stratum.id,
+			Vector3.new(0.85 * bitScale, 0.2, 0.72),
+			CFrame.new(colX + boreWidth * 0.52, topY - 0.1, wallFaceZ + 0.36),
+			rimColor,
+			rimMat
+		)
+	end
+
+	return {
+		triggerSurfaceEntry = function(stratum: GameConfig.StratumDef)
+			local grassCol = Color3.fromRGB(86, 188, 72)
+			local dirtCol = stratum.color:Lerp(Color3.new(0, 0, 0), 0.22)
+			for i = 1, 8 do
+				local side = if i <= 4 then -1 else 1
+				local idx = if i <= 4 then i else (i - 4)
+				local xOff = side * (boreWidth * 0.42 + idx * 0.65 * bitScale)
+				local clodSize = Vector3.new(1.1 + (idx % 2) * 0.4, 0.75 + math.random() * 0.45, 1.05) * bitScale
+				local clodColor = if idx % 2 == 0 then grassCol else dirtCol
+				local clodMat = if idx % 2 == 0 then Enum.Material.Grass else stratum.material
+				makeVfxPart(
+					"SurfaceClod_" .. i,
+					clodSize,
+					CFrame.new(colX + xOff, deckY + clodSize.Y * 0.35, wallFaceZ + 0.65)
+						* CFrame.Angles(math.rad((math.random() - 0.5) * 28), math.rad(math.random() * 45), math.rad(side * (16 + idx * 5))),
+					clodColor,
+					clodMat
+				)
+			end
+			for _ = 1, 8 do
+				spawnFlyingChunk(Vector3.new(colX + (math.random() - 0.5) * boreWidth * 0.6, deckY + 0.4, wallFaceZ + 0.8), dirtCol, stratum.material, 1.15, 1.1)
+			end
+		end,
+		triggerStratumBreach = function(stratum: GameConfig.StratumDef, curY: number)
+			local curTipY = math.min(deckY, curY - tipOffset)
+			local ringOrigin = Vector3.new(colX, curTipY + 0.5, wallFaceZ + 0.58)
+			local shardParts: { Part } = {}
+			local shardMat = if stratum.order >= 6 then Enum.Material.Neon else stratum.material
+			local shardColor = if stratum.order >= 6 then stratum.color else stratum.color:Lerp(Color3.new(1, 1, 1), 0.25)
+			for i = 1, 4 do
+				local p = makeVfxPart(
+					"BreachShard_" .. i,
+					Vector3.new(1.5 * bitScale, 0.42 * bitScale, 0.42 * bitScale),
+					CFrame.new(ringOrigin),
+					shardColor,
+					shardMat
+				)
+				table.insert(shardParts, p)
+			end
+			table.insert(rings, {
+				parts = shardParts,
+				origin = ringOrigin,
+				age = 0,
+				life = 0.42,
+			})
+			for _ = 1, 8 do
+				spawnFlyingChunk(
+					Vector3.new(colX + (math.random() - 0.5) * boreWidth * 0.7, curTipY + 0.8, wallFaceZ + 0.75),
+					stratum.color,
+					if stratum.material == Enum.Material.Neon then Enum.Material.CrackedLava else stratum.material,
+					1.35,
+					1.25
+				)
+			end
+		end,
+		update = function(dt: number, curY: number, stratum: GameConfig.StratumDef, isDrilling: boolean)
+			local curTipY = curY - tipOffset
+
+			if curTipY < deckY then
+				local clampedTipY = math.min(deckY - 0.1, curTipY)
+				if activeSegOrder ~= stratum.order then
+					local segTop = if activeSegOrder == -1 then deckY else math.max(clampedTipY + 0.2, activeSegTopY)
+					if activeCavity then
+						-- Anchor previous segment cleanly at transition Y before opening next stratum segment
+						local prevEndY = clampedTipY
+						local prevH = math.max(0.2, activeSegTopY - prevEndY)
+						local prevMidY = activeSegTopY - prevH * 0.5
+						activeCavity.Size = Vector3.new(boreWidth, prevH, 0.28)
+						activeCavity.CFrame = CFrame.new(colX, prevMidY, wallFaceZ + 0.14)
+						if activeWallL then
+							activeWallL.Size = Vector3.new(0.85 * bitScale, prevH, 0.72)
+							activeWallL.CFrame = CFrame.new(colX - boreWidth * 0.52, prevMidY, wallFaceZ + 0.36)
+						end
+						if activeWallR then
+							activeWallR.Size = Vector3.new(0.85 * bitScale, prevH, 0.72)
+							activeWallR.CFrame = CFrame.new(colX + boreWidth * 0.52, prevMidY, wallFaceZ + 0.36)
+						end
+						segTop = prevEndY
+					end
+					startSegment(stratum, segTop)
+				end
+
+				local h = math.max(0.2, activeSegTopY - clampedTipY)
+				local midY = activeSegTopY - h * 0.5
+				if activeCavity then
+					activeCavity.Size = Vector3.new(boreWidth, h, 0.28)
+					activeCavity.CFrame = CFrame.new(colX, midY, wallFaceZ + 0.14)
+				end
+				if activeWallL then
+					activeWallL.Size = Vector3.new(0.85 * bitScale, h, 0.72)
+					activeWallL.CFrame = CFrame.new(colX - boreWidth * 0.52, midY, wallFaceZ + 0.36)
+				end
+				if activeWallR then
+					activeWallR.Size = Vector3.new(0.85 * bitScale, h, 0.72)
+					activeWallR.CFrame = CFrame.new(colX + boreWidth * 0.52, midY, wallFaceZ + 0.36)
+				end
+
+				-- Chipped sidewall rubble along bore edges
+				while nextChipY >= clampedTipY + 0.8 and rimChipCount < maxRimChips do
+					local chipColor = stratum.color:Lerp(Color3.new(0, 0, 0), 0.22)
+					local chipMat = if stratum.material == Enum.Material.Neon then Enum.Material.CrackedLava else stratum.material
+					for _, side in ipairs({ -1, 1 }) do
+						local cw = (0.75 + math.random() * 0.65) * bitScale
+						local ch = (1.1 + math.random() * 1.1) * bitScale
+						local xPos = colX + side * (boreWidth * 0.54 + (math.random() - 0.3) * 0.35)
+						makeVfxPart(
+							"RimChip",
+							Vector3.new(cw, ch, 0.82),
+							CFrame.new(xPos, nextChipY, wallFaceZ + 0.48) * CFrame.Angles(0, 0, math.rad((math.random() - 0.5) * 32)),
+							chipColor,
+							chipMat
+						)
+						rimChipCount += 1
+					end
+					nextChipY -= rimSpacing
+				end
+
+				-- Active cutting tip pocket glow/crater
+				tipPocket.Transparency = if isDrilling then 0.08 else 0.35
+				tipPocket.CFrame = CFrame.new(colX, clampedTipY + 0.75 * bitScale, wallFaceZ + 0.28)
+				if stratum.order >= 5 then
+					tipPocket.Material = Enum.Material.Neon
+					tipPocket.Color = if stratum.order >= 7 then Color3.fromRGB(255, 130, 35) else Color3.fromRGB(255, 168, 72)
+				else
+					tipPocket.Material = Enum.Material.Slate
+					tipPocket.Color = stratum.color:Lerp(Color3.fromRGB(18, 14, 14), 0.65)
+				end
+
+				-- Continuous flying soil/rock debris chunks
+				if isDrilling then
+					chunkSpawnAccum += dt
+					while chunkSpawnAccum >= 0.042 do
+						chunkSpawnAccum -= 0.042
+						local chunkMat = if stratum.material == Enum.Material.Neon then Enum.Material.CrackedLava else stratum.material
+						local chunkCol = if stratum.order >= 7 and math.random() < 0.35 then Color3.fromRGB(255, 135, 38) else stratum.color
+						spawnFlyingChunk(
+							Vector3.new(colX + (math.random() - 0.5) * boreWidth * 0.65, clampedTipY + 0.9, wallFaceZ + 0.85),
+							chunkCol,
+							chunkMat,
+							0.95 + (stratum.order - 1) * 0.06,
+							1.0
+						)
+					end
+				end
+			end
+
+			-- Integrate ballistic debris chunks
+			for i = #chunks, 1, -1 do
+				local c = chunks[i]
+				c.age += dt
+				if c.age >= c.life then
+					if c.part.Parent then
+						c.part:Destroy()
+					end
+					table.remove(chunks, i)
+				else
+					c.vel = Vector3.new(c.vel.X, c.vel.Y - 82 * dt, c.vel.Z)
+					c.pos += c.vel * dt
+					c.rot += c.spin * dt
+					local lifeFrac = c.age / c.life
+					local shrink = math.max(0.15, 1 - lifeFrac * 0.72)
+					c.part.Size = c.baseSize * shrink
+					c.part.Transparency = math.clamp((lifeFrac - 0.55) / 0.45, 0, 1)
+					c.part.CFrame = CFrame.new(c.pos) * CFrame.Angles(c.rot.X, c.rot.Y, c.rot.Z)
+				end
+			end
+
+			-- Integrate stratum breach rings
+			for i = #rings, 1, -1 do
+				local r = rings[i]
+				r.age += dt
+				if r.age >= r.life then
+					for _, p in ipairs(r.parts) do
+						if p.Parent then
+							p:Destroy()
+						end
+					end
+					table.remove(rings, i)
+				else
+					local f = r.age / r.life
+					local rad = (1.6 + f * 5.2) * bitScale
+					for idx, p in ipairs(r.parts) do
+						local ang = (idx - 1) * (math.pi * 0.5) + f * 0.8
+						p.Transparency = f
+						p.CFrame = CFrame.new(r.origin + Vector3.new(math.cos(ang) * rad, math.sin(ang) * rad * 0.45, 0))
+							* CFrame.Angles(0, 0, ang + math.pi * 0.5)
+					end
+				end
+			end
+		end,
+		destroy = function()
+			folder:Destroy()
+		end,
+		getFolder = function(): Folder
+			return folder
+		end,
+	}
+end
+
+function CutawayDirector.runPowerGauge(screenGui: ScreenGui, _bitId: string, currentStreak: number?): number?
 	local sweetY = 0.14 + math.random() * 0.72
+	local streakCount = currentStreak or 0
 
 	-- Smoothly pan camera to frame the player character on the left-center while meter sits on the right
 	local cam = Workspace.CurrentCamera
@@ -283,6 +871,40 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, _bitId: string): nu
 	})
 	tapPrompt.ZIndex = 22
 
+	if streakCount >= 1 then
+		local needMore = math.max(0, 3 - streakCount)
+		local streakText = if needMore == 0
+			then "OVERDRIVE ACTIVE!"
+			elseif needMore == 1 then string.format("STREAK x%d • 1 TO OVERDRIVE!", streakCount)
+			else string.format("STREAK x%d • %d TO OVERDRIVE", streakCount, needMore)
+		local streakPill = UiKit.makePill({
+			name = "StreakPill",
+			height = 24,
+			position = UDim2.new(0.5, 22, 0, -28),
+			anchorPoint = Vector2.new(0.5, 0),
+			text = streakText,
+			color = if needMore == 0 then UiKit.Colors.Orange else UiKit.Colors.Gold,
+			textColor = UiKit.Colors.TextOnColor,
+			strokeColor = UiKit.Colors.Stroke,
+			strokeThickness = 2.2,
+			textSize = 11,
+			textStroke = true,
+			radius = 3,
+			paddingX = 10,
+			parent = meterGroup,
+		})
+		streakPill.ZIndex = 25
+	end
+
+	local chargeHum = Instance.new("Sound")
+	chargeHum.Name = "PowerGaugeHum"
+	chargeHum.SoundId = AUDIO_DEEP_RUMBLE
+	chargeHum.Looped = true
+	chargeHum.Volume = 0.14
+	chargeHum.PlaybackSpeed = 0.85
+	chargeHum.Parent = SoundService
+	chargeHum:Play()
+
 	local resolved = false
 	local resultScore: number? = nil
 	local elapsed = 0
@@ -290,6 +912,67 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, _bitId: string): nu
 
 	local connRender: RBXScriptConnection
 	local connInput: RBXScriptConnection
+
+	local function playGaugeFeedback(score: number)
+		local isPerfect = score >= 0.99
+		local isGreat = score >= 0.65
+		local hitText = if isPerfect
+			then (if streakCount + 1 >= 3 then "OVERDRIVE x3!" else "MAX! PERFECT!")
+			elseif isGreat then "GREAT!"
+			else "OK!"
+		local hitColor = if isPerfect then Color3.fromRGB(255, 225, 65) elseif isGreat then GREEN_COLOR else Color3.fromRGB(220, 225, 235)
+
+		if isPerfect then
+			trackBezel.BackgroundColor3 = Color3.fromRGB(255, 238, 120)
+			local s1 = Instance.new("Sound")
+			s1.SoundId = AUDIO_GAUGE_PERFECT
+			s1.Volume = 0.48
+			s1.PlaybackSpeed = 1.08
+			s1.Parent = SoundService
+			s1:Play()
+			task.delay(0.48, function()
+				if s1.Parent then s1:Stop(); s1:Destroy() end
+			end)
+			local s2 = Instance.new("Sound")
+			s2.SoundId = AUDIO_REVEAL_BLING
+			s2.Volume = 0.42
+			s2.PlaybackSpeed = 1.15
+			s2.Parent = SoundService
+			s2:Play()
+			task.delay(1.6, function()
+				if s2.Parent then s2:Destroy() end
+			end)
+		else
+			local s = Instance.new("Sound")
+			s.SoundId = AUDIO_REVEAL_TICK
+			s.Volume = 0.42
+			s.PlaybackSpeed = if isGreat then 1.2 else 0.82
+			s.Parent = SoundService
+			s:Play()
+			task.delay(0.6, function()
+				if s.Parent then s:Destroy() end
+			end)
+		end
+
+		local popLbl = UiKit.makeLabel({
+			name = "GaugeHitPop",
+			size = UDim2.fromOffset(220, 40),
+			position = UDim2.new(0.5, -18, 0, 42 + sweetY * barHeight),
+			anchorPoint = Vector2.new(1, 0.5),
+			text = hitText,
+			color = hitColor,
+			font = Enum.Font.GothamBlack,
+			textSize = if isPerfect then 24 else 20,
+			textStroke = true,
+			textStrokeThickness = 3,
+			parent = meterGroup,
+		})
+		popLbl.ZIndex = 28
+		TweenService:Create(popLbl, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Position = UDim2.new(0.5, -24, 0, 26 + sweetY * barHeight),
+		}):Play()
+		task.wait(if isPerfect then 0.28 else 0.14)
+	end
 
 	local function finish(score: number?)
 		if resolved then
@@ -303,6 +986,13 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, _bitId: string): nu
 		if connInput then
 			connInput:Disconnect()
 		end
+		if chargeHum.Parent then
+			chargeHum:Stop()
+			chargeHum:Destroy()
+		end
+		if score ~= nil then
+			playGaugeFeedback(score)
+		end
 	end
 
 	local SWEEP_SPEED = 2.15
@@ -315,6 +1005,9 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, _bitId: string): nu
 		fillBar.Size = UDim2.fromScale(1, phase)
 		local dist = math.abs(needleY - sweetY)
 		fillBar.BackgroundColor3 = sampleGaugeColor(dist)
+		if chargeHum.Parent then
+			chargeHum.PlaybackSpeed = 0.85 + phase * 0.60
+		end
 		currentScore = if dist <= 0.055 then 1.0 else math.clamp(1 - ((dist - 0.055) / 0.52), 0, 1)
 	end)
 
@@ -370,7 +1063,8 @@ function CutawayDirector.playPlunge(
 		return
 	end
 	local colX = if type(launchX) == "number" then math.clamp(launchX, -185, 185) else ((plotIndex - 3.5) * 30)
-	local frontZ = topPart.Position.Z + topPart.Size.Z * 0.5 + 2.4
+	local wallFaceZ = topPart.Position.Z + topPart.Size.Z * 0.5
+	local frontZ = wallFaceZ + 1.15
 
 	local cam = Workspace.CurrentCamera
 	if savedPreDrillCamType == nil then
@@ -379,23 +1073,69 @@ function CutawayDirector.playPlunge(
 	end
 	cam.CameraType = Enum.CameraType.Scriptable
 
-	-- Spawn visual spinning drill on front cutaway face
+	-- Spawn visual spinning drill biting into the front cutaway face
+	local bitScale = ModelFactory.getDrillBitScale(plungeData.bitId)
 	local drillModel = ModelFactory.buildDrillBitModel(plungeData.bitId, CFrame.new(colX, DECK_Y + 4, frontZ))
-	drillModel:ScaleTo(1.65)
+	drillModel:ScaleTo(1.65 * bitScale)
 	drillModel.Parent = Workspace
 
-	local primary = drillModel.PrimaryPart :: BasePart
+	local boreCtrl = createBoreEffectController(colX, wallFaceZ, DECK_Y, bitScale)
+	local audioCtrl = createDrillAudioController(autoMode == true)
+
+	local sparkHost = (drillModel:FindFirstChild("TipAnchor") :: BasePart?) or (drillModel.PrimaryPart :: BasePart)
 	local sparks = Instance.new("ParticleEmitter")
-	sparks.Rate = 75
-	sparks.Speed = NumberRange.new(12, 24)
-	sparks.Lifetime = NumberRange.new(0.35, 0.75)
+	sparks.Rate = 45
+	sparks.Speed = NumberRange.new(12, 26)
+	sparks.Lifetime = NumberRange.new(0.30, 0.70)
 	sparks.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1.1),
+		NumberSequenceKeypoint.new(0, 1.05),
 		NumberSequenceKeypoint.new(1, 0),
 	})
-	sparks.SpreadAngle = Vector2.new(65, 65)
+	sparks.SpreadAngle = Vector2.new(75, 75)
 	sparks.Color = ColorSequence.new(Color3.fromRGB(255, 195, 95))
-	sparks.Parent = primary
+	sparks.Parent = sparkHost
+
+	local dustEmitter = Instance.new("ParticleEmitter")
+	dustEmitter.Name = "BoreDust"
+	dustEmitter.Rate = 42
+	dustEmitter.Speed = NumberRange.new(5, 14)
+	dustEmitter.Lifetime = NumberRange.new(0.45, 0.95)
+	dustEmitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.3),
+		NumberSequenceKeypoint.new(0.4, 2.6),
+		NumberSequenceKeypoint.new(1, 3.8),
+	})
+	dustEmitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.32),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	dustEmitter.SpreadAngle = Vector2.new(85, 85)
+	dustEmitter.Drag = 3.5
+	dustEmitter.Color = ColorSequence.new(GameConfig.STRATA[1].color)
+	dustEmitter.Parent = sparkHost
+
+	local isSupercharged = plungeData.isSupercharged == true
+	local critFire: Fire? = nil
+	local critBurst: ParticleEmitter? = nil
+	if isSupercharged and drillModel.PrimaryPart then
+		local f = Instance.new("Fire")
+		f.Heat = 18
+		f.Size = 4.5
+		f.Color = Color3.fromRGB(255, 145, 40)
+		f.SecondaryColor = Color3.fromRGB(255, 225, 85)
+		f.Parent = drillModel.PrimaryPart
+		critFire = f
+
+		local ce = Instance.new("ParticleEmitter")
+		ce.Rate = 75
+		ce.Speed = NumberRange.new(16, 30)
+		ce.Lifetime = NumberRange.new(0.35, 0.7)
+		ce.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.4), NumberSequenceKeypoint.new(1, 0) })
+		ce.SpreadAngle = Vector2.new(85, 85)
+		ce.Color = ColorSequence.new(Color3.fromRGB(255, 185, 45), Color3.fromRGB(255, 75, 35))
+		ce.Parent = drillModel.PrimaryPart
+		critBurst = ce
+	end
 
 	-- Floating HUD banner during plunge
 	local banner = UiKit.makeFrame({
@@ -406,9 +1146,35 @@ function CutawayDirector.playPlunge(
 		color = UiKit.Colors.PanelBg,
 		transparency = 0.12,
 		radius = 3,
-		strokeThickness = 3,
+		strokeColor = if isSupercharged then Color3.fromRGB(255, 138, 35) else nil,
+		strokeThickness = if isSupercharged then 3.8 else 3,
 		parent = screenGui,
 	})
+
+	if isSupercharged then
+		local critPill = UiKit.makePill({
+			name = "SuperchargedCritBadge",
+			height = 34,
+			position = UDim2.new(0.5, 0, 0, 126),
+			anchorPoint = Vector2.new(0.5, 0),
+			text = "SUPERCHARGED CRIT! +35% DEPTH!",
+			color = Color3.fromRGB(255, 118, 32),
+			textColor = UiKit.Colors.TextOnColor,
+			strokeColor = Color3.fromRGB(255, 228, 100),
+			strokeThickness = 2.8,
+			textSize = 15,
+			textStroke = true,
+			radius = 4,
+			paddingX = 16,
+			parent = screenGui,
+		})
+		critPill.ZIndex = 28
+		task.delay(1.6, function()
+			if critPill.Parent then
+				critPill:Destroy()
+			end
+		end)
+	end
 	local depthLbl = UiKit.makeLabel({
 		size = UDim2.new(1, -16, 0, 36),
 		position = UDim2.fromOffset(8, 4),
@@ -511,8 +1277,60 @@ function CutawayDirector.playPlunge(
 	local visualFrac = math.clamp((startY - targetY) / math.max(1, GameConfig.TOTAL_COLUMN_HEIGHT), 0, 1)
 	local duration = if autoMode then 1.2 else math.clamp(1.7 + visualFrac * 5.3, 1.7, 7.0)
 
+	-- Temporary Depth Milestone Flags on the cutaway face (Personal Best & Server Record)
+	local prevBestDepth = if type(plungeData.prevBestDepth) == "number" then plungeData.prevBestDepth else 0
+	local serverBestDepth = if type(plungeData.serverBestDepth) == "number" then plungeData.serverBestDepth else 0
+	local serverBestHolder = if type(plungeData.serverBestHolder) == "string" and plungeData.serverBestHolder ~= "" then plungeData.serverBestHolder else "Top Miner"
+
+	local function makeDepthFlag(depthM: number, labelText: string, flagColor: Color3, xSide: number): (Part, TextLabel, boolean)
+		local y = depthToWorldY(depthM)
+		local bar = Instance.new("Part")
+		bar.Name = "DepthFlagBar"
+		bar.Size = Vector3.new(18, 0.55, 0.5)
+		bar.CFrame = CFrame.new(colX, y, wallFaceZ + 0.55)
+		bar.Color = flagColor
+		bar.Material = Enum.Material.Neon
+		bar.Anchored = true
+		bar.CanCollide = false
+		bar.CastShadow = false
+		bar.Parent = boreCtrl.getFolder()
+
+		local bb = Instance.new("BillboardGui")
+		bb.Size = UDim2.fromOffset(230, 32)
+		bb.StudsOffset = Vector3.new(xSide * 13, 0, 1.2)
+		bb.AlwaysOnTop = true
+		bb.Parent = bar
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
+		lbl.BackgroundTransparency = 0.2
+		lbl.Font = Enum.Font.GothamBlack
+		lbl.TextColor3 = flagColor
+		lbl.TextSize = 14
+		lbl.Text = labelText
+		lbl.Parent = bb
+		UiKit.addCorner(lbl, 4)
+		UiKit.addStroke(lbl, 2, flagColor)
+		return bar, lbl, false
+	end
+
+	local pbBar: Part?, pbLbl: TextLabel?, pbBroken = nil, nil, false
+	if prevBestDepth >= 10 then
+		pbBar, pbLbl, pbBroken = makeDepthFlag(prevBestDepth, "★ BEST: " .. DrillMath.formatMeters(prevBestDepth), Color3.fromRGB(80, 235, 255), -1)
+	end
+	local srvBar: Part?, srvLbl: TextLabel?, srvBroken = nil, nil, false
+	if serverBestDepth >= 10 and math.abs(serverBestDepth - prevBestDepth) >= 15 then
+		srvBar, srvLbl, srvBroken = makeDepthFlag(serverBestDepth, string.format("👑 RECORD: %s (%s)", DrillMath.formatMeters(serverBestDepth), serverBestHolder), Color3.fromRGB(255, 200, 65), 1)
+	end
+
 	local elapsed = 0
 	local spinAngle = 0
+	local tipOffset = 5.2 * bitScale
+	local enteredSurface = false
+	local lastStratumOrder = 1
+	local breachPunch = 0
+	audioCtrl.start()
 	while elapsed < duration do
 		local dt = RunService.RenderStepped:Wait()
 		elapsed += dt
@@ -526,19 +1344,127 @@ function CutawayDirector.playPlunge(
 
 		StratumSignController.setPlungeFocus(colX, curY)
 
+		if not enteredSurface and (curY - tipOffset) <= DECK_Y then
+			enteredSurface = true
+			boreCtrl.triggerSurfaceEntry(stratum)
+			audioCtrl.onSurfaceEntry()
+		end
+		if stratum.order > lastStratumOrder then
+			lastStratumOrder = stratum.order
+			boreCtrl.triggerStratumBreach(stratum, curY)
+			audioCtrl.onStratumBreach(stratum.order)
+			breachPunch = 0.28
+
+			local breachPopup = UiKit.makePill({
+				name = "BreachLuckPopup",
+				height = 30,
+				position = UDim2.new(0.5, 0, 0, 128),
+				anchorPoint = Vector2.new(0.5, 0),
+				text = string.format("BREACHED %s!  •  x%.1f LUCK!", string.upper(stratum.name), stratum.luckMult),
+				color = stratum.color,
+				textColor = UiKit.Colors.TextOnColor,
+				strokeColor = UiKit.Colors.Stroke,
+				strokeThickness = 2.6,
+				textSize = 14,
+				textStroke = true,
+				radius = 4,
+				paddingX = 14,
+				parent = screenGui,
+			})
+			breachPopup.ZIndex = 27
+			local bScale = Instance.new("UIScale")
+			bScale.Scale = 0.72
+			bScale.Parent = breachPopup
+			TweenService:Create(bScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.05 }):Play()
+			task.delay(0.85, function()
+				if breachPopup.Parent then
+					local ft = TweenService:Create(breachPopup, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { BackgroundTransparency = 1 })
+					ft:Play()
+					ft.Completed:Connect(function()
+						if breachPopup.Parent then
+							breachPopup:Destroy()
+						end
+					end)
+				end
+			end)
+
+			local bs = Instance.new("Sound")
+			bs.SoundId = AUDIO_RECORD_CHIME
+			bs.Volume = 0.38
+			bs.PlaybackSpeed = 0.88 + stratum.order * 0.08
+			bs.Parent = SoundService
+			bs:Play()
+			task.delay(1.8, function()
+				if bs.Parent then
+					bs:Destroy()
+				end
+			end)
+		end
+
 		spinAngle += dt * (28 - 14 * alpha)
-		drillModel:PivotTo(CFrame.new(colX, curY, frontZ) * CFrame.Angles(0, spinAngle, 0))
-		sparks.Color = ColorSequence.new(stratum.color)
+		local drillBaseCF = CFrame.new(colX, curY, frontZ)
+		drillModel:PivotTo(drillBaseCF * CFrame.Angles(0, spinAngle, 0))
+		ModelFactory.updateDrillBitAnimation(drillModel, drillBaseCF, spinAngle, elapsed)
+		boreCtrl.update(dt, curY, stratum, true)
+		audioCtrl.update(dt, stratum.order, alpha)
+
+		local hardness = math.clamp((stratum.order - 1) / 7, 0, 1)
+		sparks.Rate = 32 + hardness * 105
+		sparks.Color = ColorSequence.new(if stratum.order >= 3 then Color3.fromRGB(255, 195, 95) else stratum.color, stratum.color)
+		dustEmitter.Rate = 55 - hardness * 20
+		dustEmitter.Color = ColorSequence.new(stratum.color)
 
 		depthLbl.Text = DrillMath.formatMeters(curDepth)
 		stratumLbl.Text = string.format("%s  •  x%.1f Luck", stratum.name, stratum.luckMult)
 		stratumLbl.TextColor3 = stratum.color
-		descLbl.Text = stratum.description
+		if isSupercharged then
+			descLbl.Text = "SUPERCHARGED MOLTEN PLUNGE! +35% DEPTH"
+			descLbl.TextColor3 = Color3.fromRGB(255, 168, 55)
+		elseif plungeData.isOverdrive == true then
+			descLbl.Text = "OVERDRIVE ACTIVE! +15% Depth & +25% Luck"
+			descLbl.TextColor3 = Color3.fromRGB(255, 195, 65)
+		else
+			descLbl.Text = stratum.description
+		end
+
+		if pbBar and pbLbl and not pbBroken and curDepth > prevBestDepth then
+			pbBroken = true
+			pbBar.Color = Color3.fromRGB(255, 220, 65)
+			pbLbl.Text = "★ NEW PERSONAL BEST!"
+			pbLbl.TextColor3 = Color3.fromRGB(255, 220, 65)
+			local s = Instance.new("Sound")
+			s.SoundId = AUDIO_RECORD_CHIME
+			s.Volume = 0.55
+			s.PlaybackSpeed = 1.15
+			s.Parent = SoundService
+			s:Play()
+			task.delay(2.6, function()
+				if s.Parent then s:Destroy() end
+			end)
+		end
+		if srvBar and srvLbl and not srvBroken and curDepth > serverBestDepth then
+			srvBroken = true
+			srvBar.Color = Color3.fromRGB(255, 115, 255)
+			srvLbl.Text = "👑 NEW SERVER RECORD!"
+			srvLbl.TextColor3 = Color3.fromRGB(255, 115, 255)
+			local s = Instance.new("Sound")
+			s.SoundId = AUDIO_RECORD_CHIME
+			s.Volume = 0.65
+			s.PlaybackSpeed = 1.25
+			s.Parent = SoundService
+			s:Play()
+			task.delay(2.6, function()
+				if s.Parent then s:Destroy() end
+			end)
+		end
 
 		local railAlpha = math.clamp((DECK_Y - curY) / math.max(1, GameConfig.TOTAL_COLUMN_HEIGHT), 0, 1)
 		railPointer.Position = UDim2.new(0.5, 0, railAlpha, 0)
 
-		local shake = math.sin(elapsed * 45) * 0.25 * (1 - alpha * 0.6)
+		breachPunch = math.max(0, breachPunch - dt * 1.1)
+		local critShakeMult = if isSupercharged then 1.45 else 1.0
+		local baseShake = (0.18 + hardness * 0.24 + breachPunch) * critShakeMult * (1 - alpha * 0.55)
+		local shake = math.sin(elapsed * 48) * baseShake
 		cam.CFrame = CFrame.lookAt(
 			Vector3.new(colX + camOffsetX + shake, curY + 10, frontZ + 72),
 			Vector3.new(colX, curY - 6, frontZ - 2)
@@ -546,12 +1472,39 @@ function CutawayDirector.playPlunge(
 	end
 
 	sparks.Rate = 0
+	dustEmitter.Rate = 0
+	if critFire then
+		critFire.Enabled = false
+	end
+	if critBurst then
+		critBurst.Rate = 0
+	end
+	for _, desc in ipairs(drillModel:GetDescendants()) do
+		if desc:IsA("ParticleEmitter") then
+			desc.Enabled = false
+		end
+	end
+	audioCtrl.fadeOut(0.45)
 	depthLbl.Text = "FINAL DEPTH: " .. DrillMath.formatMeters(targetDepth)
-	task.wait(0.45)
+
+	local finalStratum = DrillMath.getDeepestStratum(targetDepth)
+	local windElapsed = 0
+	while windElapsed < 0.45 do
+		local dt = RunService.RenderStepped:Wait()
+		windElapsed += dt
+		local windAlpha = math.clamp(windElapsed / 0.45, 0, 1)
+		spinAngle += dt * 14 * (1 - windAlpha)
+		local drillBaseCF = CFrame.new(colX, targetY, frontZ)
+		drillModel:PivotTo(drillBaseCF * CFrame.Angles(0, spinAngle, 0))
+		ModelFactory.updateDrillBitAnimation(drillModel, drillBaseCF, spinAngle, elapsed + windElapsed)
+		boreCtrl.update(dt, targetY, finalStratum, false)
+	end
 
 	StratumSignController.clearPlungeFocus()
 	banner:Destroy()
 	depthRail:Destroy()
+	boreCtrl.destroy()
+	audioCtrl.destroy()
 	drillModel:Destroy()
 
 	-- =========================================================================
@@ -888,6 +1841,7 @@ function CutawayDirector.playPlunge(
 			vpScale.Scale = 1.12
 			TweenService:Create(vpScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
 			local progress = (i - 1) / math.max(1, totalTicks - 2)
+			playRevealTick(progress, autoMode == true)
 			local delaySec = if autoMode
 				then (0.05 + 0.09 * (progress ^ 2))
 				else (0.045 + 0.315 * (progress ^ 3))
@@ -896,6 +1850,7 @@ function CutawayDirector.playPlunge(
 	end
 
 	-- Stage B: Impact Climax & Silhouette -> Full-Color Reveal over Glowing Yellow Sunburst!
+	playExcavatedSfx(rarityDef.id, findInst.mutationId, plungeData.isNewDiscovery == true, autoMode == true)
 	local impactFlash = UiKit.makeFrame({
 		name = "ImpactFlash",
 		size = UDim2.fromScale(1, 1),
@@ -913,10 +1868,13 @@ function CutawayDirector.playPlunge(
 		end
 	end)
 
-	-- Reveal silhouette into full color + punchy pop
+	-- Reveal silhouette into full color + punchy size-weighted pop
+	local sizeId = findInst.sizeId or plungeData.sizeId or "Normal"
+	local sizeDef = DrillMath.getSizeDef(sizeId)
+	local targetRevealScale = math.clamp(0.88 + (sizeDef.order - 1) * 0.065, 0.88, 1.14)
 	TweenService:Create(vp, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { ImageColor3 = Color3.new(1, 1, 1) }):Play()
-	vpScale.Scale = 1.32
-	TweenService:Create(vpScale, TweenInfo.new(0.38, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+	vpScale.Scale = targetRevealScale * 1.32
+	TweenService:Create(vpScale, TweenInfo.new(0.38, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetRevealScale }):Play()
 
 	-- Golden-yellow radial burst sparkles behind the unveiled artifact (parented to artSlot so UIListLayout ignores them!)
 	for s = 1, 16 do
@@ -951,14 +1909,18 @@ function CutawayDirector.playPlunge(
 	headerLbl.Text = if plungeData.isNewDiscovery then "NEW DISCOVERY!" else "EXCAVATED!"
 	headerLbl.TextColor3 = if plungeData.isNewDiscovery then UiKit.Colors.Gold else UiKit.Colors.Luck
 
+	local sizePrefix = if sizeId ~= "Normal" then ("[" .. string.upper(sizeDef.name) .. "] ") else ""
 	local mutPrefix = if findInst.mutationId ~= "Normal" then ("[" .. mutDef.name .. "] ") else ""
 	nameLbl.Visible = true
-	nameLbl.Text = mutPrefix .. (if findDef then findDef.name else findInst.findId)
-	nameLbl.TextColor3 = if findInst.mutationId == "Normal" then UiKit.Colors.TextOnColor else mutDef.color
+	nameLbl.Text = sizePrefix .. mutPrefix .. (if findDef then findDef.name else findInst.findId)
+	nameLbl.TextColor3 = if findInst.mutationId == "Normal" then (if sizeId ~= "Normal" then sizeDef.color else UiKit.Colors.TextOnColor) else mutDef.color
 
+	local weightKg = findInst.weightKg or plungeData.weightKg
+	local sizeTag = string.upper(sizeDef.name) .. (if weightKg then (" (" .. DrillMath.formatWeight(weightKg) .. ")  •  ") else "  •  ")
+	rarityPill.Size = UDim2.fromOffset(440, 32)
 	rarityPill.Visible = true
 	rarityPill.BackgroundColor3 = rarityDef.color
-	rarityPillLbl.Text = string.format("%s  •  %s  (Luck %s)", string.upper(rarityDef.name), DrillMath.formatOneIn(baseOneIn), DrillMath.formatOneIn(effOneIn))
+	rarityPillLbl.Text = string.format("%s%s  •  %s  (Luck %s)", sizeTag, string.upper(rarityDef.name), DrillMath.formatOneIn(baseOneIn), DrillMath.formatOneIn(effOneIn))
 	rarityStroke.Color = UiKit.Colors.Stroke
 
 	metricsLbl.Visible = true
@@ -968,6 +1930,24 @@ function CutawayDirector.playPlunge(
 		DrillMath.formatNumber(plungeData.sellValue),
 		DrillMath.formatMultiplier(totalMult)
 	)
+
+	local milestoneLbl: TextLabel? = nil
+	if type(plungeData.unlockedMilestones) == "table" and #plungeData.unlockedMilestones > 0 then
+		milestoneLbl = UiKit.makeLabel({
+			name = "MilestoneBanner",
+			size = UDim2.fromOffset(500, 24),
+			text = "MILESTONE: " .. table.concat(plungeData.unlockedMilestones, " • "),
+			color = UiKit.Colors.Gold,
+			font = Enum.Font.GothamBlack,
+			textSize = 14,
+			textStroke = true,
+			textStrokeThickness = 2,
+			truncate = true,
+			parent = stage,
+		})
+		milestoneLbl.LayoutOrder = 6
+		milestoneLbl.ZIndex = 24
+	end
 
 	local closed = false
 	local function close(choice: string)
@@ -990,9 +1970,9 @@ function CutawayDirector.playPlunge(
 	-- 6. Floating action buttons inside the vertical stack (guaranteed zero overlap with metrics!)
 	local btnRow = Instance.new("Frame")
 	btnRow.Name = "ActionButtons"
-	btnRow.Size = UDim2.fromOffset(490, 52)
+	btnRow.Size = UDim2.fromOffset(614, 52)
 	btnRow.BackgroundTransparency = 1
-	btnRow.LayoutOrder = 6
+	btnRow.LayoutOrder = 7
 	btnRow.ZIndex = 26
 	btnRow.Parent = stage
 
@@ -1047,6 +2027,21 @@ function CutawayDirector.playPlunge(
 	keepBtn.LayoutOrder = 3
 	keepBtn.Activated:Connect(function()
 		close("Keep")
+	end)
+
+	local holdBtn = UiKit.makeButton({
+		name = "HoldBtn",
+		size = UDim2.fromOffset(112, 46),
+		text = "Hold",
+		gradient = UiKit.Gradients.Purple,
+		textSize = 16,
+		radius = 3,
+		strokeThickness = 3,
+		parent = btnRow,
+	})
+	holdBtn.LayoutOrder = 4
+	holdBtn.Activated:Connect(function()
+		close("Hold")
 	end)
 
 	if autoMode then

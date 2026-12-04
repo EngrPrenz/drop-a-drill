@@ -7,10 +7,11 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local ModelFactory = require(ReplicatedStorage.Shared.ModelFactory)
 
 local WorldBuilder = {}
 
-WorldBuilder.WORLD_VERSION = 6
+WorldBuilder.WORLD_VERSION = 9
 WorldBuilder.DECK_Y = GameConfig.TOTAL_COLUMN_HEIGHT
 WorldBuilder.PLOT_XS = { -168, -114, -60, 60, 114, 168 }
 WorldBuilder.PLOT_SPAWN_Z = -66
@@ -356,7 +357,6 @@ local function buildPlot(plotIndex: number, plotX: number, parent: Folder)
 		material = GameConfig.RIG_TIERS[1].material,
 		parent = boulderHolder,
 	})
-	makePrompt(defaultBoulder, "Upgrade Boulder", "Quarry Rig", 12)
 	makeBillboardLabel(trainPad, "TrainLabel", Vector3.new(0, 7, 0), UDim2.fromOffset(210, 50), "QUARRY TRAIN (+Power)", Color3.fromRGB(255, 195, 70))
 
 	-- Cash Vault Pad (Front-Right Forecourt Wing, Z = -71)
@@ -381,7 +381,7 @@ local function buildPlot(plotIndex: number, plotX: number, parent: Folder)
 		canCollide = false,
 		parent = vaultModel,
 	})
-	makeBillboardLabel(vaultPad, "VaultLabel", Vector3.new(0, 5.2, 0), UDim2.fromOffset(220, 62), "VAULT: $0", Color3.fromRGB(110, 255, 150))
+	makeBillboardLabel(vaultPad, "VaultLabel", Vector3.new(0, 5.2, 0), UDim2.fromOffset(220, 62), "VAULT", Color3.fromRGB(110, 255, 150))
 
 	-- 12 Museum Showcase Pedestals with Brass-Framed Glass Vitrines (3 rows x 4 cols)
 	local pedestalsFolder = Instance.new("Folder")
@@ -749,6 +749,180 @@ local function buildSharedDrillSite(parent: Folder)
 end
 
 -- Middle Courtyard & Shops sitting on lush GrassCap (Z = -58 .. +2)
+local function getBitShopBasis(bitShop: Model, deckY: number): (CFrame, number, number, Vector3, Vector3, number)
+	local deck = bitShop:FindFirstChild("ShopDeck") :: BasePart?
+	local counter = bitShop:FindFirstChild("ShopCounter") :: BasePart?
+	local canopy = bitShop:FindFirstChild("Canopy") :: BasePart?
+
+	local stallCF: CFrame
+	local deckW = 26
+	local deckD = 18
+
+	if deck and deck:IsA("BasePart") then
+		deckW = deck.Size.X
+		deckD = deck.Size.Z
+		local deckTopY = deck.Position.Y + deck.Size.Y * 0.5
+		local origin = Vector3.new(deck.Position.X, deckTopY, deck.Position.Z)
+		local frontDir = Vector3.new(-deck.CFrame.LookVector.X, 0, -deck.CFrame.LookVector.Z)
+		if frontDir.Magnitude < 1e-4 then
+			frontDir = Vector3.new(0, 0, 1)
+		else
+			frontDir = frontDir.Unit
+		end
+		if counter and counter:IsA("BasePart") then
+			local toCounter = counter.Position - deck.Position
+			local flatToCounter = Vector3.new(toCounter.X, 0, toCounter.Z)
+			if flatToCounter:Dot(frontDir) < 0 then
+				frontDir = -frontDir
+			end
+		end
+		stallCF = CFrame.lookAt(origin, origin - frontDir)
+	else
+		stallCF = CFrame.new(-32, deckY + 1.2, -30)
+	end
+
+	local counterLocalPos = Vector3.new(0, 1.75, 5)
+	local counterSize = Vector3.new(18, 3.5, 4)
+	if counter and counter:IsA("BasePart") then
+		counterLocalPos = stallCF:PointToObjectSpace(counter.Position)
+		counterSize = counter.Size
+	end
+
+	local canopyBottomLocalY = 9.25
+	if canopy and canopy:IsA("BasePart") then
+		canopyBottomLocalY = stallCF:PointToObjectSpace(canopy.Position).Y - canopy.Size.Y * 0.5
+	end
+
+	return stallCF, deckW, deckD, counterLocalPos, counterSize, canopyBottomLocalY
+end
+
+local function populateBitShopDisplay(bitShop: Model, deckY: number)
+	for _, child in ipairs(bitShop:GetChildren()) do
+		if string.sub(child.Name, 1, 8) == "Showcase" or child.Name == "ShopkeeperNPC" then
+			child:Destroy()
+		end
+	end
+
+	local stallCF, deckW, deckD, counterLocalPos, counterSize, canopyBottomLocalY = getBitShopBasis(bitShop, deckY)
+	local spacingX = math.clamp(deckW * 0.275, 3.6, 6.0)
+	local pedDiam = math.clamp(spacingX * 0.48, 2.0, 3.0)
+	local deckBackZ = -deckD * 0.5
+	local counterBackZ = counterLocalPos.Z - counterSize.Z * 0.5
+	local counterTopY = counterLocalPos.Y + counterSize.Y * 0.5
+	local pedZ = math.clamp(deckBackZ + pedDiam * 0.5 + 0.55, deckBackZ + pedDiam * 0.5 + 0.25, counterBackZ - pedDiam * 0.5 - 1.4)
+	local sidePedH = math.clamp(counterTopY - 1.0, 2.6, 3.8)
+	local midPedH = sidePedH + 0.35
+	local sideBitY = math.min(sidePedH + 2.25, canopyBottomLocalY - 2.35)
+	local midBitY = math.min(midPedH + 2.40, canopyBottomLocalY - 2.35)
+
+	-- Compact Counter Trio Showcase behind the shop counter
+	local showcaseSpecs = {
+		{ bitId = "iron_spiral", localX = -spacingX, pedH = sidePedH, bitY = sideBitY, scale = 0.68 },
+		{ bitId = "void_core", localX = 0, pedH = midPedH, bitY = midBitY, scale = 0.74 },
+		{ bitId = "diamond_crown", localX = spacingX, pedH = sidePedH, bitY = sideBitY, scale = 0.68 },
+	}
+	for idx, spec in ipairs(showcaseSpecs) do
+		local bitDef = GameConfig.BitsById[spec.bitId]
+		if bitDef then
+			makePart({
+				name = "ShowcasePedestal_" .. spec.bitId,
+				size = Vector3.new(spec.pedH, pedDiam, pedDiam),
+				cframe = stallCF * CFrame.new(spec.localX, spec.pedH * 0.5, pedZ) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(48, 52, 62),
+				material = Enum.Material.Slate,
+				shape = Enum.PartType.Cylinder,
+				parent = bitShop,
+			})
+			makePart({
+				name = "ShowcaseTrim_" .. spec.bitId,
+				size = Vector3.new(0.22, pedDiam + 0.24, pedDiam + 0.24),
+				cframe = stallCF * CFrame.new(spec.localX, spec.pedH - 0.14, pedZ) * CFrame.Angles(0, 0, math.rad(90)),
+				color = bitDef.color,
+				material = Enum.Material.Neon,
+				shape = Enum.PartType.Cylinder,
+				parent = bitShop,
+			})
+			local bitWorldCF = stallCF * CFrame.new(spec.localX, spec.bitY, pedZ)
+			local bitModel = ModelFactory.buildDrillBitModel(
+				spec.bitId,
+				bitWorldCF * CFrame.Angles(0, math.rad(25), 0),
+				{ previewMode = false, includeVfx = true }
+			)
+			bitModel.Name = "ShowcaseBit_" .. spec.bitId
+			bitModel:SetAttribute("ShowcaseSpin", true)
+			bitModel:SetAttribute("BaseX", bitWorldCF.Position.X)
+			bitModel:SetAttribute("BaseY", bitWorldCF.Position.Y)
+			bitModel:SetAttribute("BaseZ", bitWorldCF.Position.Z)
+			bitModel:SetAttribute("Phase", idx * 1.4)
+			bitModel:ScaleTo(spec.scale)
+			for _, desc in ipairs(bitModel:GetDescendants()) do
+				if desc:IsA("Trail") then
+					desc.Enabled = false
+				end
+			end
+			bitModel.Parent = bitShop
+		end
+	end
+
+	-- Stylized Miner Shopkeeper NPC standing behind the counter
+	local npc = Instance.new("Model")
+	npc.Name = "ShopkeeperNPC"
+	npc.Parent = bitShop
+	local npcLocalX = -spacingX * 0.5
+	local npcLocalZ = counterBackZ - 1.05
+	local stoolH = math.clamp(counterTopY - 3.45, 0, 1.6)
+	if stoolH >= 0.25 then
+		makePart({
+			name = "StepStool",
+			size = Vector3.new(2.8, stoolH, 2.0),
+			cframe = stallCF * CFrame.new(npcLocalX, stoolH * 0.5, npcLocalZ),
+			color = Color3.fromRGB(122, 84, 52),
+			material = Enum.Material.WoodPlanks,
+			canCollide = false,
+			parent = npc,
+		})
+	end
+	local npcCF = stallCF * CFrame.new(npcLocalX, stoolH, npcLocalZ)
+	local skinCol = Color3.fromRGB(245, 202, 162)
+	local vestCol = Color3.fromRGB(255, 138, 34)
+	local shirtCol = Color3.fromRGB(58, 72, 92)
+	local pantsCol = Color3.fromRGB(48, 54, 68)
+	local hatCol = Color3.fromRGB(255, 208, 42)
+
+	makePart({ name = "LegL", size = Vector3.new(0.85, 2.0, 0.9), cframe = npcCF * CFrame.new(-0.5, 1.0, 0), color = pantsCol, canCollide = false, parent = npc })
+	makePart({ name = "LegR", size = Vector3.new(0.85, 2.0, 0.9), cframe = npcCF * CFrame.new(0.5, 1.0, 0), color = pantsCol, canCollide = false, parent = npc })
+	makePart({ name = "Torso", size = Vector3.new(2.0, 2.0, 1.05), cframe = npcCF * CFrame.new(0, 3.0, 0), color = vestCol, canCollide = false, parent = npc })
+	makePart({ name = "VestStripeL", size = Vector3.new(0.24, 1.9, 1.1), cframe = npcCF * CFrame.new(-0.52, 3.0, 0), color = Color3.fromRGB(245, 245, 120), material = Enum.Material.Neon, canCollide = false, parent = npc })
+	makePart({ name = "VestStripeR", size = Vector3.new(0.24, 1.9, 1.1), cframe = npcCF * CFrame.new(0.52, 3.0, 0), color = Color3.fromRGB(245, 245, 120), material = Enum.Material.Neon, canCollide = false, parent = npc })
+	makePart({ name = "ArmL", size = Vector3.new(0.75, 1.8, 0.85), cframe = npcCF * CFrame.new(-1.42, 3.05, 0.15) * CFrame.Angles(math.rad(-18), 0, math.rad(8)), color = shirtCol, canCollide = false, parent = npc })
+	makePart({ name = "ArmR", size = Vector3.new(0.75, 1.8, 0.85), cframe = npcCF * CFrame.new(1.42, 3.2, 0.45) * CFrame.Angles(math.rad(-52), 0, math.rad(-8)), color = shirtCol, canCollide = false, parent = npc })
+	makePart({ name = "WrenchHandle", size = Vector3.new(0.22, 1.35, 0.22), cframe = npcCF * CFrame.new(1.45, 3.85, 1.1) * CFrame.Angles(math.rad(15), 0, math.rad(-15)), color = Color3.fromRGB(175, 185, 200), material = Enum.Material.Metal, canCollide = false, parent = npc })
+	local head = makePart({ name = "Head", size = Vector3.new(1.3, 1.25, 1.25), cframe = npcCF * CFrame.new(0, 4.65, 0), color = skinCol, canCollide = false, parent = npc })
+	makePart({ name = "EyeL", size = Vector3.new(0.18, 0.22, 0.1), cframe = npcCF * CFrame.new(-0.28, 4.75, 0.62), color = Color3.fromRGB(22, 24, 30), canCollide = false, parent = npc })
+	makePart({ name = "EyeR", size = Vector3.new(0.18, 0.22, 0.1), cframe = npcCF * CFrame.new(0.28, 4.75, 0.62), color = Color3.fromRGB(22, 24, 30), canCollide = false, parent = npc })
+	makePart({ name = "HardHatBrim", size = Vector3.new(1.72, 0.18, 1.82), cframe = npcCF * CFrame.new(0, 5.26, 0.12), color = hatCol, canCollide = false, parent = npc })
+	makePart({ name = "HardHatDome", size = Vector3.new(1.42, 0.62, 1.42), cframe = npcCF * CFrame.new(0, 5.56, 0), color = hatCol, canCollide = false, parent = npc })
+	makePart({ name = "Headlamp", size = Vector3.new(0.42, 0.32, 0.24), cframe = npcCF * CFrame.new(0, 5.58, 0.72), color = Color3.fromRGB(255, 245, 175), material = Enum.Material.Neon, canCollide = false, parent = npc })
+	makeBillboardLabel(head, "NpcTag", Vector3.new(0, 1.9, 0), UDim2.fromOffset(170, 34), "MINER BARNEY", Color3.fromRGB(255, 224, 110))
+
+	bitShop:SetAttribute("ShowcaseVersion", WorldBuilder.WORLD_VERSION)
+end
+
+WorldBuilder.populateBitShopDisplay = populateBitShopDisplay
+
+function WorldBuilder.getBitShopFrontCFrame(worldFolder: Folder?): CFrame
+	local bitShop = (worldFolder and worldFolder:FindFirstChild("BitShopStall", true))
+		or Workspace:FindFirstChild("BitShopStall", true)
+	if bitShop and bitShop:IsA("Model") then
+		local stallCF, _, _, counterLocalPos, counterSize = getBitShopBasis(bitShop, WorldBuilder.DECK_Y)
+		local counterFrontZ = counterLocalPos.Z + counterSize.Z * 0.5
+		local standPos = (stallCF * CFrame.new(counterLocalPos.X, 3.0, counterFrontZ + 5.5)).Position
+		local lookTarget = (stallCF * CFrame.new(counterLocalPos.X, 3.0, counterLocalPos.Z)).Position
+		return CFrame.lookAt(standPos, lookTarget)
+	end
+	return CFrame.lookAt(Vector3.new(-32, WorldBuilder.DECK_Y + 4, -17), Vector3.new(-32, WorldBuilder.DECK_Y + 4, -28))
+end
+
 local function buildCentralPlaza(parent: Folder)
 	local deckY = WorldBuilder.DECK_Y
 	local plaza = Instance.new("Model")
@@ -910,6 +1084,7 @@ local function buildCentralPlaza(parent: Folder)
 	})
 	makePrompt(counter, "Open Bit Shop", "Drill Bit Shop", 14)
 	makeBillboardLabel(counter, "ShopSign", Vector3.new(0, 6.5, 0), UDim2.fromOffset(250, 64), "DRILL BIT SHOP", Color3.fromRGB(255, 220, 80))
+	populateBitShopDisplay(bitShop, deckY)
 
 	-- Index & Rebirth Monument (Middle-Right at X = +32, Z = -30)
 	local monument = Instance.new("Model")
@@ -1138,7 +1313,28 @@ function WorldBuilder.ensureWorld(): Folder
 
 	local existing = Workspace:FindFirstChild("DropADrillWorld")
 	if existing and existing:IsA("Folder") then
-		if existing:GetAttribute("WorldVersion") == WorldBuilder.WORLD_VERSION and existing:GetAttribute("DeckY") == WorldBuilder.DECK_Y then
+		if
+			existing:GetAttribute("ManualEdit") == true
+			or (existing:FindFirstChild("Plots") and existing:FindFirstChild("SharedDrillSite"))
+			or (existing:GetAttribute("WorldVersion") == WorldBuilder.WORLD_VERSION and existing:GetAttribute("DeckY") == WorldBuilder.DECK_Y)
+		then
+			local bitShop = existing:FindFirstChild("BitShopStall", true) or Workspace:FindFirstChild("BitShopStall", true)
+			if bitShop and bitShop:IsA("Model") then
+				local deckY = (existing:GetAttribute("DeckY") :: number?) or WorldBuilder.DECK_Y
+				populateBitShopDisplay(bitShop, deckY)
+			end
+			local plots = existing:FindFirstChild("Plots")
+			if plots then
+				for _, plotModel in ipairs(plots:GetChildren()) do
+					local quarryPad = plotModel:FindFirstChild("QuarryPad")
+					local holder = quarryPad and quarryPad:FindFirstChild("BoulderHolder")
+					local boulder = holder and holder:FindFirstChild("TestBoulder")
+					local stalePrompt = boulder and boulder:FindFirstChildOfClass("ProximityPrompt")
+					if stalePrompt then
+						stalePrompt:Destroy()
+					end
+				end
+			end
 			return existing
 		end
 		existing:Destroy()

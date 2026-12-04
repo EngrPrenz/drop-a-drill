@@ -40,6 +40,49 @@ export type DrillBitDef = {
 	mutationBonus: number,
 	color: Color3,
 	accentColor: Color3,
+	isSpecial: boolean?,
+	specialTag: string?,
+	guaranteedMutation: boolean?,
+	guaranteedMinSize: string?,
+	bonusStartDepth: number?,
+}
+
+export type SizeDef = {
+	id: string,
+	name: string,
+	order: number,
+	visualScale: number,
+	cashMult: number,
+	weightMult: number,
+	weight: number,
+	color: Color3,
+}
+
+export type DepthMilestoneDef = {
+	id: string,
+	depth: number,
+	label: string,
+	rewardCash: number,
+	rewardBitId: string?,
+	rewardBitQty: number?,
+	luckBonus: number,
+}
+
+export type IndexTierRewardDef = {
+	id: string,
+	count: number,
+	label: string,
+	rewardBitId: string,
+	rewardBitQty: number,
+	rewardCash: number,
+}
+
+export type CodeRewardDef = {
+	label: string,
+	cash: number,
+	power: number,
+	bitId: string?,
+	bitQty: number?,
 }
 
 export type MutationDef = {
@@ -77,6 +120,14 @@ export type IndexMilestoneDef = {
 	label: string,
 }
 
+export type TrainingBonusTierDef = {
+	id: string,
+	name: string,
+	multiplier: number,
+	weight: number,
+	color: Color3,
+}
+
 local GameConfig = {}
 
 GameConfig.MAX_DEPTH = 100000
@@ -86,6 +137,7 @@ GameConfig.OFFLINE_CAP_SEC = 86400 -- 24 hours
 GameConfig.DEFAULT_UNLOCKED_SLOTS = 4
 GameConfig.MAX_PEDESTAL_SLOTS = 12
 GameConfig.MAX_INVENTORY_FINDS = 200
+GameConfig.HOTBAR_SLOTS = 5
 
 GameConfig.STRATA = {
 	{
@@ -253,6 +305,26 @@ GameConfig.RIG_TIERS = {
 		accentColor = Color3.fromRGB(230, 255, 255),
 		material = Enum.Material.Metal,
 	},
+	{
+		tier = 7,
+		id = "diamond_geode",
+		name = "Diamond Geode",
+		cost = 4500000,
+		powerPerSec = 3200.0,
+		color = Color3.fromRGB(85, 235, 255),
+		accentColor = Color3.fromRGB(225, 252, 255),
+		material = Enum.Material.Neon,
+	},
+	{
+		tier = 8,
+		id = "void_monolith",
+		name = "Void Monolith",
+		cost = 35000000,
+		powerPerSec = 14000.0,
+		color = Color3.fromRGB(140, 55, 240),
+		accentColor = Color3.fromRGB(255, 115, 255),
+		material = Enum.Material.ForceField,
+	},
 } :: { RigTierDef }
 
 GameConfig.DRILL_BITS = {
@@ -384,7 +456,72 @@ GameConfig.DRILL_BITS = {
 		color = Color3.fromRGB(155, 65, 255),
 		accentColor = Color3.fromRGB(255, 115, 255),
 	},
+	{
+		order = 9,
+		id = "prismatic_bit",
+		name = "Prismatic Core Bit",
+		description = "Guarantees a Mutated find on this plunge!",
+		cost = 18000,
+		infinite = false,
+		minStock = 1,
+		maxStock = 2,
+		restockChance = 0.35,
+		luckMult = 6.5,
+		depthMult = 1.55,
+		mutationBonus = 0.40,
+		color = Color3.fromRGB(255, 95, 235),
+		accentColor = Color3.fromRGB(95, 245, 255),
+		isSpecial = true,
+		specialTag = "GUARANTEED MUTATION",
+		guaranteedMutation = true,
+	},
+	{
+		order = 10,
+		id = "titan_bit",
+		name = "Titan Weight Bore",
+		description = "Guarantees a Huge or Colossal heavyweight find!",
+		cost = 65000,
+		infinite = false,
+		minStock = 1,
+		maxStock = 2,
+		restockChance = 0.28,
+		luckMult = 10.0,
+		depthMult = 1.75,
+		mutationBonus = 0.15,
+		color = Color3.fromRGB(255, 190, 45),
+		accentColor = Color3.fromRGB(255, 245, 180),
+		isSpecial = true,
+		specialTag = "GUARANTEED HUGE+",
+		guaranteedMinSize = "Huge",
+	},
+	{
+		order = 11,
+		id = "deep_drop_charge",
+		name = "Deep-Drop Charge",
+		description = "Rocket-boosted drop adds +4,500m bonus depth!",
+		cost = 180000,
+		infinite = false,
+		minStock = 1,
+		maxStock = 2,
+		restockChance = 0.22,
+		luckMult = 18.0,
+		depthMult = 2.20,
+		mutationBonus = 0.22,
+		color = Color3.fromRGB(255, 75, 45),
+		accentColor = Color3.fromRGB(255, 225, 110),
+		isSpecial = true,
+		specialTag = "+4,500m HEAD START",
+		bonusStartDepth = 4500,
+	},
 } :: { DrillBitDef }
+
+GameConfig.SIZES = {
+	{ id = "Tiny", name = "Tiny", order = 1, visualScale = 0.80, cashMult = 0.90, weightMult = 0.60, weight = 14, color = Color3.fromRGB(175, 185, 200) },
+	{ id = "Normal", name = "Normal", order = 2, visualScale = 1.00, cashMult = 1.00, weightMult = 1.00, weight = 60, color = Color3.fromRGB(235, 235, 240) },
+	{ id = "Big", name = "Big", order = 3, visualScale = 1.25, cashMult = 1.50, weightMult = 1.80, weight = 17, color = Color3.fromRGB(105, 220, 130) },
+	{ id = "Huge", name = "Huge", order = 4, visualScale = 1.55, cashMult = 2.50, weightMult = 3.60, weight = 7, color = Color3.fromRGB(255, 195, 55) },
+	{ id = "Colossal", name = "Colossal", order = 5, visualScale = 1.90, cashMult = 5.00, weightMult = 8.50, weight = 2, color = Color3.fromRGB(255, 85, 135) },
+} :: { SizeDef }
 
 GameConfig.RARITIES = {
 	Common = { id = "Common", name = "Common", weight = 1000, luckPower = 0.0, color = Color3.fromRGB(185, 195, 205) },
@@ -1209,12 +1346,58 @@ GameConfig.INDEX_MILESTONES = {
 	{ count = 64, luckBonus = 2.00, label = "Core Legend (+200% Luck)" },
 } :: { IndexMilestoneDef }
 
+GameConfig.DEPTH_MILESTONES = {
+	{ id = "depth_250", depth = 250, label = "Subsoil Breaker", rewardCash = 500, rewardBitId = "iron_spiral", rewardBitQty = 1, luckBonus = 0.05 },
+	{ id = "depth_750", depth = 750, label = "Bedrock Piercer", rewardCash = 3000, rewardBitId = "prismatic_bit", rewardBitQty = 1, luckBonus = 0.05 },
+	{ id = "depth_1500", depth = 1500, label = "Granite Crusher", rewardCash = 15000, rewardBitId = "prismatic_bit", rewardBitQty = 1, luckBonus = 0.05 },
+	{ id = "depth_4000", depth = 4000, label = "Cavern Explorer", rewardCash = 75000, rewardBitId = "titan_bit", rewardBitQty = 1, luckBonus = 0.05 },
+	{ id = "depth_10000", depth = 10000, label = "Basalt Conqueror", rewardCash = 350000, rewardBitId = "deep_drop_charge", rewardBitQty = 1, luckBonus = 0.05 },
+	{ id = "depth_22000", depth = 22000, label = "Mantle Diver", rewardCash = 1800000, rewardBitId = "titan_bit", rewardBitQty = 2, luckBonus = 0.05 },
+	{ id = "depth_45000", depth = 45000, label = "Core Ascendant", rewardCash = 10000000, rewardBitId = "void_core", rewardBitQty = 1, luckBonus = 0.10 },
+} :: { DepthMilestoneDef }
+
+GameConfig.INDEX_PERK_INTERVAL = 10
+
+GameConfig.INDEX_TIER_REWARDS = {
+	{ id = "idx_10", count = 10, label = "10 Unique Finds", rewardBitId = "prismatic_bit", rewardBitQty = 1, rewardCash = 2500 },
+	{ id = "idx_20", count = 20, label = "20 Unique Finds", rewardBitId = "titan_bit", rewardBitQty = 1, rewardCash = 10000 },
+	{ id = "idx_30", count = 30, label = "30 Unique Finds", rewardBitId = "deep_drop_charge", rewardBitQty = 1, rewardCash = 35000 },
+	{ id = "idx_40", count = 40, label = "40 Unique Finds", rewardBitId = "prismatic_bit", rewardBitQty = 2, rewardCash = 120000 },
+	{ id = "idx_50", count = 50, label = "50 Unique Finds", rewardBitId = "titan_bit", rewardBitQty = 2, rewardCash = 450000 },
+	{ id = "idx_60", count = 60, label = "60 Unique Finds", rewardBitId = "void_core", rewardBitQty = 1, rewardCash = 2000000 },
+} :: { IndexTierRewardDef }
+
+GameConfig.CODES = {
+	DRILL2026 = { label = "$2,500 Cash + 1x Prismatic Bit", cash = 2500, power = 0, bitId = "prismatic_bit", bitQty = 1 },
+	BARNEY = { label = "$1,000 Cash + 2x Diamond Crown Bit", cash = 1000, power = 0, bitId = "diamond_crown", bitQty = 2 },
+	TITAN = { label = "1x Titan Weight Bore + 500 Power", cash = 0, power = 500, bitId = "titan_bit", bitQty = 1 },
+	DEEPDROP = { label = "$5,000 Cash + 1x Deep-Drop Charge", cash = 5000, power = 0, bitId = "deep_drop_charge", bitQty = 1 },
+} :: { [string]: CodeRewardDef }
+
 GameConfig.REBIRTH = {
 	baseCashCost = 25000,
 	costScale = 3.5,
 	minBestDepth = 1500,
 	cashMultPerRebirth = 0.5,
 	powerMultPerRebirth = 0.5,
+}
+
+GameConfig.TRAINING_MINIGAME = {
+	chainLength = 3,
+	roundIntervalMinSec = 4.2,
+	roundIntervalMaxSec = 5.8,
+	spotWindowSec = 2.15,
+	chipSecondsPerHit = 0.6,
+	baseChainSeconds = 3.0,
+	minHitIntervalSec = 0.14,
+	minChainIntervalSec = 3.2,
+	reentryCooldownSec = 1.5,
+	bonusTiers = {
+		{ id = "Standard", name = "Fracture Burst", multiplier = 1, weight = 55, color = Color3.fromRGB(255, 205, 72) },
+		{ id = "VeinSurge", name = "VEIN SURGE!", multiplier = 2, weight = 30, color = Color3.fromRGB(80, 235, 255) },
+		{ id = "MegaFracture", name = "MEGA FRACTURE!", multiplier = 4, weight = 12, color = Color3.fromRGB(185, 95, 255) },
+		{ id = "GoldenCore", name = "GOLDEN CORE JACKPOT!", multiplier = 8, weight = 3, color = Color3.fromRGB(255, 218, 45) },
+	} :: { TrainingBonusTierDef },
 }
 
 -- Replace 0s with your published Roblox GamePass & Developer Product IDs when ready.
@@ -1248,6 +1431,11 @@ end
 GameConfig.RigsByTier = {} :: { [number]: RigTierDef }
 for _, r in ipairs(GameConfig.RIG_TIERS) do
 	GameConfig.RigsByTier[r.tier] = r
+end
+
+GameConfig.SizesById = {} :: { [string]: SizeDef }
+for _, sz in ipairs(GameConfig.SIZES) do
+	GameConfig.SizesById[sz.id] = sz
 end
 
 return GameConfig

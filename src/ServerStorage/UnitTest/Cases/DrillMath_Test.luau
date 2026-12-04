@@ -129,4 +129,79 @@ return function(t)
 		expect.equal(DrillMath.formatMultiplier(2.5), "x2.5")
 		expect.equal(DrillMath.formatMultiplier(3.75), "x3.75")
 	end)
+
+	-- computeMuseumSetBonus awards category and mutation set bonuses cleanly.
+	t.test("computeMuseumSetBonus awards stackable category and mutation bonuses", function()
+		local none = DrillMath.computeMuseumSetBonus({
+			{ findId = "clay_pottery", mutationId = "Normal" },
+			{ findId = "amber_beetle", mutationId = "Normal" },
+		})
+		expect.near(none.cashMult, 1.0, 1e-6)
+		expect.near(none.luckBonus, 0.0, 1e-6)
+		expect.equal(#none.activeSets, 0)
+
+		local fossilsAndMut = DrillMath.computeMuseumSetBonus({
+			{ findId = "amber_beetle", mutationId = "Golden" },
+			{ findId = "trilobite_slab", mutationId = "Crystalline" },
+			{ findId = "fern_imprint", mutationId = "Void" },
+		})
+		expect.near(fossilsAndMut.cashMult, 1.35, 1e-6) -- +15% Fossil + 20% Chromatic
+		expect.near(fossilsAndMut.luckBonus, 0.15, 1e-6)
+		expect.equal(#fossilsAndMut.activeSets, 2)
+	end)
+
+	-- rollTrainingBonusTier selects weighted tiers across [0, 1) boundaries deterministically.
+	t.test("rollTrainingBonusTier maps deterministic rng across tier weights", function()
+		local function pick(u: number)
+			return DrillMath.rollTrainingBonusTier(function()
+				return u
+			end)
+		end
+		-- Weights: Standard=55 [0..0.55), VeinSurge=30 [0.55..0.85), MegaFracture=12 [0.85..0.97), GoldenCore=3 [0.97..1.0)
+		expect.equal(pick(0.10).id, "Standard")
+		expect.equal(pick(0.54).id, "Standard")
+		expect.equal(pick(0.60).id, "VeinSurge")
+		expect.equal(pick(0.84).id, "VeinSurge")
+		expect.equal(pick(0.86).id, "MegaFracture")
+		expect.equal(pick(0.96).id, "MegaFracture")
+		expect.equal(pick(0.98).id, "GoldenCore")
+	end)
+
+	-- computeTrainingMinigamePower scales cleanly with rate, multiplier, and seconds, clamping >= 1 for positive rates.
+	t.test("computeTrainingMinigamePower scales and clamps cleanly", function()
+		expect.equal(DrillMath.computeTrainingMinigamePower(0, 2, 3), 0)
+		expect.equal(DrillMath.computeTrainingMinigamePower(10, 1, 3), 30)
+		expect.equal(DrillMath.computeTrainingMinigamePower(10, 8, 3), 240)
+		expect.equal(DrillMath.computeTrainingMinigamePower(2, 1, 0.6), 1)
+		expect.equal(DrillMath.computeTrainingMinigamePower(0.1, 1, 0.6), 1)
+		expect.equal(DrillMath.computeTrainingMinigamePower(60, 4), 720)
+	end)
+
+	-- Size rolls respect minSizeId filter, forced mutations never return Normal, and Size scales income.
+	t.test("rollSize, rollMutationForced, crits, and depth milestone luck work cleanly", function()
+		local szHuge, wtHuge = DrillMath.rollSize(10, "Huge", function()
+			return 0.05
+		end)
+		expect.truthy(szHuge.order >= 4)
+		expect.truthy(wtHuge > 5)
+
+		local forcedMut = DrillMath.rollMutationForced(0.25, function()
+			return 0.4
+		end)
+		expect.falsy(forcedMut.id == "Normal")
+
+		expect.truthy(DrillMath.rollSuperchargedCrit(1.0, 2, function()
+			return 0.05
+		end))
+		expect.falsy(DrillMath.rollSuperchargedCrit(0.5, 0, function()
+			return 0.99
+		end))
+
+		local normCps = DrillMath.computeFindCashPerSec("clay_pottery", "Normal", 0, "Normal")
+		local colCps = DrillMath.computeFindCashPerSec("clay_pottery", "Normal", 0, "Colossal")
+		expect.equal(colCps, normCps * 5)
+
+		local mLuck = DrillMath.getDepthMilestoneLuckBonus({ depth_250 = true, depth_750 = true })
+		expect.near(mLuck, 0.10, 1e-6)
+	end)
 end

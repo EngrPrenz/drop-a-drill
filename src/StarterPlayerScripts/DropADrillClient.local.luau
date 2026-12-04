@@ -6,18 +6,29 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local RunService = game:GetService("RunService")
 local SocialService = game:GetService("SocialService")
+local SoundService = game:GetService("SoundService")
+local StarterGui = game:GetService("StarterGui")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
+
+pcall(function()
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+end)
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
 local DrillMath = require(ReplicatedStorage.Shared:WaitForChild("DrillMath"))
+local ModelFactory = require(ReplicatedStorage.Shared:WaitForChild("ModelFactory"))
 
 local ClientModules = script.Parent:WaitForChild("ClientModules")
 local UiKit = require(ClientModules:WaitForChild("UiKit"))
 local CutawayDirector = require(ClientModules:WaitForChild("CutawayDirector"))
 local Modals = require(ClientModules:WaitForChild("Modals"))
+local HotbarController = require(ClientModules:WaitForChild("HotbarController"))
 local TrainingAnimator = require(ClientModules:WaitForChild("TrainingAnimator"))
+local TrainingMinigame = require(ClientModules:WaitForChild("TrainingMinigame"))
+local HoldAnimator = require(ClientModules:WaitForChild("HoldAnimator"))
 local StratumSignController = require(ClientModules:WaitForChild("StratumSignController"))
-TrainingAnimator.start()
+HoldAnimator.start()
 StratumSignController.start()
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -38,11 +49,54 @@ screenGui.IgnoreGuiInset = true
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = playerGui
 
--- Toast stack below Top QuickNav
+local function playUiSfx(soundId: string, volume: number?, speed: number?)
+	local s = Instance.new("Sound")
+	s.SoundId = soundId
+	s.Volume = volume or 0.45
+	s.PlaybackSpeed = speed or 1.0
+	s.Parent = SoundService
+	s:Play()
+	s.Ended:Connect(function()
+		if s.Parent then s:Destroy() end
+	end)
+	task.delay(3.5, function()
+		if s.Parent then s:Destroy() end
+	end)
+end
+
+-- Global Stratum Event Banner below Top QuickNav
+local eventBanner = UiKit.makeFrame({
+	name = "EventBanner",
+	size = UDim2.fromOffset(420, 34),
+	position = UDim2.new(0.5, 0, 0, 72),
+	anchorPoint = Vector2.new(0.5, 0),
+	color = Color3.fromRGB(36, 38, 46),
+	transparency = 0.10,
+	radius = 3,
+	strokeColor = UiKit.Colors.Gold,
+	strokeThickness = 2.6,
+	parent = screenGui,
+})
+eventBanner.Visible = false
+eventBanner.ZIndex = 11
+local eventBannerLbl = UiKit.makeLabel({
+	size = UDim2.new(1, -16, 1, 0),
+	position = UDim2.fromOffset(8, 0),
+	text = "",
+	color = UiKit.Colors.Gold,
+	font = Enum.Font.GothamBlack,
+	textSize = 13,
+	textStroke = true,
+	textStrokeThickness = 2,
+	truncate = true,
+	parent = eventBanner,
+})
+
+-- Toast stack below Top QuickNav / EventBanner
 local toastHolder = Instance.new("Frame")
 toastHolder.Name = "ToastHolder"
 toastHolder.Size = UDim2.fromOffset(450, 160)
-toastHolder.Position = UDim2.new(0.5, 0, 0, 76)
+toastHolder.Position = UDim2.new(0.5, 0, 0, 112)
 toastHolder.AnchorPoint = Vector2.new(0.5, 0)
 toastHolder.BackgroundTransparency = 1
 toastHolder.ZIndex = 20
@@ -70,10 +124,10 @@ quickLayout.SortOrder = Enum.SortOrder.LayoutOrder
 quickLayout.Padding = UDim.new(0, 10)
 quickLayout.Parent = quickNav
 
--- 2. Left-Edge 2x3 Square Stud Icon Grid (Rebirth/Museum, Index/Invite, Shop/VIP)
+-- 2. Left-Edge 2x4 Square Stud Icon Grid (Rebirth/Museum, Index/Invite, Shop/VIP, Rewards)
 local sideRail = Instance.new("Frame")
 sideRail.Name = "SideRail"
-sideRail.Size = UDim2.fromOffset(158, 240)
+sideRail.Size = UDim2.fromOffset(158, 324)
 sideRail.Position = UDim2.new(0, 14, 0.5, -18)
 sideRail.AnchorPoint = Vector2.new(0, 0.5)
 sideRail.BackgroundTransparency = 1
@@ -103,6 +157,23 @@ statLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
 statLayout.SortOrder = Enum.SortOrder.LayoutOrder
 statLayout.Padding = UDim.new(0, 2)
 statLayout.Parent = statStack
+
+local setBonusChip, setBonusLbl = UiKit.makePill({
+	name = "SetBonusChip",
+	height = 24,
+	text = "Set Bonus",
+	color = Color3.fromRGB(54, 42, 78),
+	textColor = Color3.fromRGB(255, 224, 115),
+	strokeColor = UiKit.Colors.Stroke,
+	strokeThickness = 2.2,
+	textSize = 12,
+	textStroke = true,
+	radius = 3,
+	paddingX = 9,
+	parent = statStack,
+})
+setBonusChip.LayoutOrder = 0
+setBonusChip.Visible = false
 
 local powerRow = Instance.new("Frame")
 powerRow.Name = "PowerRow"
@@ -211,7 +282,7 @@ local bottomTray = Instance.new("Frame")
 bottomTray.Name = "BottomTray"
 bottomTray.Size = UDim2.fromOffset(0, 44)
 bottomTray.AutomaticSize = Enum.AutomaticSize.X
-bottomTray.Position = UDim2.new(0.5, 0, 1, -14)
+bottomTray.Position = UDim2.new(0.5, 0, 1, -94)
 bottomTray.AnchorPoint = Vector2.new(0.5, 1)
 bottomTray.BackgroundTransparency = 1
 bottomTray.Parent = screenGui
@@ -294,28 +365,87 @@ local bitQtyChip, bitQtyLbl = UiKit.makePill({
 })
 bitQtyChip.LayoutOrder = 3
 
--- Training Indicator Pill above BottomTray
+-- Training Indicator Bar + Leave Button above BottomTray
+local trainBar = Instance.new("Frame")
+trainBar.Name = "TrainBar"
+trainBar.Size = UDim2.fromOffset(0, 42)
+trainBar.AutomaticSize = Enum.AutomaticSize.X
+trainBar.Position = UDim2.new(0.5, 0, 1, -144)
+trainBar.AnchorPoint = Vector2.new(0.5, 1)
+trainBar.BackgroundTransparency = 1
+trainBar.Visible = false
+trainBar.ZIndex = 12
+trainBar.Parent = screenGui
+
+local trainBarLayout = Instance.new("UIListLayout")
+trainBarLayout.FillDirection = Enum.FillDirection.Horizontal
+trainBarLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+trainBarLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+trainBarLayout.SortOrder = Enum.SortOrder.LayoutOrder
+trainBarLayout.Padding = UDim.new(0, 8)
+trainBarLayout.Parent = trainBar
+
 local trainPill = UiKit.makeFrame({
 	name = "TrainPill",
-	size = UDim2.fromOffset(300, 36),
-	position = UDim2.new(0.5, 0, 1, -64),
-	anchorPoint = Vector2.new(0.5, 1),
+	size = UDim2.fromOffset(316, 42),
 	gradient = UiKit.Gradients.Orange,
 	radius = 3,
 	strokeThickness = 2.8,
-	parent = screenGui,
+	parent = trainBar,
 })
-trainPill.Visible = false
+trainPill.LayoutOrder = 1
 local trainPillLbl = UiKit.makeLabel({
-	size = UDim2.new(1, -16, 1, 0),
-	position = UDim2.fromOffset(8, 0),
+	size = UDim2.new(1, -14, 0, 22),
+	position = UDim2.fromOffset(7, 2),
 	text = "QUARRY TRAINING  +2 Power/s",
 	color = UiKit.Colors.TextOnColor,
 	textSize = 14,
 	textStroke = true,
 	textStrokeThickness = 2.2,
+	truncate = true,
 	parent = trainPill,
 })
+local trainHintLbl = UiKit.makeLabel({
+	size = UDim2.new(1, -14, 0, 15),
+	position = UDim2.fromOffset(7, 24),
+	text = "Click glowing cracks for bonus! • Jump/WASD to exit",
+	color = Color3.fromRGB(255, 245, 208),
+	font = Enum.Font.GothamBold,
+	textSize = 11,
+	textStroke = true,
+	textStrokeThickness = 1.6,
+	truncate = true,
+	parent = trainPill,
+})
+
+local upgradeTrainBtn = UiKit.makeButton({
+	name = "UpgradeTrainBtn",
+	size = UDim2.fromOffset(104, 42),
+	text = "Upgrade",
+	gradient = UiKit.Gradients.Cyan,
+	textSize = 15,
+	radius = 3,
+	strokeThickness = 2.8,
+	studs = { cols = 5, rows = 2 },
+	parent = trainBar,
+})
+upgradeTrainBtn.LayoutOrder = 2
+
+local leaveTrainBtn = UiKit.makeButton({
+	name = "LeaveTrainBtn",
+	size = UDim2.fromOffset(88, 42),
+	text = "Leave",
+	gradient = UiKit.Gradients.Danger,
+	textSize = 15,
+	radius = 3,
+	strokeThickness = 2.8,
+	studs = { cols = 4, rows = 2 },
+	parent = trainBar,
+})
+leaveTrainBtn.LayoutOrder = 3
+leaveTrainBtn.Activated:Connect(function()
+	TrainingAnimator.requestUnlock(false)
+end)
 
 local clientState: { [string]: any } = {
 	profile = nil,
@@ -325,12 +455,17 @@ local clientState: { [string]: any } = {
 	shop = { stock = {}, secondsLeft = 240 },
 	uniqueIndexCount = 0,
 	vaultCash = 0,
+	perfectStreak = 0,
+	museumSetBonus = nil,
+	activeEvent = nil,
+	isAdmin = false,
 }
 
 local isDrilling = false
 local lastDrillFinishedAt = 0
 local wasOnStrip = false
 local modalCtrl: any = nil
+local hotbarCtrl: any = nil
 local isModalOpen = false
 local isOfflineModalOpen = false
 
@@ -344,12 +479,105 @@ local function syncHudVisibility()
 	sideRail.Visible = showHud
 	statStack.Visible = showHud
 	bottomTray.Visible = showHud
-	trainPill.Visible = showHud and (clientState.isTraining == true)
+	if hotbarCtrl then
+		hotbarCtrl.setVisible(showHud)
+	end
+	eventBanner.Visible = showHud and (clientState.activeEvent ~= nil)
+	trainBar.Visible = showHud and (clientState.isTraining == true)
 end
 
 local function isAnyWindowOpen(): boolean
 	return isModalOpen or isOfflineModalOpen or isDrilling
 end
+
+TrainingMinigame.init(screenGui, {
+	onHit = function(hitIndex: number, worldPos: Vector3)
+		TrainAction:FireServer({ action = "MinigameHit", hitIndex = hitIndex })
+		local hitColor = if hitIndex >= GameConfig.TRAINING_MINIGAME.chainLength
+			then Color3.fromRGB(80, 235, 255)
+			else Color3.fromRGB(255, 205, 72)
+		TrainingAnimator.triggerHitImpact(player, 0.72 + hitIndex * 0.12, hitColor, worldPos, nil, nil)
+	end,
+	isPaused = isAnyWindowOpen,
+})
+
+TrainingAnimator.start({
+	onLocalTrainingChanged = function(active: boolean, boulder: BasePart?)
+		if active and boulder then
+			clientState.isTraining = true
+			TrainingMinigame.start(boulder)
+		else
+			clientState.isTraining = false
+			TrainingMinigame.stop()
+		end
+		syncHudVisibility()
+	end,
+})
+
+local OWNER_ONLY_BILLBOARDS: { [string]: boolean } = {
+	TrainLabel = true,
+	VaultLabel = true,
+	SlotLabel = true,
+}
+
+local function syncPlotOwnershipUi()
+	local world = Workspace:FindFirstChild("DropADrillWorld")
+	local plots = world and world:FindFirstChild("Plots")
+	if not plots then
+		return
+	end
+
+	local hasProfile = clientState.profile ~= nil
+	local myPlotIndex = clientState.plotIndex
+
+	for _, plotModel in ipairs(plots:GetChildren()) do
+		local plotIdx = plotModel:GetAttribute("PlotIndex")
+		if type(plotIdx) == "number" then
+			local isOwner = hasProfile and (plotIdx == myPlotIndex)
+
+			for _, desc in ipairs(plotModel:GetDescendants()) do
+				if desc:IsA("BillboardGui") and OWNER_ONLY_BILLBOARDS[desc.Name] then
+					desc.Enabled = isOwner
+				elseif desc:IsA("ProximityPrompt") then
+					desc.Enabled = isOwner
+				end
+			end
+
+			-- Update owner's Vault cash readout locally (never shown on other players' plots)
+			local cashVault = plotModel:FindFirstChild("CashVault")
+			local vaultPad = cashVault and cashVault:FindFirstChild("VaultPad")
+			local vaultBb = vaultPad and vaultPad:FindFirstChild("VaultLabel") :: BillboardGui?
+			local vaultLbl = vaultBb and vaultBb:FindFirstChild("Label") :: TextLabel?
+			if vaultLbl then
+				if isOwner and clientState.profile then
+					local vaultCash = clientState.profile.vaultCash or 0
+					local cps = clientState.cashPerSec or 0
+					if cps > 0 then
+						vaultLbl.Text = string.format("VAULT: $%s (+$%s/s)", DrillMath.formatNumber(vaultCash), DrillMath.formatNumber(cps))
+					else
+						vaultLbl.Text = "VAULT: $" .. DrillMath.formatNumber(vaultCash)
+					end
+				else
+					vaultLbl.Text = "VAULT"
+				end
+			end
+		end
+	end
+end
+
+-- Watch for plots streaming/rebuilding so non-owner labels stay hidden immediately
+task.spawn(function()
+	local world = Workspace:WaitForChild("DropADrillWorld", 15)
+	local plots = world and world:WaitForChild("Plots", 15)
+	if plots then
+		syncPlotOwnershipUi()
+		plots.DescendantAdded:Connect(function(desc: Instance)
+			if desc:IsA("BillboardGui") or desc:IsA("ProximityPrompt") then
+				syncPlotOwnershipUi()
+			end
+		end)
+	end
+end)
 
 local function updateHud()
 	local profile = clientState.profile
@@ -399,12 +627,47 @@ local function updateHud()
 		end
 	end
 
-	trainPill.Visible = (not isAnyWindowOpen()) and (clientState.isTraining == true)
+	trainBar.Visible = (not isAnyWindowOpen()) and (clientState.isTraining == true)
 	if clientState.isTraining then
 		local rigDef = GameConfig.RigsByTier[profile.rigTier] or GameConfig.RIG_TIERS[1]
 		local mult = DrillMath.getRebirthPowerMultiplier(profile.rebirths) * (if profile.passes.DoublePower then 2 else 1)
 		trainPillLbl.Text = string.format("QUARRY TRAINING  +%s Power/s", DrillMath.formatNumber(rigDef.powerPerSec * mult))
 	end
+	if hotbarCtrl then
+		hotbarCtrl.update(profile)
+	end
+
+	local sb = clientState.museumSetBonus
+	if type(sb) == "table" and type(sb.activeSets) == "table" and #sb.activeSets > 0 then
+		local cashPct = math.floor(((sb.cashMult or 1) - 1) * 100 + 0.5)
+		local luckPct = math.floor((sb.luckBonus or 0) * 100 + 0.5)
+		local txt = string.format("Set (%d): +%d%% Cash", #sb.activeSets, cashPct)
+		if luckPct > 0 then
+			txt = txt .. string.format(", +%d%% Luck", luckPct)
+		end
+		setBonusLbl.Text = txt
+		setBonusChip.Visible = true
+	else
+		setBonusChip.Visible = false
+	end
+
+	local ev = clientState.activeEvent
+	if type(ev) == "table" then
+		local sec = math.max(0, math.floor(ev.secondsLeft or 0))
+		local m = math.floor(sec / 60)
+		local rem = sec % 60
+		local c = if type(ev.color) == "table" then Color3.fromRGB(ev.color[1], ev.color[2], ev.color[3]) else UiKit.Colors.Gold
+		eventBannerLbl.Text = string.format("%s  •  %s  (%02d:%02d)", tostring(ev.name), tostring(ev.description), m, rem)
+		eventBannerLbl.TextColor3 = c
+		local st = eventBanner:FindFirstChildOfClass("UIStroke")
+		if st then
+			st.Color = c
+		end
+		eventBanner.Visible = not isAnyWindowOpen()
+	else
+		eventBanner.Visible = false
+	end
+	syncPlotOwnershipUi()
 end
 
 local function triggerDrillFlow(autoMode: boolean)
@@ -418,6 +681,9 @@ local function triggerDrillFlow(autoMode: boolean)
 		if modalCtrl and modalCtrl.isOpen() then
 			modalCtrl.close()
 		end
+	end
+	if not autoMode then
+		TrainingAnimator.requestUnlock(false)
 	end
 	isDrilling = true
 	syncHudVisibility()
@@ -456,7 +722,7 @@ local function triggerDrillFlow(autoMode: boolean)
 	if autoMode then
 		timingScore = 0.85
 	else
-		timingScore = CutawayDirector.runPowerGauge(screenGui, bitId)
+		timingScore = CutawayDirector.runPowerGauge(screenGui, bitId, clientState.perfectStreak)
 	end
 
 	if not timingScore then
@@ -482,6 +748,8 @@ local function triggerDrillFlow(autoMode: boolean)
 					MuseumAction:InvokeServer({ action = "PlaceBest" })
 				elseif choice == "SellFind" then
 					MuseumAction:InvokeServer({ action = "SellFind", findUid = uid })
+				elseif choice == "Hold" then
+					MuseumAction:InvokeServer({ action = "AddToHotbar", findUid = uid, autoHold = true })
 				end
 				restoreMovement()
 			end, true, launchX)
@@ -492,6 +760,8 @@ local function triggerDrillFlow(autoMode: boolean)
 				MuseumAction:InvokeServer({ action = "PlaceBest" })
 			elseif choice == "SellFind" then
 				MuseumAction:InvokeServer({ action = "SellFind", findUid = uid })
+			elseif choice == "Hold" then
+				MuseumAction:InvokeServer({ action = "AddToHotbar", findUid = uid, autoHold = true })
 			end
 			restoreMovement()
 		end, false, launchX)
@@ -501,11 +771,14 @@ end
 modalCtrl = Modals.createController(screenGui, {
 	buyBit = function(bitId, qty)
 		local res = ShopAction:InvokeServer({ action = "BuyBit", bitId = bitId, qty = qty })
-		if res and not res.ok and res.message then
+		if res and res.ok then
+			playUiSfx("rbxassetid://106489186601342", 0.42, 1.05)
+		elseif res and not res.ok and res.message then
 			UiKit.popToast(toastHolder, res.message, UiKit.Colors.Danger)
 		end
 	end,
 	selectBit = function(bitId)
+		playUiSfx("rbxassetid://9126029394", 0.36, 1.15)
 		TrainAction:FireServer({ action = "SelectBit", bitId = bitId })
 	end,
 	buyRig = function()
@@ -532,6 +805,51 @@ modalCtrl = Modals.createController(screenGui, {
 	end,
 })
 
+hotbarCtrl = HotbarController.create(screenGui, {
+	onToggleSlot = function(slotIndex: number)
+		local res = MuseumAction:InvokeServer({ action = "ToggleHold", slotIndex = slotIndex })
+		if res and not res.ok and res.message then
+			UiKit.popToast(toastHolder, res.message, UiKit.Colors.Danger)
+		end
+	end,
+	onStowSlot = function(slotIndex: number)
+		local res = MuseumAction:InvokeServer({ action = "RemoveFromHotbar", slotIndex = slotIndex })
+		if res and not res.ok and res.message then
+			UiKit.popToast(toastHolder, res.message, UiKit.Colors.Danger)
+		end
+	end,
+	onOpenBag = function()
+		if clientState.profile then
+			modalCtrl.open("Museum", clientState)
+		end
+	end,
+})
+
+local HOTBAR_KEY_MAP: { [Enum.KeyCode]: number } = {
+	[Enum.KeyCode.One] = 1,
+	[Enum.KeyCode.Two] = 2,
+	[Enum.KeyCode.Three] = 3,
+	[Enum.KeyCode.Four] = 4,
+	[Enum.KeyCode.Five] = 5,
+}
+
+UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+	if gameProcessed or isAnyWindowOpen() or not clientState.profile then
+		return
+	end
+	local slotIdx = HOTBAR_KEY_MAP[input.KeyCode]
+	if not slotIdx then
+		return
+	end
+	local hotbar = clientState.profile.hotbar or {}
+	local uid = hotbar[tostring(slotIdx)]
+	if type(uid) == "string" and uid ~= "" then
+		MuseumAction:InvokeServer({ action = "ToggleHold", slotIndex = slotIdx })
+	else
+		modalCtrl.open("Museum", clientState)
+	end
+end)
+
 bitBtn.Activated:Connect(function()
 	if clientState.profile then
 		modalCtrl.open("BitShop", clientState)
@@ -554,6 +872,7 @@ buyNavBtn.LayoutOrder = 1
 buyNavBtn.Activated:Connect(function()
 	if clientState.profile then
 		modalCtrl.open("BitShop", clientState)
+		TrainAction:FireServer({ action = "TeleportBitShop" })
 	end
 end)
 
@@ -570,6 +889,7 @@ local baseNavBtn = UiKit.makeButton({
 })
 baseNavBtn.LayoutOrder = 2
 baseNavBtn.Activated:Connect(function()
+	TrainingAnimator.requestUnlock(false)
 	TrainAction:FireServer({ action = "TeleportPlot" })
 end)
 
@@ -586,6 +906,12 @@ local upgradesNavBtn = UiKit.makeButton({
 })
 upgradesNavBtn.LayoutOrder = 3
 upgradesNavBtn.Activated:Connect(function()
+	if clientState.profile then
+		modalCtrl.open("Quarry", clientState)
+	end
+end)
+
+upgradeTrainBtn.Activated:Connect(function()
 	if clientState.profile then
 		modalCtrl.open("Quarry", clientState)
 	end
@@ -704,6 +1030,21 @@ vipTile.Activated:Connect(function()
 	end
 end)
 
+-- Row 4, Col 1: Codes & Milestones (Gold)
+local rewardsTile = UiKit.makeIconTile({
+	name = "RewardsTile",
+	label = "Codes",
+	gradient = UiKit.Gradients.Gold,
+	iconBuilder = UiKit.Icons.buildVip,
+	parent = sideRail,
+})
+rewardsTile.LayoutOrder = 7
+rewardsTile.Activated:Connect(function()
+	if clientState.profile then
+		modalCtrl.open("Rewards", clientState)
+	end
+end)
+
 -- Auto-Drill toggle in BottomTray
 autoBtn = UiKit.makeButton({
 	name = "AutoDrillBtn",
@@ -737,6 +1078,18 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 		return
 	end
 
+	if prompt.Name == "ReceiveGiftPrompt" then
+		local targetChar = parent.Parent
+		local targetPlayer = if targetChar then Players:GetPlayerFromCharacter(targetChar) else nil
+		if targetPlayer and targetPlayer ~= player then
+			local res = MetaAction:InvokeServer({ action = "OfferGift", targetUserId = targetPlayer.UserId })
+			if res and not res.ok and res.message then
+				UiKit.popToast(toastHolder, res.message, UiKit.Colors.Danger)
+			end
+		end
+		return
+	end
+
 	local cur: Instance? = parent
 	local plotIdx: number? = nil
 	while cur and cur ~= workspace do
@@ -755,8 +1108,6 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 
 	if prompt.ActionText == "Launch Drill" then
 		triggerDrillFlow(false)
-	elseif prompt.ActionText == "Upgrade Boulder" then
-		modalCtrl.open("Quarry", clientState)
 	elseif prompt.ActionText == "Open Bit Shop" then
 		modalCtrl.open("BitShop", clientState)
 	elseif prompt.ActionText == "Index & Rebirth" then
@@ -767,7 +1118,12 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 			if slotIdx > clientState.profile.unlockedSlots then
 				MuseumAction:InvokeServer({ action = "UnlockSlot" })
 			else
-				modalCtrl.open("Museum", clientState, slotIdx)
+				local heldUid = clientState.profile.heldUid
+				if type(heldUid) == "string" and heldUid ~= "" then
+					MuseumAction:InvokeServer({ action = "PlaceFind", findUid = heldUid, slotIndex = slotIdx })
+				else
+					modalCtrl.open("Museum", clientState, slotIdx)
+				end
 			end
 		end
 	end
@@ -812,8 +1168,125 @@ StateSync.OnClientEvent:Connect(function(payload: any)
 	if payload.vaultCash ~= nil and clientState.profile then
 		clientState.profile.vaultCash = payload.vaultCash
 	end
+	if payload.perfectStreak ~= nil then
+		clientState.perfectStreak = payload.perfectStreak
+	end
+	if payload.museumSetBonus ~= nil then
+		clientState.museumSetBonus = payload.museumSetBonus
+	end
+	if payload.activeEvent ~= nil then
+		clientState.activeEvent = if payload.activeEvent == false then nil else payload.activeEvent
+	end
+	if payload.isAdmin ~= nil then
+		clientState.isAdmin = payload.isAdmin == true
+	end
+	if type(payload.incomingGift) == "table" then
+		local g = payload.incomingGift
+		local existingPopup = screenGui:FindFirstChild("GiftOfferPopup")
+		if existingPopup then
+			existingPopup:Destroy()
+		end
+		local popup = UiKit.makeFrame({
+			name = "GiftOfferPopup",
+			size = UDim2.fromOffset(390, 126),
+			position = UDim2.new(0.5, 0, 1, -135),
+			anchorPoint = Vector2.new(0.5, 1),
+			color = UiKit.Colors.PanelBg,
+			radius = 4,
+			strokeColor = UiKit.Colors.Gold,
+			strokeThickness = 3,
+			parent = screenGui,
+		})
+		popup.ZIndex = 30
+		local sizeTxt = if g.sizeId and g.sizeId ~= "Normal" then (tostring(g.sizeName) .. " ") else ""
+		local mutTxt = if g.mutationId and g.mutationId ~= "Normal" then (tostring(g.mutationName) .. " ") else ""
+		UiKit.makeLabel({
+			size = UDim2.new(1, -20, 0, 26),
+			position = UDim2.fromOffset(10, 8),
+			text = tostring(g.fromName) .. " wants to gift you:",
+			color = UiKit.Colors.Gold,
+			font = Enum.Font.GothamBlack,
+			textSize = 15,
+			textStroke = true,
+			textStrokeThickness = 2,
+			parent = popup,
+		})
+		UiKit.makeLabel({
+			size = UDim2.new(1, -20, 0, 26),
+			position = UDim2.fromOffset(10, 36),
+			text = string.format("%s%s%s  (+$%s/s)", sizeTxt, mutTxt, tostring(g.findName), DrillMath.formatNumber(g.cashPerSec or 0)),
+			color = UiKit.Colors.TextOnColor,
+			font = Enum.Font.GothamBlack,
+			textSize = 16,
+			textStroke = true,
+			textStrokeThickness = 2,
+			parent = popup,
+		})
+		local accBtn = UiKit.makeButton({
+			size = UDim2.fromOffset(150, 40),
+			position = UDim2.new(0.5, -8, 1, -12),
+			anchorPoint = Vector2.new(1, 1),
+			text = "ACCEPT GIFT",
+			gradient = UiKit.Gradients.Green,
+			textSize = 14,
+			radius = 3,
+			strokeThickness = 2.5,
+			parent = popup,
+		})
+		local decBtn = UiKit.makeButton({
+			size = UDim2.fromOffset(130, 40),
+			position = UDim2.new(0.5, 8, 1, -12),
+			anchorPoint = Vector2.new(0, 1),
+			text = "DECLINE",
+			gradient = UiKit.Gradients.Danger,
+			textSize = 14,
+			radius = 3,
+			strokeThickness = 2.5,
+			parent = popup,
+		})
+		accBtn.Activated:Connect(function()
+			popup:Destroy()
+			MetaAction:InvokeServer({ action = "RespondGift", offerId = g.offerId, accept = true })
+		end)
+		decBtn.Activated:Connect(function()
+			popup:Destroy()
+			MetaAction:InvokeServer({ action = "RespondGift", offerId = g.offerId, accept = false })
+		end)
+		task.delay(20, function()
+			if popup.Parent then
+				popup:Destroy()
+			end
+		end)
+	end
+	if payload.sfx == "VaultCash" then
+		playUiSfx("rbxassetid://87832714381193", 0.48, 1.0)
+	end
+	if payload.shopRestocked == true then
+		local feat = payload.featuredBitName
+		local msg = if type(feat) == "string" and feat ~= ""
+			then ("Bit Shop Restocked! Rare in stock: " .. feat .. "!")
+			else "Bit Shop Stock Refreshed!"
+		UiKit.popToast(toastHolder, msg, UiKit.Colors.Luck)
+		playUiSfx("rbxassetid://96659579913194", 0.38, 1.08)
+	end
+	if type(payload.eventStarted) == "table" then
+		local ev = payload.eventStarted
+		local c = if type(ev.color) == "table" then Color3.fromRGB(ev.color[1], ev.color[2], ev.color[3]) else UiKit.Colors.Gold
+		UiKit.popToast(toastHolder, string.format("EVENT: %s — %s", tostring(ev.name), tostring(ev.description)), c)
+		playUiSfx("rbxassetid://85343009717356", 0.42, 1.05)
+	end
+	if type(payload.announcement) == "string" then
+		local c = if type(payload.announcementColor) == "table"
+			then Color3.fromRGB(payload.announcementColor[1], payload.announcementColor[2], payload.announcementColor[3])
+			else UiKit.Colors.Gold
+		UiKit.popToast(toastHolder, payload.announcement, c)
+		playUiSfx("rbxassetid://85343009717356", 0.38, 1.15)
+	end
 	if payload.toast then
 		UiKit.popToast(toastHolder, payload.toast)
+	end
+	if type(payload.trainingHit) == "table" then
+		TrainingMinigame.onServerHitResult(payload.trainingHit)
 	end
 
 	if not offlineShown and payload.offlineEarned and payload.offlineEarned > 0 then
@@ -837,7 +1310,21 @@ StateSync.OnClientEvent:Connect(function(payload: any)
 	end
 end)
 
--- Auto-Drill background loop (only runs when AutoDrill pass + toggle active)
+-- Auto-Drill & Gift Prompt visibility loop
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		local canGift = clientState.profile ~= nil and type(clientState.profile.heldUid) == "string" and clientState.profile.heldUid ~= ""
+		for _, other in ipairs(Players:GetPlayers()) do
+			local hrp = other.Character and other.Character:FindFirstChild("HumanoidRootPart")
+			local gp = hrp and hrp:FindFirstChild("ReceiveGiftPrompt") :: ProximityPrompt?
+			if gp then
+				gp.Enabled = (other ~= player) and canGift
+			end
+		end
+	end
+end)
+
 task.spawn(function()
 	while true do
 		task.wait(1.0)
@@ -874,5 +1361,50 @@ RunService.Heartbeat:Connect(function()
 		task.spawn(triggerDrillFlow, false)
 	elseif not isDrilling then
 		wasOnStrip = onLaunchZone
+	end
+end)
+
+-- Gently spin & hover the 3 showcase drill bits at the BitShopStall when nearby
+local showcaseElapsed = 0
+local cachedBitShop: Model? = nil
+local nextBitShopSearchAt = 0
+RunService.RenderStepped:Connect(function(dt: number)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hrp then
+		return
+	end
+	if cachedBitShop == nil or cachedBitShop.Parent == nil then
+		local now = os.clock()
+		if now < nextBitShopSearchAt then
+			return
+		end
+		nextBitShopSearchAt = now + 1.0
+		local world = Workspace:FindFirstChild("DropADrillWorld")
+		local found = (world and world:FindFirstChild("BitShopStall", true)) or Workspace:FindFirstChild("BitShopStall", true)
+		if found and found:IsA("Model") then
+			cachedBitShop = found
+		else
+			return
+		end
+	end
+	local stall = cachedBitShop :: Model
+	local refPart = (stall:FindFirstChild("ShopCounter") or stall:FindFirstChild("ShopDeck")) :: BasePart?
+	if refPart and (hrp.Position - refPart.Position).Magnitude > 120 then
+		return
+	end
+	showcaseElapsed += dt
+	for _, child in ipairs(stall:GetChildren()) do
+		if child:IsA("Model") and child:GetAttribute("ShowcaseSpin") == true then
+			local bx = (child:GetAttribute("BaseX") :: number?) or 0
+			local by = (child:GetAttribute("BaseY") :: number?) or 0
+			local bz = (child:GetAttribute("BaseZ") :: number?) or 0
+			local phase = (child:GetAttribute("Phase") :: number?) or 0
+			local hover = math.sin(showcaseElapsed * 2.2 + phase) * 0.25
+			local angle = showcaseElapsed * 1.1 + phase
+			local baseCF = CFrame.new(bx, by + hover, bz)
+			child:PivotTo(baseCF * CFrame.Angles(0, angle, 0))
+			ModelFactory.updateDrillBitAnimation(child, baseCF, angle, showcaseElapsed)
+		end
 	end
 end)

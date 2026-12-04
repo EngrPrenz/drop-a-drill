@@ -9,6 +9,11 @@ local GameConfig = require(script.Parent.GameConfig)
 
 local ModelFactory = {}
 
+export type DrillBitBuildOptions = {
+	previewMode: boolean?,
+	includeVfx: boolean?,
+}
+
 local function getTierMaterial(variantName: string, fallback: Enum.Material): (Enum.Material, string)
 	local mv = MaterialService:FindFirstChild(variantName)
 	if mv and mv:IsA("MaterialVariant") then
@@ -51,6 +56,7 @@ local function makePart(props: {
 	canCollide: boolean?,
 	transparency: number?,
 	reflectance: number?,
+	castShadow: boolean?,
 	className: string?,
 }): BasePart
 	local p = Instance.new(props.className or "Part") :: BasePart
@@ -69,6 +75,9 @@ local function makePart(props: {
 	p.Massless = true
 	p.Transparency = props.transparency or 0
 	p.Reflectance = props.reflectance or 0
+	if props.castShadow ~= nil then
+		p.CastShadow = props.castShadow
+	end
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	p.Parent = props.parent
@@ -1775,7 +1784,7 @@ local function buildProceduralGeometry(model: Model, style: string, c1: Color3, 
 	end
 end
 
-function ModelFactory.buildFindModel(findId: string, mutationId: string?, origin: CFrame?): Model
+function ModelFactory.buildFindModel(findId: string, mutationId: string?, origin: CFrame?, sizeId: string?): Model
 	local findDef = GameConfig.FindsById[findId] or GameConfig.FINDS[1]
 	local mutId = mutationId or "Normal"
 	local baseCF = origin or CFrame.new()
@@ -1801,6 +1810,13 @@ function ModelFactory.buildFindModel(findId: string, mutationId: string?, origin
 	end
 
 	applyMutationEffects(model, root, mutId, baseCF)
+	if sizeId and sizeId ~= "Normal" and GameConfig.SizesById then
+		local szDef = GameConfig.SizesById[sizeId]
+		if szDef and math.abs(szDef.visualScale - 1.0) > 1e-3 then
+			model.WorldPivot = baseCF
+			model:ScaleTo(szDef.visualScale)
+		end
+	end
 	return model
 end
 
@@ -1919,38 +1935,789 @@ function ModelFactory.frameModelInViewport(
 	return model, cam, basePivot
 end
 
-function ModelFactory.buildDrillBitModel(bitId: string, origin: CFrame?): Model
+function ModelFactory.buildHeldFindModel(findId: string, mutationId: string?, sizeId: string?): Model
+	local model = ModelFactory.buildFindModel(findId, mutationId, CFrame.new())
+	local visualScale = 1.0
+	if sizeId and GameConfig.SizesById and GameConfig.SizesById[sizeId] then
+		visualScale = GameConfig.SizesById[sizeId].visualScale
+	end
+	local heldScale = math.clamp(0.85 * (visualScale ^ 0.7), 0.72, 1.45)
+	pcall(function()
+		model:ScaleTo(heldScale)
+	end)
+
+	local primary = model.PrimaryPart
+	for _, desc in ipairs(model:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			desc.Anchored = false
+			desc.CanCollide = false
+			desc.CanTouch = false
+			desc.CanQuery = false
+			desc.Massless = true
+			if primary and desc ~= primary then
+				local wc = Instance.new("WeldConstraint")
+				wc.Part0 = primary
+				wc.Part1 = desc
+				wc.Parent = primary
+			end
+		end
+	end
+
+	return model
+end
+
+local function makeVerticalCylinder(
+	parent: Instance,
+	baseCF: CFrame,
+	localPos: Vector3,
+	height: number,
+	diameter: number,
+	color: Color3,
+	material: Enum.Material,
+	name: string,
+	transparency: number?,
+	castShadow: boolean?
+): BasePart
+	return makePart({
+		name = name,
+		size = Vector3.new(height, diameter, diameter),
+		cframe = baseCF * CFrame.new(localPos) * CFrame.Angles(0, 0, math.rad(90)),
+		color = color,
+		material = material,
+		shape = Enum.PartType.Cylinder,
+		transparency = transparency,
+		castShadow = castShadow,
+		parent = parent,
+	})
+end
+
+local function makeDrillRing(
+	parent: Instance,
+	centerCF: CFrame,
+	radius: number,
+	tubeWidth: number,
+	tubeHeight: number,
+	segments: number,
+	color: Color3,
+	material: Enum.Material,
+	namePrefix: string,
+	castShadow: boolean?,
+	transparency: number?
+)
+	local segLen = 2 * radius * math.tan(math.pi / segments) * 1.14
+	for i = 1, segments do
+		local angle = (i - 1) * (math.pi * 2 / segments)
+		makePart({
+			name = namePrefix .. "_" .. i,
+			size = Vector3.new(segLen, tubeHeight, tubeWidth),
+			cframe = centerCF * CFrame.Angles(0, angle, 0) * CFrame.new(0, 0, radius),
+			color = color,
+			material = material,
+			transparency = transparency,
+			castShadow = castShadow,
+			parent = parent,
+		})
+	end
+end
+
+type HelixFluteParams = {
+	fluteCount: number,
+	steps: number,
+	yTop: number,
+	yBottom: number,
+	rTop: number,
+	rBottom: number,
+	turns: number,
+	bladeOut: number,
+	bladeThick: number,
+	color: Color3,
+	material: Enum.Material,
+	castShadow: boolean?,
+	namePrefix: string?,
+}
+
+local function makeHelixFlutes(parent: Instance, baseCF: CFrame, params: HelixFluteParams)
+	local steps = math.max(2, params.steps)
+	local prefix = params.namePrefix or "Flute"
+	local totalAngle = params.turns * math.pi * 2
+
+	for f = 1, params.fluteCount do
+		local phaseOffset = (f - 1) * (math.pi * 2 / params.fluteCount)
+		for i = 0, steps - 1 do
+			local t0 = i / steps
+			local t1 = (i + 1) / steps
+			local y0 = params.yTop + (params.yBottom - params.yTop) * t0
+			local y1 = params.yTop + (params.yBottom - params.yTop) * t1
+			local r0 = math.max(0.12, params.rTop + (params.rBottom - params.rTop) * t0)
+			local r1 = math.max(0.12, params.rTop + (params.rBottom - params.rTop) * t1)
+			local a0 = phaseOffset + t0 * totalAngle
+			local a1 = phaseOffset + t1 * totalAngle
+
+			local p0 = Vector3.new(math.cos(a0) * r0, y0, math.sin(a0) * r0)
+			local p1 = Vector3.new(math.cos(a1) * r1, y1, math.sin(a1) * r1)
+			local diff = p1 - p0
+			local segLen = diff.Magnitude
+			if segLen > 1e-4 then
+				local mid = (p0 + p1) * 0.5
+				local forward = diff.Unit
+				local radial = Vector3.new(mid.X, 0, mid.Z)
+				local outward = if radial.Magnitude > 1e-4 then radial.Unit else Vector3.new(1, 0, 0)
+				local vZ = -forward
+				local crossOut = vZ:Cross(outward)
+				local vY = if crossOut.Magnitude > 1e-4 then crossOut.Unit else Vector3.new(0, 1, 0)
+				local vX = vY:Cross(vZ).Unit
+				local pos = mid + vX * (params.bladeOut * 0.32)
+
+				makePart({
+					name = string.format("%s_%d_%d", prefix, f, i + 1),
+					size = Vector3.new(params.bladeOut, params.bladeThick, segLen * 1.22),
+					cframe = baseCF * CFrame.fromMatrix(pos, vX, vY, vZ),
+					color = params.color,
+					material = params.material,
+					castShadow = params.castShadow,
+					parent = parent,
+				})
+			end
+		end
+	end
+end
+
+local function makeAnimGroup(
+	animFolder: Folder,
+	name: string,
+	baseCF: CFrame,
+	offsetY: number,
+	spinMult: number,
+	tiltX: number,
+	tiltZ: number,
+	pulseAmp: number?,
+	pulseFreq: number?,
+	pulsePhase: number?
+): (Model, BasePart)
+	local group = Instance.new("Model")
+	group.Name = name
+	local groupRoot = makePart({
+		name = "GroupRoot",
+		size = Vector3.new(0.2, 0.2, 0.2),
+		cframe = baseCF * CFrame.new(0, offsetY, 0) * CFrame.Angles(tiltX, 0, tiltZ),
+		color = Color3.new(1, 1, 1),
+		transparency = 1,
+		castShadow = false,
+		parent = group,
+	})
+	group.PrimaryPart = groupRoot
+	group:SetAttribute("OffsetY", offsetY)
+	group:SetAttribute("SpinMult", spinMult)
+	group:SetAttribute("TiltX", tiltX)
+	group:SetAttribute("TiltZ", tiltZ)
+	group:SetAttribute("PulseAmp", pulseAmp or 0)
+	group:SetAttribute("PulseFreq", pulseFreq or 0)
+	group:SetAttribute("PulsePhase", pulsePhase or 0)
+	group.Parent = animFolder
+	return group, groupRoot
+end
+
+local function buildSharedTopAssembly(
+	model: Model,
+	baseCF: CFrame,
+	collarColor: Color3,
+	trimColor: Color3,
+	shankColor: Color3,
+	collarMat: Enum.Material,
+	castShadow: boolean
+)
+	makeVerticalCylinder(model, baseCF, Vector3.new(0, 2.60, 0), 0.90, 1.08, shankColor, collarMat, "DriveShank", nil, castShadow)
+	makeVerticalCylinder(model, baseCF, Vector3.new(0, 3.12, 0), 0.16, 0.84, trimColor, Enum.Material.Metal, "ShankCap", nil, castShadow)
+	makeVerticalCylinder(model, baseCF, Vector3.new(0, 2.52, 0), 0.14, 1.24, trimColor, Enum.Material.Metal, "RetainerRing", nil, castShadow)
+
+	makeVerticalCylinder(model, baseCF, Vector3.new(0, 1.75, 0), 0.80, 2.38, collarColor, collarMat, "ChuckCollar", nil, castShadow)
+	makeVerticalCylinder(model, baseCF, Vector3.new(0, 1.24, 0), 0.24, 2.74, trimColor, Enum.Material.Metal, "CollarFlange", nil, castShadow)
+
+	for i = 1, 6 do
+		local angle = (i - 1) * (math.pi * 2 / 6)
+		makePart({
+			name = "CollarBolt_" .. i,
+			size = Vector3.new(0.24, 0.24, 0.28),
+			cframe = baseCF * CFrame.Angles(0, angle, 0) * CFrame.new(0, 1.75, 1.21),
+			color = trimColor,
+			material = Enum.Material.Metal,
+			castShadow = castShadow,
+			parent = model,
+		})
+	end
+end
+
+local function buildTaperedCore(
+	model: Model,
+	baseCF: CFrame,
+	yTop: number,
+	yBottom: number,
+	dTop: number,
+	dBottom: number,
+	steps: number,
+	color: Color3,
+	material: Enum.Material,
+	castShadow: boolean
+)
+	local totalH = yTop - yBottom
+	local stepH = (totalH / steps) * 1.06
+	for i = 1, steps do
+		local frac = (i - 0.5) / steps
+		local y = yTop - totalH * frac
+		local d = dTop + (dBottom - dTop) * frac
+		makeVerticalCylinder(model, baseCF, Vector3.new(0, y, 0), stepH, d, color, material, "CoreSeg_" .. i, nil, castShadow)
+	end
+end
+
+local function buildPointedTip(
+	model: Model,
+	baseCF: CFrame,
+	yTop: number,
+	yBottom: number,
+	dTop: number,
+	color: Color3,
+	material: Enum.Material,
+	castShadow: boolean
+)
+	local h = yTop - yBottom
+	local steps = 3
+	local stepH = (h / steps) * 1.08
+	for i = 1, steps do
+		local frac = (i - 0.5) / steps
+		local y = yTop - h * frac
+		local d = math.max(0.18, dTop * (1 - frac * 0.86))
+		makeVerticalCylinder(model, baseCF, Vector3.new(0, y, 0), stepH, d, color, material, "TipSeg_" .. i, nil, castShadow)
+	end
+end
+
+local function addPlungeVfx(
+	root: BasePart,
+	tipAnchor: BasePart,
+	bitDef: GameConfig.DrillBitDef
+)
+	local order = bitDef.order
+
+	if order >= 2 then
+		local rimRadius = if order >= 5 then 1.35 else 1.25
+		local attCollar = Instance.new("Attachment")
+		attCollar.Name = "TrailCollar"
+		attCollar.Position = Vector3.new(rimRadius, 1.15, 0)
+		attCollar.Parent = root
+
+		local attTip = Instance.new("Attachment")
+		attTip.Name = "TrailTip"
+		attTip.Position = Vector3.new(0, 0.25, 0)
+		attTip.Parent = tipAnchor
+
+		local trail = Instance.new("Trail")
+		trail.Name = "DrillEdgeTrail"
+		trail.Attachment0 = attCollar
+		trail.Attachment1 = attTip
+		trail.Color = ColorSequence.new(bitDef.accentColor, bitDef.color)
+		trail.Lifetime = if order >= 6 then 0.24 else 0.16
+		trail.LightEmission = if order >= 4 then 0.85 else 0.35
+		trail.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, if order >= 5 then 0.25 else 0.55),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		trail.WidthScale = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.7),
+			NumberSequenceKeypoint.new(1, 0.1),
+		})
+		trail.Parent = root
+	end
+
+	if order >= 3 then
+		local attCollarB = Instance.new("Attachment")
+		attCollarB.Name = "TrailCollarB"
+		attCollarB.Position = Vector3.new(-1.25, 1.15, 0)
+		attCollarB.Parent = root
+
+		local attTipB = Instance.new("Attachment")
+		attTipB.Name = "TrailTipB"
+		attTipB.Position = Vector3.new(0, 0.45, 0)
+		attTipB.Parent = tipAnchor
+
+		local trailB = Instance.new("Trail")
+		trailB.Name = "DrillEdgeTrailB"
+		trailB.Attachment0 = attCollarB
+		trailB.Attachment1 = attTipB
+		trailB.Color = ColorSequence.new(bitDef.color, bitDef.accentColor)
+		trailB.Lifetime = if order >= 6 then 0.22 else 0.14
+		trailB.LightEmission = if order >= 5 then 0.9 else 0.45
+		trailB.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.4),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		trailB.Parent = root
+	end
+
+	if order >= 3 then
+		local light = Instance.new("PointLight")
+		light.Name = "DrillGlow"
+		light.Color = if order >= 5 then bitDef.color else bitDef.accentColor
+		light.Range = 14 + (order - 2) * 3
+		light.Brightness = 1.1 + (order - 2) * 0.35
+		light.Shadows = false
+		light.Parent = tipAnchor
+	end
+
+	if order >= 4 then
+		local aura = Instance.new("ParticleEmitter")
+		aura.Name = "BitAura"
+		aura.Color = ColorSequence.new(bitDef.color, bitDef.accentColor)
+		aura.Rate = 14 + (order - 4) * 8
+		aura.Lifetime = NumberRange.new(0.35, 0.75)
+		aura.Speed = NumberRange.new(2.5, 6.5)
+		aura.SpreadAngle = Vector2.new(180, 180)
+		aura.LightEmission = 0.85
+		aura.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.32 + (order - 4) * 0.05),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		aura.Parent = tipAnchor
+	end
+end
+
+function ModelFactory.getDrillBitScale(bitId: string): number
+	local bitDef = GameConfig.BitsById[bitId] or GameConfig.DRILL_BITS[1]
+	return 1.0 + math.clamp(bitDef.order - 1, 0, 10) * 0.032
+end
+
+function ModelFactory.updateDrillBitAnimation(model: Model, baseCFrame: CFrame, spinAngle: number, elapsed: number)
+	local animFolder = model:FindFirstChild("AnimGroups")
+	if not animFolder then
+		return
+	end
+	local scale = model:GetScale()
+	for _, group in ipairs(animFolder:GetChildren()) do
+		if group:IsA("Model") then
+			local offsetY = (group:GetAttribute("OffsetY") :: number?) or 0
+			local spinMult = (group:GetAttribute("SpinMult") :: number?) or 1
+			local tiltX = (group:GetAttribute("TiltX") :: number?) or 0
+			local tiltZ = (group:GetAttribute("TiltZ") :: number?) or 0
+			local pulseAmp = (group:GetAttribute("PulseAmp") :: number?) or 0
+			local pulseFreq = (group:GetAttribute("PulseFreq") :: number?) or 0
+			local pulsePhase = (group:GetAttribute("PulsePhase") :: number?) or 0
+
+			local pulse = if pulseAmp ~= 0 then math.sin(elapsed * pulseFreq + pulsePhase) * pulseAmp else 0
+			group:PivotTo(
+				baseCFrame
+					* CFrame.new(0, (offsetY + pulse) * scale, 0)
+					* CFrame.Angles(tiltX, spinAngle * spinMult + pulsePhase, tiltZ)
+			)
+		end
+	end
+end
+
+function ModelFactory.buildDrillBitModel(bitId: string, origin: CFrame?, options: DrillBitBuildOptions?): Model
 	local bitDef = GameConfig.BitsById[bitId] or GameConfig.DRILL_BITS[1]
 	local baseCF = origin or CFrame.new()
+	local previewMode = if options and options.previewMode then true else false
+	local includeVfx = if previewMode then false elseif options and options.includeVfx ~= nil then options.includeVfx else true
+	local castShadow = not previewMode
 
 	local model = Instance.new("Model")
 	model.Name = "DrillBit_" .. bitDef.id
 
-	local collar = makePart({
-		name = "Collar",
-		size = Vector3.new(3.0, 1.2, 3.0),
-		cframe = baseCF * CFrame.new(0, 2.2, 0),
-		color = bitDef.accentColor,
-		material = Enum.Material.Metal,
+	local root = makePart({
+		name = "Root",
+		size = Vector3.new(0.4, 0.4, 0.4),
+		cframe = baseCF,
+		color = bitDef.color,
+		transparency = 1,
+		castShadow = false,
 		parent = model,
 	})
-	model.PrimaryPart = collar
+	model.PrimaryPart = root
 
-	local segments = {
-		{ y = 1.1, w = 2.6, h = 1.2 },
-		{ y = 0.0, w = 2.0, h = 1.2 },
-		{ y = -1.1, w = 1.4, h = 1.2 },
-		{ y = -2.1, w = 0.75, h = 1.1 },
-	}
-	for i, seg in ipairs(segments) do
+	local c1 = bitDef.color
+	local c2 = bitDef.accentColor
+	local id = bitDef.id
+	local tipY = -3.15
+
+	local animFolder = Instance.new("Folder")
+	animFolder.Name = "AnimGroups"
+	animFolder.Parent = model
+
+	if id == "rust_auger" then
+		tipY = -3.05
+		local darkRust = Color3.fromRGB(92, 54, 38)
+		local wornIron = Color3.fromRGB(152, 138, 128)
+		buildSharedTopAssembly(model, baseCF, darkRust, wornIron, c1, Enum.Material.CorrodedMetal, castShadow)
+		buildTaperedCore(model, baseCF, 1.10, -2.30, 1.20, 0.56, 5, darkRust, Enum.Material.CorrodedMetal, castShadow)
+		makeHelixFlutes(model, baseCF, {
+			fluteCount = 1,
+			steps = 16,
+			yTop = 1.02,
+			yBottom = -2.25,
+			rTop = 0.70,
+			rBottom = 0.24,
+			turns = 2.25,
+			bladeOut = 0.74,
+			bladeThick = 0.24,
+			color = c1,
+			material = Enum.Material.CorrodedMetal,
+			castShadow = castShadow,
+			namePrefix = "AugerBlade",
+		})
+		buildPointedTip(model, baseCF, -2.30, tipY, 0.62, c2, Enum.Material.Metal, castShadow)
+	elseif id == "iron_spiral" then
+		tipY = -3.15
+		local gunmetal = Color3.fromRGB(74, 82, 96)
+		buildSharedTopAssembly(model, baseCF, gunmetal, c2, c1, Enum.Material.Metal, castShadow)
+		buildTaperedCore(model, baseCF, 1.10, -2.35, 1.32, 0.56, 5, gunmetal, Enum.Material.Metal, castShadow)
+		makeHelixFlutes(model, baseCF, {
+			fluteCount = 2,
+			steps = 14,
+			yTop = 1.05,
+			yBottom = -2.30,
+			rTop = 0.72,
+			rBottom = 0.24,
+			turns = 1.85,
+			bladeOut = 0.56,
+			bladeThick = 0.20,
+			color = c1,
+			material = Enum.Material.Metal,
+			castShadow = castShadow,
+			namePrefix = "TwistFlute",
+		})
+		buildPointedTip(model, baseCF, -2.35, tipY, 0.64, c2, Enum.Material.Metal, castShadow)
+	elseif id == "tungsten_bore" then
+		tipY = -3.20
+		local darkSlate = Color3.fromRGB(52, 58, 70)
+		buildSharedTopAssembly(model, baseCF, darkSlate, c2, c1, Enum.Material.Metal, castShadow)
+		makeVerticalCylinder(model, baseCF, Vector3.new(0, 1.50, 0), 0.16, 2.48, c2, Enum.Material.Neon, "HeatBand", nil, castShadow)
+		buildTaperedCore(model, baseCF, 1.10, -2.40, 1.54, 0.68, 5, darkSlate, Enum.Material.Metal, castShadow)
+		makeHelixFlutes(model, baseCF, {
+			fluteCount = 3,
+			steps = 10,
+			yTop = 1.05,
+			yBottom = -2.30,
+			rTop = 0.80,
+			rBottom = 0.32,
+			turns = 1.15,
+			bladeOut = 0.50,
+			bladeThick = 0.22,
+			color = c1,
+			material = Enum.Material.Metal,
+			castShadow = castShadow,
+			namePrefix = "BoreRib",
+		})
+		for f = 1, 3 do
+			local phase = (f - 1) * (math.pi * 2 / 3)
+			for k = 1, 3 do
+				local frac = (k - 0.35) / 3.2
+				local y = 0.90 - frac * 2.95
+				local r = 0.86 - frac * 0.44 + 0.32
+				local a = phase + frac * 1.15 * math.pi * 2
+				makePart({
+					name = string.format("CarbideTooth_%d_%d", f, k),
+					size = Vector3.new(0.32, 0.34, 0.24),
+					cframe = baseCF * CFrame.Angles(0, -a, 0) * CFrame.new(r, y, 0) * CFrame.Angles(0, 0, math.rad(-25)),
+					color = c2,
+					material = if k == 3 then Enum.Material.Neon else Enum.Material.Metal,
+					castShadow = castShadow,
+					parent = model,
+				})
+			end
+		end
+		buildPointedTip(model, baseCF, -2.40, tipY, 0.72, c2, Enum.Material.Neon, castShadow)
+	elseif id == "diamond_crown" then
+		tipY = -3.25
+		local chromeDark = Color3.fromRGB(48, 72, 92)
+		buildSharedTopAssembly(model, baseCF, chromeDark, c1, c2, Enum.Material.Metal, castShadow)
+		makeVerticalCylinder(model, baseCF, Vector3.new(0, 1.48, 0), 0.16, 2.48, c1, Enum.Material.Neon, "CrownTrim", nil, castShadow)
+		buildTaperedCore(model, baseCF, 1.10, -2.42, 1.48, 0.64, 5, chromeDark, Enum.Material.Metal, castShadow)
+		makeHelixFlutes(model, baseCF, {
+			fluteCount = 3,
+			steps = 9,
+			yTop = 1.05,
+			yBottom = -2.32,
+			rTop = 0.78,
+			rBottom = 0.30,
+			turns = 1.25,
+			bladeOut = 0.42,
+			bladeThick = 0.18,
+			color = Color3.fromRGB(165, 215, 230),
+			material = Enum.Material.Metal,
+			castShadow = castShadow,
+			namePrefix = "CrownRidge",
+		})
+		for f = 1, 3 do
+			local phase = (f - 1) * (math.pi * 2 / 3)
+			for k = 1, 4 do
+				local frac = (k - 0.3) / 4.2
+				local y = 0.92 - frac * 3.05
+				local r = 0.80 - frac * 0.42 + 0.34
+				local a = phase + frac * 1.25 * math.pi * 2
+				makePart({
+					name = string.format("DiamondTooth_%d_%d", f, k),
+					size = Vector3.new(0.28, 0.28, 0.28),
+					cframe = baseCF * CFrame.Angles(0, -a, 0) * CFrame.new(r, y, 0) * CFrame.Angles(math.rad(45), math.rad(45), 0),
+					color = if k % 2 == 0 then c2 else c1,
+					material = if k >= 3 then Enum.Material.Neon else Enum.Material.Glass,
+					reflectance = 0.25,
+					castShadow = castShadow,
+					parent = model,
+				})
+			end
+		end
+		buildPointedTip(model, baseCF, -2.42, tipY, 0.74, c1, Enum.Material.Neon, castShadow)
+	elseif id == "laser_cone" then
+		tipY = -3.40
+		local emitterDark = Color3.fromRGB(46, 38, 56)
+		buildSharedTopAssembly(model, baseCF, emitterDark, c2, Color3.fromRGB(95, 88, 112), Enum.Material.Metal, castShadow)
+		buildTaperedCore(model, baseCF, 1.05, -2.45, 1.25, 0.46, 5, c1, Enum.Material.Neon, castShadow)
+		buildPointedTip(model, baseCF, -2.45, tipY, 0.50, c2, Enum.Material.Neon, castShadow)
+		for i = 1, 3 do
+			local angle = (i - 1) * (math.pi * 2 / 3)
+			local strutCF = baseCF * CFrame.Angles(0, angle, 0) * CFrame.new(0.86, -0.55, 0) * CFrame.Angles(0, 0, math.rad(16))
+			makePart({
+				name = "EmitterStrut_" .. i,
+				size = Vector3.new(0.24, 3.25, 0.26),
+				cframe = strutCF,
+				color = emitterDark,
+				material = Enum.Material.Metal,
+				castShadow = castShadow,
+				parent = model,
+			})
+			makePart({
+				name = "EmitterFin_" .. i,
+				size = Vector3.new(0.14, 1.65, 0.34),
+				cframe = baseCF * CFrame.Angles(0, angle, 0) * CFrame.new(1.12, 0.15, 0) * CFrame.Angles(0, 0, math.rad(16)),
+				color = c2,
+				material = Enum.Material.Neon,
+				castShadow = castShadow,
+				parent = model,
+			})
+		end
+		makeDrillRing(model, baseCF * CFrame.new(0, -1.95, 0), 0.72, 0.20, 0.22, 8, emitterDark, Enum.Material.Metal, "FocusRing", castShadow)
+		local coil1, coil1Root = makeAnimGroup(animFolder, "ThermalCoil1", baseCF, 0.25, -1.7, math.rad(10), 0)
+		makeDrillRing(coil1, coil1Root.CFrame, 1.38, 0.16, 0.16, 10, c2, Enum.Material.Neon, "CoilA", castShadow)
+		local coil2, coil2Root = makeAnimGroup(animFolder, "ThermalCoil2", baseCF, -0.95, 1.4, math.rad(-10), 0)
+		makeDrillRing(coil2, coil2Root.CFrame, 1.12, 0.15, 0.15, 10, c1, Enum.Material.Neon, "CoilB", castShadow)
+	elseif id == "seismic_lance" then
+		tipY = -3.65
+		local armorDark = Color3.fromRGB(58, 52, 54)
+		buildSharedTopAssembly(model, baseCF, armorDark, c1, Color3.fromRGB(115, 110, 112), Enum.Material.Metal, castShadow)
+		buildTaperedCore(model, baseCF, 1.10, -2.70, 1.24, 0.44, 6, armorDark, Enum.Material.Metal, castShadow)
+		for i = 1, 4 do
+			local angle = (i - 1) * (math.pi * 0.5)
+			makePart({
+				name = "KineticFinUpper_" .. i,
+				size = Vector3.new(0.62, 1.85, 0.20),
+				cframe = baseCF * CFrame.Angles(0, angle, 0) * CFrame.new(0.74, 0.10, 0) * CFrame.Angles(0, 0, math.rad(10)),
+				color = c1,
+				material = Enum.Material.Metal,
+				castShadow = castShadow,
+				parent = model,
+			})
+			makePart({
+				name = "KineticFinLower_" .. i,
+				size = Vector3.new(0.42, 1.45, 0.18),
+				cframe = baseCF * CFrame.Angles(0, angle, 0) * CFrame.new(0.50, -1.45, 0) * CFrame.Angles(0, 0, math.rad(12)),
+				color = c2,
+				material = Enum.Material.Neon,
+				castShadow = castShadow,
+				parent = model,
+			})
+		end
+		buildPointedTip(model, baseCF, -2.70, tipY, 0.50, c2, Enum.Material.Neon, castShadow)
+		local ringSpecs = {
+			{ y = 0.25, r = 1.48, spin = -1.6, phase = 0.0 },
+			{ y = -0.85, r = 1.26, spin = 1.5, phase = 2.1 },
+			{ y = -1.95, r = 1.02, spin = -1.8, phase = 4.2 },
+		}
+		for idx, spec in ipairs(ringSpecs) do
+			local grp, grpRoot = makeAnimGroup(animFolder, "SonicRing_" .. idx, baseCF, spec.y, spec.spin, 0, 0, 0.16, 4.2, spec.phase)
+			makeDrillRing(grp, grpRoot.CFrame, spec.r, 0.16, 0.16, 10, c1, Enum.Material.Neon, "SonicSeg", castShadow)
+		end
+	elseif id == "chrono_drill" then
+		tipY = -3.45
+		local alloySlate = Color3.fromRGB(48, 66, 72)
+		buildSharedTopAssembly(model, baseCF, alloySlate, c2, c1, Enum.Material.Metal, castShadow)
+		makeVerticalCylinder(model, baseCF, Vector3.new(0, 1.48, 0), 0.16, 2.48, c1, Enum.Material.Neon, "ChronoCollarGlow", nil, castShadow)
+		buildTaperedCore(model, baseCF, 1.10, -2.55, 1.26, 0.42, 5, c1, Enum.Material.Glass, castShadow)
+		for i = 1, 3 do
+			local angle = (i - 1) * (math.pi * 2 / 3)
+			makePart({
+				name = "PrismRib_" .. i,
+				size = Vector3.new(0.28, 3.10, 0.22),
+				cframe = baseCF * CFrame.Angles(0, angle, 0) * CFrame.new(0.55, -0.65, 0) * CFrame.Angles(0, 0, math.rad(11)),
+				color = c2,
+				material = Enum.Material.Neon,
+				castShadow = castShadow,
+				parent = model,
+			})
+		end
+		buildPointedTip(model, baseCF, -2.55, tipY, 0.46, c2, Enum.Material.Neon, castShadow)
+		local shardOrbit, shardOrbitRoot = makeAnimGroup(animFolder, "ChronoShards", baseCF, -0.55, -1.6, 0, 0, 0.10, 3.0, 0.4)
+		for i = 1, 6 do
+			local a = (i - 1) * (math.pi * 2 / 6)
+			local yOff = if i % 2 == 0 then 0.45 else -0.45
+			makePart({
+				name = "OrbitShard_" .. i,
+				size = Vector3.new(0.26, 0.92, 0.26),
+				cframe = shardOrbitRoot.CFrame * CFrame.Angles(0, a, 0) * CFrame.new(1.32, yOff, 0) * CFrame.Angles(math.rad(18), 0, math.rad(-14)),
+				color = if i % 2 == 0 then c2 else c1,
+				material = Enum.Material.Neon,
+				castShadow = castShadow,
+				parent = shardOrbit,
+			})
+		end
+		local halo1, halo1Root = makeAnimGroup(animFolder, "ChronoHalo1", baseCF, -0.30, 1.5, math.rad(22), math.rad(14))
+		makeDrillRing(halo1, halo1Root.CFrame, 1.52, 0.13, 0.13, 12, c2, Enum.Material.Neon, "HaloA", castShadow)
+		local halo2, halo2Root = makeAnimGroup(animFolder, "ChronoHalo2", baseCF, -1.15, -1.8, math.rad(-20), math.rad(-16))
+		makeDrillRing(halo2, halo2Root.CFrame, 1.24, 0.13, 0.13, 10, c1, Enum.Material.Neon, "HaloB", castShadow)
+	elseif id == "prismatic_bit" then
+		tipY = -3.45
+		local darkPrism = Color3.fromRGB(48, 36, 72)
+		buildSharedTopAssembly(model, baseCF, darkPrism, c2, c1, Enum.Material.Metal, castShadow)
+		buildTaperedCore(model, baseCF, 1.10, -2.55, 1.30, 0.45, 5, Color3.fromRGB(230, 245, 255), Enum.Material.Glass, castShadow)
+		local bladeColors = {
+			Color3.fromRGB(85, 245, 255),
+			Color3.fromRGB(255, 90, 235),
+			Color3.fromRGB(255, 225, 70),
+			Color3.fromRGB(105, 255, 130),
+		}
+		for i = 1, 4 do
+			local angle = (i - 1) * (math.pi * 0.5)
+			makePart({
+				name = "PrismBlade_" .. i,
+				size = Vector3.new(0.28, 3.1, 0.72),
+				cframe = baseCF * CFrame.Angles(0, angle, 0) * CFrame.new(0.75, -0.55, 0) * CFrame.Angles(0, 0, math.rad(16)),
+				color = bladeColors[i],
+				material = Enum.Material.Neon,
+				castShadow = castShadow,
+				parent = model,
+			})
+		end
+		buildPointedTip(model, baseCF, -2.55, tipY, 0.50, c2, Enum.Material.Neon, castShadow)
+		local pRing, pRingRoot = makeAnimGroup(animFolder, "PrismHalo", baseCF, -0.35, -1.8, math.rad(20), math.rad(14))
+		makeDrillRing(pRing, pRingRoot.CFrame, 1.62, 0.14, 0.14, 12, c1, Enum.Material.Neon, "PrismOrb", castShadow)
+	elseif id == "titan_bit" then
+		tipY = -3.45
+		local ironDark = Color3.fromRGB(52, 54, 64)
+		buildSharedTopAssembly(model, baseCF, ironDark, c1, c2, Enum.Material.Metal, castShadow)
+		buildTaperedCore(model, baseCF, 1.15, -2.50, 1.68, 0.72, 5, ironDark, Enum.Material.Metal, castShadow)
+		for i = 1, 4 do
+			local angle = (i - 1) * (math.pi * 0.5)
+			makePart({
+				name = "TitanFlange_" .. i,
+				size = Vector3.new(0.46, 2.85, 0.85),
+				cframe = baseCF * CFrame.Angles(0, angle, 0) * CFrame.new(0.95, -0.55, 0) * CFrame.Angles(0, 0, math.rad(14)),
+				color = c1,
+				material = Enum.Material.Metal,
+				castShadow = castShadow,
+				parent = model,
+			})
+		end
+		buildPointedTip(model, baseCF, -2.50, tipY, 0.76, c2, Enum.Material.Neon, castShadow)
+		local gRing, gRingRoot = makeAnimGroup(animFolder, "TitanGravityRing", baseCF, -0.60, 1.4, math.rad(-14), 0, 0.14, 3.0, 0)
+		makeDrillRing(gRing, gRingRoot.CFrame, 1.78, 0.22, 0.18, 12, c1, Enum.Material.Neon, "TitanOrb", castShadow)
+	elseif id == "deep_drop_charge" then
+		tipY = -3.60
+		local hullDark = Color3.fromRGB(46, 32, 34)
+		buildSharedTopAssembly(model, baseCF, hullDark, c2, c1, Enum.Material.Metal, castShadow)
+		buildTaperedCore(model, baseCF, 1.12, -2.65, 1.42, 0.52, 5, hullDark, Enum.Material.Metal, castShadow)
+		for i = 1, 4 do
+			local angle = (i - 1) * (math.pi * 0.5)
+			makePart({
+				name = "ThrusterFin_" .. i,
+				size = Vector3.new(0.24, 2.4, 0.88),
+				cframe = baseCF * CFrame.Angles(0, angle, 0) * CFrame.new(0.95, -0.10, 0) * CFrame.Angles(0, 0, math.rad(18)),
+				color = c1,
+				material = Enum.Material.Metal,
+				castShadow = castShadow,
+				parent = model,
+			})
+			makePart({
+				name = "ThrusterVent_" .. i,
+				size = Vector3.new(0.16, 1.6, 0.36),
+				cframe = baseCF * CFrame.Angles(0, angle, 0) * CFrame.new(0.98, 0.10, 0) * CFrame.Angles(0, 0, math.rad(18)),
+				color = c2,
+				material = Enum.Material.Neon,
+				castShadow = castShadow,
+				parent = model,
+			})
+		end
+		buildPointedTip(model, baseCF, -2.65, tipY, 0.58, c2, Enum.Material.Neon, castShadow)
+		local dRing, dRingRoot = makeAnimGroup(animFolder, "RocketRing", baseCF, 0.25, -2.2, math.rad(18), math.rad(-12))
+		makeDrillRing(dRing, dRingRoot.CFrame, 1.66, 0.16, 0.16, 12, c1, Enum.Material.Neon, "RocketPlasma", castShadow)
+	else -- "void_core"
+		tipY = -3.55
+		local obsidian = Color3.fromRGB(28, 20, 42)
+		buildSharedTopAssembly(model, baseCF, obsidian, c2, Color3.fromRGB(72, 46, 118), Enum.Material.Metal, castShadow)
+		makeVerticalCylinder(model, baseCF, Vector3.new(0, 1.48, 0), 0.16, 2.48, c2, Enum.Material.Neon, "VoidCollarGlow", nil, castShadow)
+		for i = 1, 4 do
+			local angle = (i - 1) * (math.pi * 0.5)
+			makePart({
+				name = "VoidProng_" .. i,
+				size = Vector3.new(0.26, 2.25, 0.28),
+				cframe = baseCF * CFrame.Angles(0, angle, 0) * CFrame.new(1.06, 0.05, 0) * CFrame.Angles(0, 0, math.rad(14)),
+				color = obsidian,
+				material = Enum.Material.Metal,
+				castShadow = castShadow,
+				parent = model,
+			})
+		end
 		makePart({
-			name = "ConeSeg" .. i,
-			size = Vector3.new(seg.w, seg.h, seg.w),
-			cframe = baseCF * CFrame.new(0, seg.y, 0) * CFrame.Angles(0, math.rad(i * 22), 0),
-			color = if i % 2 == 0 then bitDef.accentColor else bitDef.color,
-			material = if i == 4 then Enum.Material.Neon else Enum.Material.Metal,
+			name = "SingularityCore",
+			size = Vector3.new(1.08, 1.08, 1.08),
+			cframe = baseCF * CFrame.new(0, -0.15, 0),
+			color = Color3.fromRGB(16, 8, 28),
+			material = Enum.Material.SmoothPlastic,
+			shape = Enum.PartType.Ball,
+			castShadow = castShadow,
 			parent = model,
 		})
+		makePart({
+			name = "SingularityShell",
+			size = Vector3.new(1.38, 1.38, 1.38),
+			cframe = baseCF * CFrame.new(0, -0.15, 0),
+			color = c1,
+			material = Enum.Material.Neon,
+			shape = Enum.PartType.Ball,
+			transparency = 0.42,
+			castShadow = false,
+			parent = model,
+		})
+		buildTaperedCore(model, baseCF, -0.95, -2.65, 0.90, 0.36, 4, obsidian, Enum.Material.Metal, castShadow)
+		makeHelixFlutes(model, baseCF, {
+			fluteCount = 2,
+			steps = 11,
+			yTop = 0.95,
+			yBottom = -2.65,
+			rTop = 0.92,
+			rBottom = 0.22,
+			turns = 1.75,
+			bladeOut = 0.36,
+			bladeThick = 0.16,
+			color = c2,
+			material = Enum.Material.Neon,
+			castShadow = castShadow,
+			namePrefix = "VoidSpiral",
+		})
+		buildPointedTip(model, baseCF, -2.65, tipY, 0.44, c2, Enum.Material.Neon, castShadow)
+		local rift1, rift1Root = makeAnimGroup(animFolder, "VoidRift1", baseCF, -0.15, -1.9, math.rad(28), math.rad(18))
+		makeDrillRing(rift1, rift1Root.CFrame, 1.68, 0.15, 0.15, 12, c2, Enum.Material.Neon, "RiftA", castShadow)
+		local rift2, rift2Root = makeAnimGroup(animFolder, "VoidRift2", baseCF, -0.15, 1.7, math.rad(-26), math.rad(-18))
+		makeDrillRing(rift2, rift2Root.CFrame, 1.54, 0.14, 0.14, 12, c1, Enum.Material.Neon, "RiftB", castShadow)
+	end
+
+	local tipAnchor = makePart({
+		name = "TipAnchor",
+		size = Vector3.new(0.25, 0.25, 0.25),
+		cframe = baseCF * CFrame.new(0, tipY, 0),
+		color = c2,
+		transparency = 1,
+		castShadow = false,
+		parent = model,
+	})
+
+	if includeVfx then
+		addPlungeVfx(root, tipAnchor, bitDef)
 	end
 
 	return model
