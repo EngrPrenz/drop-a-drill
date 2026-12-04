@@ -15,7 +15,7 @@
    - **Deep Slate** (650–950m) — `15.0x` Luck
    - **Basalt** (950–1350m) — `30.0x` Luck
    - **Earth's Core** (1350–2000m) — `65.0x` Luck
-4. **Reveal & Display (Museum Yard & Vault)**: At final depth, roll a Find (24 species across Fossils, Crystals, Relics; 6 rarities; 4 Mutations: `Golden`, `Crystalline`, `Molten`, `Void`). Place finds onto Museum Pedestals (4 → 12 unlockable slots) manually via ProximityPrompts or via **Place Best**. Step onto your glowing **Cash Vault Pad** to collect accumulated passive Cash/sec and 24h-capped Offline Earnings.
+4. **Reveal & Display (Museum Yard & Vault)**: At final depth, roll a Find (64 species across Fossils, Crystals, Relics; 6 rarities; 4 Mutations: `Golden`, `Crystalline`, `Molten`, `Void`). Place finds onto Museum Pedestals (4 → 12 unlockable slots) manually via ProximityPrompts or via **Place Best**. Step onto your glowing **Cash Vault Pad** to collect accumulated passive Cash/sec and 24h-capped Offline Earnings.
 5. **Reinvest & Rebirth**: Complete **Museum Index** milestones for permanent Luck bonuses, expand Pedestal slots, and **Rebirth** for permanent Cash & Power multipliers.
 
 ## Monetization Hooks (Placeholder IDs)

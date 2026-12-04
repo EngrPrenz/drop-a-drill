@@ -492,7 +492,7 @@ LaunchDrill.OnServerInvoke = function(player: Player, arg1: any)
 	end
 
 	if #profile.finds >= GameConfig.MAX_INVENTORY_FINDS then
-		return { ok = false, message = "Inventory full (120)! Sell duplicates in Museum." }
+		return { ok = false, message = string.format("Inventory full (%d)! Sell duplicates in Museum.", GameConfig.MAX_INVENTORY_FINDS) }
 	end
 
 	lastDrillAt[player.UserId] = now

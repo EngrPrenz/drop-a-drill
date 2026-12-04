@@ -1,9 +1,43 @@
 --!strict
--- Procedural 3D model builders for Drill Bits, Fossils, Crystals, Relics, and Quarry Boulders.
+-- Procedural 3D model builders & Studio AI mesh template loader for Drill Bits,
+-- Fossils, Crystals, and Relics.
+
+local MaterialService = game:GetService("MaterialService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(script.Parent.GameConfig)
 
 local ModelFactory = {}
+
+local function getTierMaterial(variantName: string, fallback: Enum.Material): (Enum.Material, string)
+	local mv = MaterialService:FindFirstChild(variantName)
+	if mv and mv:IsA("MaterialVariant") then
+		return mv.BaseMaterial, mv.Name
+	end
+	return fallback, ""
+end
+
+local function colorDistSq(a: Color3, b: Color3): number
+	local dr = a.R - b.R
+	local dg = a.G - b.G
+	local db = a.B - b.B
+	return dr * dr + dg * dg + db * db
+end
+
+local function tagProceduralAccents(model: Model, primary: BasePart, c1: Color3, c2: Color3)
+	local hasDistinctAccent = colorDistSq(c1, c2) > 0.005
+	for _, desc in ipairs(model:GetDescendants()) do
+		if desc:IsA("BasePart") and desc ~= primary then
+			if desc.Material == Enum.Material.Neon then
+				desc:SetAttribute("IsAccent", true)
+			elseif hasDistinctAccent and colorDistSq(desc.Color, c2) < colorDistSq(desc.Color, c1) then
+				desc:SetAttribute("IsAccent", true)
+			else
+				desc:SetAttribute("IsAccent", false)
+			end
+		end
+	end
+end
 
 local function makePart(props: {
 	name: string?,
@@ -16,63 +50,1729 @@ local function makePart(props: {
 	anchored: boolean?,
 	canCollide: boolean?,
 	transparency: number?,
-}): Part
-	local p = Instance.new("Part")
+	reflectance: number?,
+	className: string?,
+}): BasePart
+	local p = Instance.new(props.className or "Part") :: BasePart
 	p.Name = props.name or "Part"
 	p.Size = props.size
 	p.CFrame = props.cframe
 	p.Color = props.color
 	p.Material = props.material or Enum.Material.SmoothPlastic
-	if props.shape then
+	if p:IsA("Part") and props.shape then
 		p.Shape = props.shape
 	end
 	p.Anchored = if props.anchored ~= nil then props.anchored else true
 	p.CanCollide = if props.canCollide ~= nil then props.canCollide else false
+	p.CanTouch = false
+	p.CanQuery = false
+	p.Massless = true
 	p.Transparency = props.transparency or 0
+	p.Reflectance = props.reflectance or 0
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	p.Parent = props.parent
 	return p
 end
 
-local function applyMutationEffects(model: Model, primary: BasePart, mutationId: string)
+local function makeWedge(props: {
+	name: string?,
+	size: Vector3,
+	cframe: CFrame,
+	color: Color3,
+	material: Enum.Material?,
+	parent: Instance,
+	transparency: number?,
+}): BasePart
+	return makePart({
+		name = props.name,
+		size = props.size,
+		cframe = props.cframe,
+		color = props.color,
+		material = props.material,
+		parent = props.parent,
+		transparency = props.transparency,
+		className = "WedgePart",
+	})
+end
+
+local function makeRing(
+	baseCF: CFrame,
+	centerY: number,
+	radius: number,
+	thickness: number,
+	segments: number,
+	color: Color3,
+	material: Enum.Material,
+	parent: Instance,
+	tiltAngles: Vector3?,
+	prefix: string?
+)
+	local tilt = if tiltAngles then CFrame.Angles(tiltAngles.X, tiltAngles.Y, tiltAngles.Z) else CFrame.identity
+	local segLen = (2 * math.pi * radius) / segments * 1.12
+	local tag = prefix or "RingSeg"
+	for i = 1, segments do
+		local a = (i - 1) * (2 * math.pi / segments)
+		local localCF = CFrame.new(0, centerY, 0) * tilt * CFrame.Angles(0, a, 0) * CFrame.new(radius, 0, 0)
+		makePart({
+			name = tag .. i,
+			size = Vector3.new(thickness, thickness, segLen),
+			cframe = baseCF * localCF,
+			color = color,
+			material = material,
+			parent = parent,
+		})
+	end
+end
+
+local function tryAttachStudioTemplate(model: Model, findId: string, baseCF: CFrame): boolean
+	local folder = ReplicatedStorage:FindFirstChild("FindModels")
+	if not folder then
+		return false
+	end
+	local template = folder:FindFirstChild(findId)
+	if not template then
+		return false
+	end
+
+	local wrapper = Instance.new("Model")
+	wrapper.Name = "MeshTemplate"
+
+	if template:IsA("Model") then
+		local cloned = template:Clone()
+		for _, desc in ipairs(cloned:GetDescendants()) do
+			if desc:IsA("BaseScript") or desc:IsA("Sound") or desc:IsA("Humanoid") or desc:IsA("ParticleEmitter") or desc:IsA("Light") then
+				desc:Destroy()
+			elseif desc:IsA("BasePart") then
+				desc.Anchored = true
+				desc.CanCollide = false
+				desc.CanTouch = false
+				desc.CanQuery = false
+				desc.Massless = true
+			end
+		end
+		cloned.Parent = wrapper
+	elseif template:IsA("BasePart") then
+		local clonedPart = template:Clone()
+		for _, desc in ipairs(clonedPart:GetDescendants()) do
+			if desc:IsA("BaseScript") or desc:IsA("Sound") or desc:IsA("ParticleEmitter") or desc:IsA("Light") then
+				desc:Destroy()
+			end
+		end
+		clonedPart.Anchored = true
+		clonedPart.CanCollide = false
+		clonedPart.CanTouch = false
+		clonedPart.CanQuery = false
+		clonedPart.Massless = true
+		clonedPart.Parent = wrapper
+	else
+		wrapper:Destroy()
+		return false
+	end
+
+	local _, rawSize = wrapper:GetBoundingBox()
+	if rawSize.Magnitude < 1e-3 then
+		wrapper:Destroy()
+		return false
+	end
+
+	local maxXZ = math.max(rawSize.X, rawSize.Z, 0.01)
+	local maxY = math.max(rawSize.Y, 0.01)
+	local scaleFactor = math.min(2.35 / maxXZ, 2.55 / maxY)
+	local okScale = pcall(function()
+		wrapper:ScaleTo(scaleFactor)
+	end)
+	if not okScale then
+		wrapper:Destroy()
+		return false
+	end
+
+	local bbCF, bbSize = wrapper:GetBoundingBox()
+	local bottomCenter = bbCF.Position - Vector3.new(0, bbSize.Y * 0.5, 0)
+	local shift = Vector3.new(0, 0.28, 0) - bottomCenter
+
+	for _, desc in ipairs(wrapper:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			desc.CFrame = baseCF * CFrame.new(shift) * desc.CFrame
+		end
+	end
+
+	wrapper.Parent = model
+	return true
+end
+
+local function cleanupTierAppearanceFolders(model: Model)
+	for _, desc in ipairs(model:GetDescendants()) do
+		if desc.Name == "TierAppearances" and desc:IsA("Folder") then
+			desc:Destroy()
+		end
+	end
+end
+
+local function buildTierAccents(model: Model, primary: BasePart, mutationId: string, baseCF: CFrame)
+	local accents = Instance.new("Model")
+	accents.Name = "TierAccents"
+	accents.Parent = model
+
+	if mutationId == "Golden" then
+		primary.Color = Color3.fromRGB(64, 52, 36)
+		primary.Material = Enum.Material.Metal
+		primary.Reflectance = 0.2
+
+		local goldMat, goldVar = getTierMaterial("MutGold_PBR", Enum.Material.Metal)
+		for i = 1, 12 do
+			local a = (i - 1) * (math.pi * 2 / 12)
+			local seg = makePart({
+				name = "GoldTrim_" .. i,
+				size = Vector3.new(0.14, 0.16, 0.56),
+				cframe = baseCF * CFrame.new(math.cos(a) * 0.98, 0.16, math.sin(a) * 0.98) * CFrame.Angles(0, -a, 0),
+				color = Color3.fromRGB(255, 212, 68),
+				material = goldMat,
+				reflectance = 0.24,
+				parent = accents,
+			})
+			seg.MaterialVariant = goldVar
+		end
+
+		for i = 1, 4 do
+			local phase = (i - 1) * (math.pi * 0.5)
+			local orbitR = 1.15
+			local orbitY = 0.95 + ((i - 1) % 2) * 0.55
+			local mote = makePart({
+				name = "GoldMote_" .. i,
+				size = Vector3.new(0.18, 0.18, 0.18),
+				cframe = baseCF * CFrame.new(math.cos(phase) * orbitR, orbitY, math.sin(phase) * orbitR) * CFrame.Angles(math.rad(45), phase, math.rad(45)),
+				color = Color3.fromRGB(255, 236, 128),
+				material = Enum.Material.Neon,
+				parent = accents,
+			})
+			mote:SetAttribute("OrbitRadius", orbitR)
+			mote:SetAttribute("OrbitY", orbitY)
+			mote:SetAttribute("OrbitSpeed", 1.2)
+			mote:SetAttribute("OrbitPhase", phase)
+		end
+	elseif mutationId == "Crystalline" then
+		local cryMat, cryVar = getTierMaterial("MutCrystal_PBR", Enum.Material.Ice)
+		primary.Color = Color3.fromRGB(84, 178, 218)
+		primary.Material = cryMat
+		primary.MaterialVariant = cryVar
+		primary.Reflectance = 0.18
+
+		for i = 1, 6 do
+			local a = (i - 1) * (math.pi * 2 / 6)
+			local h = 0.48 + (i % 3) * 0.16
+			local px, pz = math.cos(a) * 0.92, math.sin(a) * 0.92
+			local tilt = CFrame.Angles(math.sin(a) * math.rad(28), -a, -math.cos(a) * math.rad(28))
+			local shardCF = baseCF * CFrame.new(px, 0.22 + h * 0.36, pz) * tilt
+			makePart({
+				name = "FrostShard_" .. i,
+				size = Vector3.new(0.22, h, 0.22),
+				cframe = shardCF,
+				color = Color3.fromRGB(110, 238, 255),
+				material = Enum.Material.Glass,
+				reflectance = 0.28,
+				transparency = 0.15,
+				parent = accents,
+			})
+			makePart({
+				name = "FrostTip_" .. i,
+				size = Vector3.new(0.12, 0.18, 0.12),
+				cframe = shardCF * CFrame.new(0, h * 0.48, 0),
+				color = Color3.fromRGB(195, 252, 255),
+				material = Enum.Material.Neon,
+				parent = accents,
+			})
+		end
+
+		for i = 1, 4 do
+			local phase = (i - 1) * (math.pi * 0.5) + 0.4
+			local orbitR = 1.22
+			local orbitY = 1.0 + ((i - 1) % 2) * 0.65
+			local shard = makePart({
+				name = "CryOrbit_" .. i,
+				size = Vector3.new(0.14, 0.32, 0.14),
+				cframe = baseCF * CFrame.new(math.cos(phase) * orbitR, orbitY, math.sin(phase) * orbitR) * CFrame.Angles(math.rad(18), phase, math.rad(18)),
+				color = Color3.fromRGB(130, 245, 255),
+				material = Enum.Material.Neon,
+				parent = accents,
+			})
+			shard:SetAttribute("OrbitRadius", orbitR)
+			shard:SetAttribute("OrbitY", orbitY)
+			shard:SetAttribute("OrbitSpeed", 1.45)
+			shard:SetAttribute("OrbitPhase", phase)
+		end
+	elseif mutationId == "Molten" then
+		local molMat, molVar = getTierMaterial("MutMolten_PBR", Enum.Material.CrackedLava)
+		primary.Color = Color3.fromRGB(48, 36, 34)
+		primary.Material = molMat
+		primary.MaterialVariant = molVar
+
+		for i = 1, 12 do
+			local a = (i - 1) * (math.pi * 2 / 12)
+			makePart({
+				name = "LavaCollar_" .. i,
+				size = Vector3.new(0.16, 0.16, 0.56),
+				cframe = baseCF * CFrame.new(math.cos(a) * 0.98, 0.18, math.sin(a) * 0.98) * CFrame.Angles(0, -a, 0),
+				color = Color3.fromRGB(255, 112, 28),
+				material = Enum.Material.Neon,
+				parent = accents,
+			})
+		end
+
+		for i = 1, 5 do
+			local phase = (i - 1) * (math.pi * 2 / 5)
+			local orbitR = 1.26
+			local orbitY = 0.85 + (i % 3) * 0.45
+			local chunk = makePart({
+				name = "EmberChunk_" .. i,
+				size = Vector3.new(0.24, 0.20, 0.22),
+				cframe = baseCF * CFrame.new(math.cos(phase) * orbitR, orbitY, math.sin(phase) * orbitR) * CFrame.Angles(math.rad(25 * i), phase, math.rad(15 * i)),
+				color = if i % 2 == 0 then Color3.fromRGB(255, 118, 32) else Color3.fromRGB(215, 95, 48),
+				material = if i % 2 == 0 then Enum.Material.Neon else molMat,
+				parent = accents,
+			})
+			if i % 2 ~= 0 then
+				chunk.MaterialVariant = molVar
+			end
+			chunk:SetAttribute("OrbitRadius", orbitR)
+			chunk:SetAttribute("OrbitY", orbitY)
+			chunk:SetAttribute("OrbitSpeed", 1.65)
+			chunk:SetAttribute("OrbitPhase", phase)
+		end
+	elseif mutationId == "Void" then
+		local voidMat, voidVar = getTierMaterial("MutVoid_PBR", Enum.Material.Basalt)
+		primary.Color = Color3.fromRGB(32, 22, 48)
+		primary.Material = voidMat
+		primary.MaterialVariant = voidVar
+
+		makePart({
+			name = "VoidRiftDisc",
+			size = Vector3.new(0.06, 1.65, 1.65),
+			cframe = baseCF * CFrame.new(0, 0.27, 0) * CFrame.Angles(0, 0, math.rad(90)),
+			color = Color3.fromRGB(145, 58, 255),
+			material = Enum.Material.Neon,
+			shape = Enum.PartType.Cylinder,
+			parent = accents,
+		})
+
+		local ringConfigs = {
+			{ prefix = "VoidRingA_", segs = 14, radius = 1.28, tiltX = math.rad(26), tiltZ = math.rad(14), speed = 0.9, col = Color3.fromRGB(190, 92, 255) },
+			{ prefix = "VoidRingB_", segs = 12, radius = 1.12, tiltX = math.rad(-28), tiltZ = math.rad(-20), speed = -1.25, col = Color3.fromRGB(245, 120, 255) },
+		}
+		for _, rc in ipairs(ringConfigs) do
+			local segLen = (2 * math.pi * rc.radius) / rc.segs * 1.12
+			local tilt = CFrame.Angles(rc.tiltX, 0, rc.tiltZ)
+			for i = 1, rc.segs do
+				local a = (i - 1) * (math.pi * 2 / rc.segs)
+				local localCF = CFrame.new(0, 1.35, 0) * tilt * CFrame.Angles(0, a, 0) * CFrame.new(rc.radius, 0, 0)
+				local seg = makePart({
+					name = rc.prefix .. i,
+					size = Vector3.new(0.09, 0.09, segLen),
+					cframe = baseCF * localCF,
+					color = rc.col,
+					material = Enum.Material.Neon,
+					parent = accents,
+				})
+				seg:SetAttribute("RingRadius", rc.radius)
+				seg:SetAttribute("RingTiltX", rc.tiltX)
+				seg:SetAttribute("RingTiltZ", rc.tiltZ)
+				seg:SetAttribute("RingSpeed", rc.speed)
+				seg:SetAttribute("RingCenterY", 1.35)
+				seg:SetAttribute("RingAngle", a)
+			end
+		end
+
+		for i = 1, 6 do
+			local phase = (i - 1) * (math.pi * 2 / 6)
+			local orbitR = 1.32
+			local orbitY = 0.75 + (i % 3) * 0.55
+			local shard = makePart({
+				name = "VoidShard_" .. i,
+				size = Vector3.new(0.16, 0.34, 0.16),
+				cframe = baseCF * CFrame.new(math.cos(phase) * orbitR, orbitY, math.sin(phase) * orbitR) * CFrame.Angles(math.rad(22), phase, math.rad(-16)),
+				color = if i % 2 == 0 then Color3.fromRGB(224, 112, 255) else Color3.fromRGB(118, 68, 212),
+				material = if i % 2 == 0 then Enum.Material.Neon else voidMat,
+				parent = accents,
+			})
+			if i % 2 ~= 0 then
+				shard.MaterialVariant = voidVar
+			end
+			shard:SetAttribute("OrbitRadius", orbitR)
+			shard:SetAttribute("OrbitY", orbitY)
+			shard:SetAttribute("OrbitSpeed", -1.9)
+			shard:SetAttribute("OrbitPhase", phase)
+		end
+	end
+end
+
+local function applyMutationEffects(model: Model, primary: BasePart, mutationId: string, baseCF: CFrame)
 	local mutDef = GameConfig.MUTATIONS[mutationId]
 	if not mutDef or mutationId == "Normal" then
+		cleanupTierAppearanceFolders(model)
 		return
 	end
 
+	local goldMat, goldVar = getTierMaterial("MutGold_PBR", Enum.Material.Metal)
+	local cryMat, cryVar = getTierMaterial("MutCrystal_PBR", Enum.Material.Ice)
+	local molMat, molVar = getTierMaterial("MutMolten_PBR", Enum.Material.CrackedLava)
+	local voidMat, voidVar = getTierMaterial("MutVoid_PBR", Enum.Material.Basalt)
+
 	for _, desc in ipairs(model:GetDescendants()) do
-		if desc:IsA("BasePart") then
-			if mutationId == "Golden" then
-				desc.Color = desc.Color:Lerp(Color3.fromRGB(255, 212, 59), 0.72)
-				desc.Material = Enum.Material.Metal
-				desc.Reflectance = 0.25
-			elseif mutationId == "Crystalline" then
-				desc.Color = desc.Color:Lerp(Color3.fromRGB(80, 235, 255), 0.65)
-				desc.Material = Enum.Material.Glass
-				desc.Reflectance = 0.35
-			elseif mutationId == "Molten" then
-				desc.Color = desc.Color:Lerp(Color3.fromRGB(255, 105, 35), 0.72)
-				desc.Material = Enum.Material.Neon
-			elseif mutationId == "Void" then
-				desc.Color = desc.Color:Lerp(Color3.fromRGB(165, 65, 255), 0.75)
-				desc.Material = Enum.Material.Neon
+		if desc:IsA("BasePart") and desc ~= primary then
+			if desc:IsA("MeshPart") then
+				if mutationId == "Golden" or mutationId == "Crystalline" then
+					-- Keep original painted TextureID intact and layer PBR SurfaceAppearance preset
+					for _, child in ipairs(desc:GetChildren()) do
+						if child:IsA("SurfaceAppearance") then
+							child:Destroy()
+						end
+					end
+					local tierFolder = desc:FindFirstChild("TierAppearances")
+					local preset = if tierFolder then tierFolder:FindFirstChild(mutationId) else nil
+					if preset and preset:IsA("SurfaceAppearance") then
+						local sa = preset:Clone()
+						sa.Parent = desc
+					else
+						if mutationId == "Golden" then
+							desc.Color = Color3.fromRGB(255, 224, 112)
+							desc.Material = goldMat
+							desc.MaterialVariant = goldVar
+						else
+							desc.Color = Color3.fromRGB(132, 238, 255)
+							desc.Material = cryMat
+							desc.MaterialVariant = cryVar
+						end
+					end
+					if tierFolder then
+						tierFolder:Destroy()
+					end
+					desc.Reflectance = if mutationId == "Golden" then 0.24 else 0.20
+				else
+					-- Molten / Void: swap onto rich AI PBR CrackedLava / Basalt MaterialVariants
+					for _, child in ipairs(desc:GetChildren()) do
+						if child:IsA("SurfaceAppearance") or (child.Name == "TierAppearances" and child:IsA("Folder")) then
+							child:Destroy()
+						end
+					end
+					pcall(function()
+						desc.TextureID = ""
+					end)
+					if mutationId == "Molten" then
+						desc.Color = Color3.fromRGB(255, 138, 72)
+						desc.Material = molMat
+						desc.MaterialVariant = molVar
+						desc.Reflectance = 0.08
+					else
+						desc.Color = Color3.fromRGB(168, 118, 255)
+						desc.Material = voidMat
+						desc.MaterialVariant = voidVar
+						desc.Reflectance = 0.14
+					end
+				end
+			else
+				-- Procedural Part / WedgePart: preserve primary vs accent contrast
+				local isAccent = desc:GetAttribute("IsAccent") == true
+				if mutationId == "Golden" then
+					if isAccent then
+						desc.Color = Color3.fromRGB(255, 240, 155)
+						desc.Material = Enum.Material.Neon
+						desc.MaterialVariant = ""
+					else
+						desc.Color = Color3.fromRGB(248, 204, 72)
+						desc.Material = goldMat
+						desc.MaterialVariant = goldVar
+						desc.Reflectance = 0.28
+					end
+				elseif mutationId == "Crystalline" then
+					if isAccent then
+						desc.Color = Color3.fromRGB(215, 252, 255)
+						desc.Material = Enum.Material.Neon
+						desc.MaterialVariant = ""
+					else
+						desc.Color = Color3.fromRGB(115, 232, 255)
+						desc.Material = cryMat
+						desc.MaterialVariant = cryVar
+						desc.Reflectance = 0.24
+					end
+				elseif mutationId == "Molten" then
+					if isAccent then
+						desc.Color = Color3.fromRGB(255, 136, 36)
+						desc.Material = Enum.Material.Neon
+						desc.MaterialVariant = ""
+					else
+						desc.Color = Color3.fromRGB(230, 112, 60)
+						desc.Material = molMat
+						desc.MaterialVariant = molVar
+						desc.Reflectance = 0.08
+					end
+				elseif mutationId == "Void" then
+					if isAccent then
+						desc.Color = Color3.fromRGB(224, 112, 255)
+						desc.Material = Enum.Material.Neon
+						desc.MaterialVariant = ""
+					else
+						desc.Color = Color3.fromRGB(130, 82, 220)
+						desc.Material = voidMat
+						desc.MaterialVariant = voidVar
+						desc.Reflectance = 0.14
+					end
+				end
 			end
 		end
 	end
 
+	cleanupTierAppearanceFolders(model)
+	buildTierAccents(model, primary, mutationId, baseCF)
+
+	-- Tier-tailored ParticleEmitter, PointLight, and Rim Highlight
+	local rate = if mutationId == "Void" then 16 elseif mutationId == "Molten" then 14 elseif mutationId == "Crystalline" then 11 else 9
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = "MutationSparkles"
 	emitter.Color = ColorSequence.new(mutDef.color)
-	emitter.Rate = 8
-	emitter.Lifetime = NumberRange.new(0.6, 1.1)
-	emitter.Speed = NumberRange.new(0.8, 1.8)
+	emitter.Rate = rate
+	emitter.Lifetime = NumberRange.new(0.65, 1.25)
+	emitter.Speed = NumberRange.new(1.0, 2.2)
 	emitter.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.22),
+		NumberSequenceKeypoint.new(0, 0.26),
 		NumberSequenceKeypoint.new(1, 0),
 	})
-	emitter.LightEmission = 0.8
+	emitter.LightEmission = 0.85
 	emitter.Parent = primary
+
+	local light = Instance.new("PointLight")
+	light.Name = "TierLight"
+	light.Color = mutDef.color
+	light.Range = if mutationId == "Void" then 10 elseif mutationId == "Molten" then 9 else 7.5
+	light.Brightness = if mutationId == "Void" or mutationId == "Molten" then 2.0 else 1.35
+	light.Parent = primary
+
+	local highlight = Instance.new("Highlight")
+	highlight.Name = "TierHighlight"
+	highlight.Adornee = model
+	highlight.FillColor = mutDef.color
+	highlight.FillTransparency = 0.92
+	highlight.OutlineColor = mutDef.color
+	highlight.OutlineTransparency = 0.30
+	highlight.DepthMode = Enum.HighlightDepthMode.Occluded
+	highlight.Parent = model
+end
+
+local function buildProceduralGeometry(model: Model, style: string, c1: Color3, c2: Color3, baseCF: CFrame)
+	if style == "Cluster" then
+		-- Matrix stone base with 7 angled crystal prisms
+		makePart({
+			name = "MatrixRock",
+			size = Vector3.new(1.5, 0.35, 1.4),
+			cframe = baseCF * CFrame.new(0, 0.42, 0) * CFrame.Angles(0, math.rad(15), 0),
+			color = Color3.fromRGB(78, 76, 84),
+			material = Enum.Material.Slate,
+			parent = model,
+		})
+		for i = 1, 7 do
+			local angle = (i - 1) * (math.pi * 2 / 6)
+			local isCenter = (i == 1)
+			local tilt = if isCenter then 0 else math.rad(24)
+			local h = if isCenter then 2.25 else 1.25 + (i % 3) * 0.22
+			local w = if isCenter then 0.48 else 0.32
+			local r = if isCenter then 0 else 0.52
+			local offset = Vector3.new(math.cos(angle) * r, 0, math.sin(angle) * r)
+			local shardCF = baseCF * CFrame.new(offset + Vector3.new(0, 0.38 + h * 0.46, 0)) * CFrame.Angles(math.sin(angle) * tilt, angle, math.cos(angle) * tilt)
+			makePart({
+				name = "ShardBody" .. i,
+				size = Vector3.new(w, h, w),
+				cframe = shardCF,
+				color = if i % 2 == 0 then c2 else c1,
+				material = Enum.Material.Neon,
+				parent = model,
+			})
+			makeWedge({
+				name = "ShardTip" .. i,
+				size = Vector3.new(w, w * 0.85, w),
+				cframe = shardCF * CFrame.new(0, h * 0.5 + w * 0.42, 0),
+				color = if i % 2 == 0 then c2 else c1,
+				material = Enum.Material.Neon,
+				parent = model,
+			})
+		end
+	elseif style == "Orb" then
+		makePart({
+			name = "Cradle",
+			size = Vector3.new(0.85, 0.32, 0.85),
+			cframe = baseCF * CFrame.new(0, 0.42, 0),
+			color = c2,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "CoreOrb",
+			size = Vector3.new(1.25, 1.25, 1.25),
+			cframe = baseCF * CFrame.new(0, 1.42, 0),
+			color = c1,
+			material = Enum.Material.Neon,
+			shape = Enum.PartType.Ball,
+			parent = model,
+		})
+		makeRing(baseCF, 1.42, 0.96, 0.12, 12, c2, Enum.Material.Metal, model, Vector3.new(math.rad(28), 0, math.rad(16)), "RingA")
+		makeRing(baseCF, 1.42, 0.84, 0.10, 10, c2, Enum.Material.Metal, model, Vector3.new(math.rad(-32), 0, math.rad(-24)), "RingB")
+	elseif style == "Crown" then
+		makePart({
+			name = "Cushion",
+			size = Vector3.new(1.15, 0.48, 1.15),
+			cframe = baseCF * CFrame.new(0, 0.52, 0),
+			color = Color3.fromRGB(98, 34, 48),
+			material = Enum.Material.Fabric,
+			shape = Enum.PartType.Ball,
+			parent = model,
+		})
+		makeRing(baseCF, 0.72, 0.68, 0.28, 10, c1, Enum.Material.Metal, model, nil, "BandSeg")
+		for i = 1, 6 do
+			local a = (i - 1) * (math.pi * 2 / 6)
+			local px, pz = math.cos(a) * 0.66, math.sin(a) * 0.66
+			makePart({
+				name = "CrownProng" .. i,
+				size = Vector3.new(0.22, 0.75, 0.22),
+				cframe = baseCF * CFrame.new(px, 1.15, pz) * CFrame.Angles(0, -a, math.rad(-10)),
+				color = c1,
+				material = Enum.Material.Metal,
+				parent = model,
+			})
+			makePart({
+				name = "CrownGem" .. i,
+				size = Vector3.new(0.24, 0.24, 0.24),
+				cframe = baseCF * CFrame.new(px * 1.06, 1.56, pz * 1.06),
+				color = c2,
+				material = Enum.Material.Neon,
+				shape = Enum.PartType.Ball,
+				parent = model,
+			})
+		end
+	elseif style == "Chalice" then
+		makePart({
+			name = "Foot",
+			size = Vector3.new(1.05, 0.24, 1.05),
+			cframe = baseCF * CFrame.new(0, 0.40, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "Stem",
+			size = Vector3.new(0.36, 0.78, 0.36),
+			cframe = baseCF * CFrame.new(0, 0.88, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "Knop",
+			size = Vector3.new(0.55, 0.26, 0.55),
+			cframe = baseCF * CFrame.new(0, 0.92, 0),
+			color = c2,
+			material = Enum.Material.Neon,
+			shape = Enum.PartType.Ball,
+			parent = model,
+		})
+		makePart({
+			name = "CupLower",
+			size = Vector3.new(0.92, 0.45, 0.92),
+			cframe = baseCF * CFrame.new(0, 1.42, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "CupUpper",
+			size = Vector3.new(1.22, 0.55, 1.22),
+			cframe = baseCF * CFrame.new(0, 1.80, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makeRing(baseCF, 2.08, 0.60, 0.14, 10, c2, Enum.Material.Neon, model, nil, "RimSeg")
+		for _, side in ipairs({ -1, 1 }) do
+			makePart({
+				name = "Handle",
+				size = Vector3.new(0.18, 0.65, 0.16),
+				cframe = baseCF * CFrame.new(side * 0.72, 1.68, 0) * CFrame.Angles(0, 0, math.rad(side * 12)),
+				color = c2,
+				material = Enum.Material.Metal,
+				parent = model,
+			})
+		end
+	elseif style == "Spiral" then
+		for i = 1, 10 do
+			local a = i * 0.72
+			local r = 0.08 + i * 0.075
+			local sz = 0.28 + i * 0.045
+			makePart({
+				name = "Whorl" .. i,
+				size = Vector3.new(sz, sz * 0.92, sz),
+				cframe = baseCF * CFrame.new(math.cos(a) * r, 0.58 + i * 0.14, math.sin(a) * r) * CFrame.Angles(0, a, 0),
+				color = if i % 2 == 0 then c2 else c1,
+				material = Enum.Material.SmoothPlastic,
+				shape = Enum.PartType.Ball,
+				parent = model,
+			})
+		end
+	elseif style == "Skull" then
+		makePart({
+			name = "Cranium",
+			size = Vector3.new(1.32, 1.05, 1.42),
+			cframe = baseCF * CFrame.new(0, 1.18, 0.14),
+			color = c1,
+			material = Enum.Material.SmoothPlastic,
+			parent = model,
+		})
+		makePart({
+			name = "BrowRidge",
+			size = Vector3.new(1.38, 0.24, 0.45),
+			cframe = baseCF * CFrame.new(0, 1.38, -0.46),
+			color = c1,
+			material = Enum.Material.SmoothPlastic,
+			parent = model,
+		})
+		makePart({
+			name = "Snout",
+			size = Vector3.new(0.92, 0.46, 0.86),
+			cframe = baseCF * CFrame.new(0, 0.90, -0.58),
+			color = c1,
+			material = Enum.Material.SmoothPlastic,
+			parent = model,
+		})
+		makePart({
+			name = "Jaw",
+			size = Vector3.new(0.84, 0.26, 0.80),
+			cframe = baseCF * CFrame.new(0, 0.52, -0.45) * CFrame.Angles(math.rad(-14), 0, 0),
+			color = c1,
+			material = Enum.Material.SmoothPlastic,
+			parent = model,
+		})
+		for _, side in ipairs({ -1, 1 }) do
+			makePart({
+				name = "Eye",
+				size = Vector3.new(0.28, 0.28, 0.28),
+				cframe = baseCF * CFrame.new(side * 0.42, 1.18, -0.60),
+				color = c2,
+				material = Enum.Material.Neon,
+				shape = Enum.PartType.Ball,
+				parent = model,
+			})
+			makePart({
+				name = "Fang",
+				size = Vector3.new(0.14, 0.28, 0.14),
+				cframe = baseCF * CFrame.new(side * 0.28, 0.66, -0.92),
+				color = Color3.fromRGB(245, 242, 232),
+				material = Enum.Material.SmoothPlastic,
+				parent = model,
+			})
+		end
+	elseif style == "Blade" then
+		makePart({
+			name = "StoneMount",
+			size = Vector3.new(1.0, 0.40, 0.85),
+			cframe = baseCF * CFrame.new(0, 0.46, 0),
+			color = Color3.fromRGB(85, 82, 78),
+			material = Enum.Material.Slate,
+			parent = model,
+		})
+		local tilt = CFrame.Angles(0, 0, math.rad(14))
+		makePart({
+			name = "Hilt",
+			size = Vector3.new(0.86, 0.22, 0.30),
+			cframe = baseCF * CFrame.new(-0.18, 0.68, 0) * tilt,
+			color = c2,
+			material = Enum.Material.Wood,
+			parent = model,
+		})
+		makePart({
+			name = "BladeBody",
+			size = Vector3.new(0.58, 1.35, 0.22),
+			cframe = baseCF * CFrame.new(0.02, 1.42, 0) * tilt,
+			color = c1,
+			material = Enum.Material.Slate,
+			parent = model,
+		})
+		makeWedge({
+			name = "BladeTip",
+			size = Vector3.new(0.22, 0.62, 0.58),
+			cframe = baseCF * CFrame.new(0.24, 2.34, 0) * tilt * CFrame.Angles(0, math.rad(90), 0),
+			color = c1,
+			material = Enum.Material.Slate,
+			parent = model,
+		})
+	elseif style == "Idol" then
+		makePart({
+			name = "Plinth",
+			size = Vector3.new(1.25, 0.28, 1.05),
+			cframe = baseCF * CFrame.new(0, 0.40, 0),
+			color = c1,
+			material = Enum.Material.Slate,
+			parent = model,
+		})
+		makePart({
+			name = "Torso",
+			size = Vector3.new(0.98, 1.15, 0.78),
+			cframe = baseCF * CFrame.new(0, 1.10, 0),
+			color = c1,
+			material = Enum.Material.Slate,
+			parent = model,
+		})
+		makePart({
+			name = "Head",
+			size = Vector3.new(0.86, 0.58, 0.76),
+			cframe = baseCF * CFrame.new(0, 1.92, 0),
+			color = c1,
+			material = Enum.Material.Slate,
+			parent = model,
+		})
+		makePart({
+			name = "Crest",
+			size = Vector3.new(1.48, 0.32, 0.36),
+			cframe = baseCF * CFrame.new(0, 2.34, 0),
+			color = c2,
+			material = Enum.Material.Neon,
+			parent = model,
+		})
+		for _, side in ipairs({ -1, 1 }) do
+			makePart({
+				name = "Eye",
+				size = Vector3.new(0.18, 0.16, 0.14),
+				cframe = baseCF * CFrame.new(side * 0.22, 1.94, -0.38),
+				color = c2,
+				material = Enum.Material.Neon,
+				parent = model,
+			})
+		end
+	elseif style == "Slab" then
+		local tilt = CFrame.Angles(math.rad(-14), 0, 0)
+		makePart({
+			name = "StandL",
+			size = Vector3.new(0.24, 0.55, 0.65),
+			cframe = baseCF * CFrame.new(-0.55, 0.52, 0.12),
+			color = Color3.fromRGB(64, 62, 68),
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "StandR",
+			size = Vector3.new(0.24, 0.55, 0.65),
+			cframe = baseCF * CFrame.new(0.55, 0.52, 0.12),
+			color = Color3.fromRGB(64, 62, 68),
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "RockSlab",
+			size = Vector3.new(1.58, 1.48, 0.42),
+			cframe = baseCF * CFrame.new(0, 1.15, 0) * tilt,
+			color = c1,
+			material = Enum.Material.Slate,
+			parent = model,
+		})
+		makePart({
+			name = "ImprintCore",
+			size = Vector3.new(0.92, 0.92, 0.14),
+			cframe = baseCF * CFrame.new(0, 1.18, -0.22) * tilt * CFrame.Angles(0, 0, math.rad(25)),
+			color = c2,
+			material = Enum.Material.SmoothPlastic,
+			parent = model,
+		})
+		makePart({
+			name = "ImprintRib",
+			size = Vector3.new(0.38, 1.08, 0.16),
+			cframe = baseCF * CFrame.new(0, 1.18, -0.24) * tilt,
+			color = c2,
+			material = Enum.Material.SmoothPlastic,
+			parent = model,
+		})
+	elseif style == "Coin" then
+		makePart({
+			name = "CoinDisc",
+			size = Vector3.new(0.26, 1.42, 1.42),
+			cframe = baseCF * CFrame.new(0, 1.18, 0) * CFrame.Angles(0, math.rad(90), 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			shape = Enum.PartType.Cylinder,
+			parent = model,
+		})
+		makePart({
+			name = "CoinFace",
+			size = Vector3.new(0.30, 0.92, 0.92),
+			cframe = baseCF * CFrame.new(0, 1.18, 0) * CFrame.Angles(0, math.rad(90), 0),
+			color = c2,
+			material = Enum.Material.Metal,
+			shape = Enum.PartType.Cylinder,
+			parent = model,
+		})
+		makePart({
+			name = "Emblem",
+			size = Vector3.new(0.45, 0.45, 0.34),
+			cframe = baseCF * CFrame.new(0, 1.18, 0) * CFrame.Angles(0, 0, math.rad(45)),
+			color = c1,
+			material = Enum.Material.Neon,
+			parent = model,
+		})
+	elseif style == "Geode" then
+		makePart({
+			name = "ShellBack",
+			size = Vector3.new(1.55, 1.45, 0.78),
+			cframe = baseCF * CFrame.new(0, 1.08, 0.25),
+			color = Color3.fromRGB(92, 86, 82),
+			material = Enum.Material.Rock,
+			shape = Enum.PartType.Ball,
+			parent = model,
+		})
+		makePart({
+			name = "InnerCavity",
+			size = Vector3.new(1.22, 1.16, 0.45),
+			cframe = baseCF * CFrame.new(0, 1.08, 0.04),
+			color = c2,
+			material = Enum.Material.SmoothPlastic,
+			shape = Enum.PartType.Ball,
+			parent = model,
+		})
+		for i = 1, 6 do
+			local a = (i - 1) * (math.pi * 2 / 6)
+			makePart({
+				name = "Druzy" .. i,
+				size = Vector3.new(0.26, 0.42, 0.26),
+				cframe = baseCF * CFrame.new(math.cos(a) * 0.32, 1.08 + math.sin(a) * 0.32, -0.18) * CFrame.Angles(math.rad(-55), a, 0),
+				color = c1,
+				material = Enum.Material.Neon,
+				parent = model,
+			})
+		end
+	elseif style == "Acorn" then
+		makePart({
+			name = "NutBody",
+			size = Vector3.new(1.08, 1.32, 1.08),
+			cframe = baseCF * CFrame.new(0, 1.02, 0),
+			color = c1,
+			material = Enum.Material.SmoothPlastic,
+			shape = Enum.PartType.Ball,
+			parent = model,
+		})
+		makePart({
+			name = "Cap",
+			size = Vector3.new(1.26, 0.56, 1.26),
+			cframe = baseCF * CFrame.new(0, 1.56, 0),
+			color = c2,
+			material = Enum.Material.Rock,
+			shape = Enum.PartType.Ball,
+			parent = model,
+		})
+		makePart({
+			name = "Stem",
+			size = Vector3.new(0.20, 0.44, 0.20),
+			cframe = baseCF * CFrame.new(0.06, 1.98, 0) * CFrame.Angles(0, 0, math.rad(-18)),
+			color = c2,
+			material = Enum.Material.Wood,
+			parent = model,
+		})
+	elseif style == "Compass" then
+		makePart({
+			name = "Case",
+			size = Vector3.new(0.28, 1.48, 1.48),
+			cframe = baseCF * CFrame.new(0, 1.18, 0) * CFrame.Angles(0, math.rad(90), math.rad(15)),
+			color = c1,
+			material = Enum.Material.Metal,
+			shape = Enum.PartType.Cylinder,
+			parent = model,
+		})
+		makePart({
+			name = "Dial",
+			size = Vector3.new(0.32, 1.12, 1.12),
+			cframe = baseCF * CFrame.new(0, 1.18, 0) * CFrame.Angles(0, math.rad(90), math.rad(15)),
+			color = Color3.fromRGB(244, 236, 214),
+			material = Enum.Material.SmoothPlastic,
+			shape = Enum.PartType.Cylinder,
+			parent = model,
+		})
+		makePart({
+			name = "Needle",
+			size = Vector3.new(0.16, 0.88, 0.36),
+			cframe = baseCF * CFrame.new(0, 1.18, -0.04) * CFrame.Angles(0, 0, math.rad(35)),
+			color = c2,
+			material = Enum.Material.Neon,
+			parent = model,
+		})
+	elseif style == "Lantern" then
+		makePart({
+			name = "Base",
+			size = Vector3.new(1.05, 0.24, 1.05),
+			cframe = baseCF * CFrame.new(0, 0.40, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "GlowCore",
+			size = Vector3.new(0.72, 1.05, 0.72),
+			cframe = baseCF * CFrame.new(0, 1.04, 0),
+			color = c2,
+			material = Enum.Material.Neon,
+			parent = model,
+		})
+		for _, sx in ipairs({ -0.44, 0.44 }) do
+			for _, sz in ipairs({ -0.44, 0.44 }) do
+				makePart({
+					name = "Strut",
+					size = Vector3.new(0.14, 1.14, 0.14),
+					cframe = baseCF * CFrame.new(sx, 1.06, sz),
+					color = c1,
+					material = Enum.Material.Metal,
+					parent = model,
+				})
+			end
+		end
+		makePart({
+			name = "Cap",
+			size = Vector3.new(1.18, 0.26, 1.18),
+			cframe = baseCF * CFrame.new(0, 1.72, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "HandleLoop",
+			size = Vector3.new(0.56, 0.34, 0.14),
+			cframe = baseCF * CFrame.new(0, 2.02, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+	elseif style == "CubeCluster" then
+		makePart({
+			name = "HostRock",
+			size = Vector3.new(1.42, 0.42, 1.32),
+			cframe = baseCF * CFrame.new(0, 0.46, 0),
+			color = c2,
+			material = Enum.Material.Slate,
+			parent = model,
+		})
+		local cubes = {
+			{ pos = Vector3.new(0, 1.18, 0), sz = 0.88, rot = Vector3.new(12, 24, 10) },
+			{ pos = Vector3.new(-0.48, 0.96, -0.25), sz = 0.56, rot = Vector3.new(-15, 40, 18) },
+			{ pos = Vector3.new(0.46, 1.02, 0.22), sz = 0.62, rot = Vector3.new(20, -25, -12) },
+			{ pos = Vector3.new(0.22, 1.66, -0.18), sz = 0.46, rot = Vector3.new(32, 15, 28) },
+		}
+		for i, c in ipairs(cubes) do
+			makePart({
+				name = "Cube" .. i,
+				size = Vector3.new(c.sz, c.sz, c.sz),
+				cframe = baseCF * CFrame.new(c.pos) * CFrame.Angles(math.rad(c.rot.X), math.rad(c.rot.Y), math.rad(c.rot.Z)),
+				color = c1,
+				material = Enum.Material.Metal,
+				reflectance = 0.22,
+				parent = model,
+			})
+		end
+	elseif style == "Spine" then
+		makePart({
+			name = "SlabBase",
+			size = Vector3.new(1.38, 0.35, 1.18),
+			cframe = baseCF * CFrame.new(0, 0.42, 0),
+			color = c1,
+			material = Enum.Material.Slate,
+			parent = model,
+		})
+		for i = 1, 5 do
+			local y = 0.72 + (i - 1) * 0.34
+			local w = 0.92 - i * 0.08
+			makePart({
+				name = "Vertebra" .. i,
+				size = Vector3.new(0.42, 0.24, 0.42),
+				cframe = baseCF * CFrame.new(math.sin(i * 0.5) * 0.08, y, 0),
+				color = c2,
+				material = Enum.Material.SmoothPlastic,
+				parent = model,
+			})
+			makePart({
+				name = "Rib" .. i,
+				size = Vector3.new(w, 0.14, 0.20),
+				cframe = baseCF * CFrame.new(math.sin(i * 0.5) * 0.08, y, 0) * CFrame.Angles(0, math.rad(i * 12), 0),
+				color = c2,
+				material = Enum.Material.SmoothPlastic,
+				parent = model,
+			})
+		end
+	elseif style == "Scarab" then
+		makePart({
+			name = "Carapace",
+			size = Vector3.new(1.12, 0.58, 1.48),
+			cframe = baseCF * CFrame.new(0, 0.68, 0),
+			color = c1,
+			material = Enum.Material.Glass,
+			shape = Enum.PartType.Ball,
+			parent = model,
+		})
+		makePart({
+			name = "Head",
+			size = Vector3.new(0.68, 0.42, 0.48),
+			cframe = baseCF * CFrame.new(0, 0.62, -0.78),
+			color = c2,
+			material = Enum.Material.Metal,
+			shape = Enum.PartType.Ball,
+			parent = model,
+		})
+		makePart({
+			name = "WingSeam",
+			size = Vector3.new(0.10, 0.18, 1.18),
+			cframe = baseCF * CFrame.new(0, 0.94, 0.12),
+			color = c2,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		for _, side in ipairs({ -1, 1 }) do
+			for leg = 1, 3 do
+				makePart({
+					name = "Leg",
+					size = Vector3.new(0.44, 0.12, 0.14),
+					cframe = baseCF * CFrame.new(side * 0.66, 0.48, -0.45 + leg * 0.35) * CFrame.Angles(0, 0, math.rad(side * -20)),
+					color = c2,
+					material = Enum.Material.Metal,
+					parent = model,
+				})
+			end
+		end
+	elseif style == "Obelisk" then
+		makePart({
+			name = "StepA",
+			size = Vector3.new(1.45, 0.28, 1.45),
+			cframe = baseCF * CFrame.new(0, 0.42, 0),
+			color = c1,
+			material = Enum.Material.Sandstone,
+			parent = model,
+		})
+		makePart({
+			name = "Shaft",
+			size = Vector3.new(0.76, 1.65, 0.76),
+			cframe = baseCF * CFrame.new(0, 1.38, 0),
+			color = c1,
+			material = Enum.Material.Sandstone,
+			parent = model,
+		})
+		makePart({
+			name = "GlyphBand",
+			size = Vector3.new(0.82, 0.24, 0.82),
+			cframe = baseCF * CFrame.new(0, 1.42, 0),
+			color = c2,
+			material = Enum.Material.Neon,
+			parent = model,
+		})
+		makePart({
+			name = "Pyramidion",
+			size = Vector3.new(0.68, 0.45, 0.68),
+			cframe = baseCF * CFrame.new(0, 2.38, 0) * CFrame.Angles(0, math.rad(45), 0),
+			color = c2,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+	elseif style == "Spire" then
+		makePart({
+			name = "Base",
+			size = Vector3.new(1.25, 0.32, 1.25),
+			cframe = baseCF * CFrame.new(0, 0.42, 0),
+			color = Color3.fromRGB(82, 78, 86),
+			material = Enum.Material.Slate,
+			parent = model,
+		})
+		makePart({
+			name = "Pillar",
+			size = Vector3.new(0.72, 1.85, 0.72),
+			cframe = baseCF * CFrame.new(0, 1.44, 0) * CFrame.Angles(0, math.rad(22), 0),
+			color = c1,
+			material = Enum.Material.Glass,
+			parent = model,
+		})
+		makeWedge({
+			name = "Tip",
+			size = Vector3.new(0.72, 0.56, 0.72),
+			cframe = baseCF * CFrame.new(0, 2.62, 0) * CFrame.Angles(0, math.rad(22), 0),
+			color = c2,
+			material = Enum.Material.Neon,
+			parent = model,
+		})
+	elseif style == "Horn" then
+		makePart({
+			name = "Mount",
+			size = Vector3.new(1.05, 0.28, 1.05),
+			cframe = baseCF * CFrame.new(0, 0.40, 0),
+			color = c2,
+			material = Enum.Material.Slate,
+			parent = model,
+		})
+		for i = 1, 6 do
+			local t = (i - 1) / 5
+			local sz = 0.58 - t * 0.40
+			makePart({
+				name = "HornSeg" .. i,
+				size = Vector3.new(sz, 0.44, sz),
+				cframe = baseCF * CFrame.new(t * 0.35, 0.68 + i * 0.28, -t * 0.25) * CFrame.Angles(math.rad(-10 - t * 18), 0, math.rad(-t * 28)),
+				color = if i == 1 then c2 else c1,
+				material = Enum.Material.SmoothPlastic,
+				shape = Enum.PartType.Ball,
+				parent = model,
+			})
+		end
+	elseif style == "Ankh" then
+		makePart({
+			name = "Base",
+			size = Vector3.new(1.10, 0.26, 0.90),
+			cframe = baseCF * CFrame.new(0, 0.40, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "VerticalBar",
+			size = Vector3.new(0.28, 1.25, 0.24),
+			cframe = baseCF * CFrame.new(0, 1.15, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "CrossBar",
+			size = Vector3.new(1.18, 0.26, 0.24),
+			cframe = baseCF * CFrame.new(0, 1.48, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makeRing(baseCF, 2.02, 0.40, 0.18, 10, c1, Enum.Material.Metal, model, Vector3.new(math.rad(90), 0, 0), "AnkhLoop")
+		makePart({
+			name = "Gem",
+			size = Vector3.new(0.32, 0.32, 0.32),
+			cframe = baseCF * CFrame.new(0, 1.48, -0.06),
+			color = c2,
+			material = Enum.Material.Neon,
+			shape = Enum.PartType.Ball,
+			parent = model,
+		})
+	elseif style == "Hourglass" then
+		makePart({
+			name = "CapBottom",
+			size = Vector3.new(1.22, 0.22, 1.22),
+			cframe = baseCF * CFrame.new(0, 0.40, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "CapTop",
+			size = Vector3.new(1.22, 0.22, 1.22),
+			cframe = baseCF * CFrame.new(0, 2.34, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		for _, a in ipairs({ 0, math.rad(120), math.rad(240) }) do
+			makePart({
+				name = "Pillar",
+				size = Vector3.new(0.14, 1.85, 0.14),
+				cframe = baseCF * CFrame.new(math.cos(a) * 0.50, 1.37, math.sin(a) * 0.50),
+				color = c1,
+				material = Enum.Material.Metal,
+				parent = model,
+			})
+		end
+		makePart({
+			name = "LowerBulb",
+			size = Vector3.new(0.84, 0.88, 0.84),
+			cframe = baseCF * CFrame.new(0, 0.92, 0),
+			color = c2,
+			material = Enum.Material.Neon,
+			shape = Enum.PartType.Ball,
+			parent = model,
+		})
+		makePart({
+			name = "UpperBulb",
+			size = Vector3.new(0.84, 0.88, 0.84),
+			cframe = baseCF * CFrame.new(0, 1.82, 0),
+			color = c2,
+			material = Enum.Material.Glass,
+			shape = Enum.PartType.Ball,
+			transparency = 0.25,
+			parent = model,
+		})
+	elseif style == "Egg" then
+		makePart({
+			name = "Nest",
+			size = Vector3.new(1.36, 0.34, 1.36),
+			cframe = baseCF * CFrame.new(0, 0.42, 0),
+			color = Color3.fromRGB(68, 62, 58),
+			material = Enum.Material.Rock,
+			parent = model,
+		})
+		makePart({
+			name = "Shell",
+			size = Vector3.new(1.18, 1.62, 1.18),
+			cframe = baseCF * CFrame.new(0, 1.24, 0),
+			color = c1,
+			material = Enum.Material.SmoothPlastic,
+			shape = Enum.PartType.Ball,
+			parent = model,
+		})
+		for i = 1, 5 do
+			local a = (i - 1) * (math.pi * 2 / 5)
+			makePart({
+				name = "Crack" .. i,
+				size = Vector3.new(0.14, 0.68, 0.28),
+				cframe = baseCF * CFrame.new(math.cos(a) * 0.52, 1.24 + (i % 2) * 0.14, math.sin(a) * 0.52) * CFrame.Angles(0, -a, math.rad(18)),
+				color = c2,
+				material = Enum.Material.Neon,
+				parent = model,
+			})
+		end
+	elseif style == "Key" then
+		makePart({
+			name = "Shaft",
+			size = Vector3.new(0.24, 1.48, 0.24),
+			cframe = baseCF * CFrame.new(0, 1.15, 0),
+			color = c1,
+			material = Enum.Material.Glass,
+			parent = model,
+		})
+		makePart({
+			name = "Bow",
+			size = Vector3.new(0.86, 0.86, 0.26),
+			cframe = baseCF * CFrame.new(0, 2.02, 0) * CFrame.Angles(0, 0, math.rad(45)),
+			color = c2,
+			material = Enum.Material.Neon,
+			parent = model,
+		})
+		makePart({
+			name = "ToothA",
+			size = Vector3.new(0.46, 0.18, 0.20),
+			cframe = baseCF * CFrame.new(0.28, 0.58, 0),
+			color = c2,
+			material = Enum.Material.Neon,
+			parent = model,
+		})
+		makePart({
+			name = "ToothB",
+			size = Vector3.new(0.36, 0.18, 0.20),
+			cframe = baseCF * CFrame.new(0.24, 0.86, 0),
+			color = c2,
+			material = Enum.Material.Neon,
+			parent = model,
+		})
+	elseif style == "Hammer" then
+		local tilt = CFrame.Angles(0, 0, math.rad(18))
+		makePart({
+			name = "Handle",
+			size = Vector3.new(0.26, 1.85, 0.26),
+			cframe = baseCF * CFrame.new(-0.18, 1.18, 0) * tilt,
+			color = Color3.fromRGB(115, 76, 48),
+			material = Enum.Material.Wood,
+			parent = model,
+		})
+		makePart({
+			name = "HammerHead",
+			size = Vector3.new(1.48, 0.72, 0.72),
+			cframe = baseCF * CFrame.new(0.08, 1.88, 0) * tilt,
+			color = c1,
+			material = Enum.Material.Granite,
+			parent = model,
+		})
+		makePart({
+			name = "RuneCore",
+			size = Vector3.new(0.44, 0.44, 0.78),
+			cframe = baseCF * CFrame.new(0.08, 1.88, 0) * tilt,
+			color = c2,
+			material = Enum.Material.Neon,
+			parent = model,
+		})
+	elseif style == "Statue" then
+		makePart({
+			name = "Base",
+			size = Vector3.new(1.15, 0.26, 1.15),
+			cframe = baseCF * CFrame.new(0, 0.40, 0),
+			color = c1,
+			material = Enum.Material.Glass,
+			parent = model,
+		})
+		makePart({
+			name = "Body",
+			size = Vector3.new(0.95, 1.15, 0.85),
+			cframe = baseCF * CFrame.new(0, 1.08, 0),
+			color = c1,
+			material = Enum.Material.Glass,
+			shape = Enum.PartType.Ball,
+			parent = model,
+		})
+		makePart({
+			name = "Head",
+			size = Vector3.new(0.76, 0.66, 0.72),
+			cframe = baseCF * CFrame.new(0, 1.82, 0),
+			color = c1,
+			material = Enum.Material.Glass,
+			shape = Enum.PartType.Ball,
+			parent = model,
+		})
+		for _, side in ipairs({ -1, 1 }) do
+			makePart({
+				name = "Wing",
+				size = Vector3.new(0.26, 0.88, 0.56),
+				cframe = baseCF * CFrame.new(side * 0.54, 1.18, 0.08) * CFrame.Angles(0, 0, math.rad(side * -14)),
+				color = c2,
+				material = Enum.Material.Neon,
+				parent = model,
+			})
+			makePart({
+				name = "Eye",
+				size = Vector3.new(0.18, 0.18, 0.18),
+				cframe = baseCF * CFrame.new(side * 0.20, 1.86, -0.34),
+				color = c2,
+				material = Enum.Material.Neon,
+				shape = Enum.PartType.Ball,
+				parent = model,
+			})
+		end
+	elseif style == "Mushroom" then
+		makePart({
+			name = "Stalk",
+			size = Vector3.new(0.52, 1.25, 0.52),
+			cframe = baseCF * CFrame.new(0, 0.92, 0),
+			color = c2,
+			material = Enum.Material.SmoothPlastic,
+			parent = model,
+		})
+		makePart({
+			name = "Cap",
+			size = Vector3.new(1.56, 0.78, 1.56),
+			cframe = baseCF * CFrame.new(0, 1.66, 0),
+			color = c1,
+			material = Enum.Material.Neon,
+			shape = Enum.PartType.Ball,
+			parent = model,
+		})
+		for i = 1, 4 do
+			local a = (i - 1) * (math.pi * 0.5)
+			makePart({
+				name = "Spot" .. i,
+				size = Vector3.new(0.26, 0.22, 0.26),
+				cframe = baseCF * CFrame.new(math.cos(a) * 0.48, 1.92, math.sin(a) * 0.48),
+				color = c2,
+				material = Enum.Material.Neon,
+				shape = Enum.PartType.Ball,
+				parent = model,
+			})
+		end
+	elseif style == "Tome" then
+		local tilt = CFrame.Angles(math.rad(-22), math.rad(12), 0)
+		makePart({
+			name = "Cover",
+			size = Vector3.new(1.26, 1.58, 0.34),
+			cframe = baseCF * CFrame.new(0, 1.15, 0) * tilt,
+			color = c1,
+			material = Enum.Material.Leather,
+			parent = model,
+		})
+		makePart({
+			name = "Pages",
+			size = Vector3.new(1.16, 1.46, 0.26),
+			cframe = baseCF * CFrame.new(0.04, 1.15, 0) * tilt,
+			color = Color3.fromRGB(238, 228, 198),
+			material = Enum.Material.SmoothPlastic,
+			parent = model,
+		})
+		makePart({
+			name = "Sigil",
+			size = Vector3.new(0.54, 0.54, 0.38),
+			cframe = baseCF * CFrame.new(0, 1.18, -0.02) * tilt * CFrame.Angles(0, 0, math.rad(45)),
+			color = c2,
+			material = Enum.Material.Neon,
+			parent = model,
+		})
+	elseif style == "Harp" then
+		makePart({
+			name = "Base",
+			size = Vector3.new(1.18, 0.26, 0.68),
+			cframe = baseCF * CFrame.new(0, 0.40, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "Pillar",
+			size = Vector3.new(0.22, 1.75, 0.22),
+			cframe = baseCF * CFrame.new(-0.46, 1.32, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "Neck",
+			size = Vector3.new(1.15, 0.24, 0.24),
+			cframe = baseCF * CFrame.new(0.05, 2.08, 0) * CFrame.Angles(0, 0, math.rad(-14)),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		for i = 1, 5 do
+			local x = -0.24 + (i - 1) * 0.16
+			makePart({
+				name = "String" .. i,
+				size = Vector3.new(0.05, 1.48 - i * 0.08, 0.05),
+				cframe = baseCF * CFrame.new(x, 1.25 - i * 0.04, 0),
+				color = c2,
+				material = Enum.Material.Neon,
+				parent = model,
+			})
+		end
+	elseif style == "Trident" then
+		makePart({
+			name = "Shaft",
+			size = Vector3.new(0.22, 1.42, 0.22),
+			cframe = baseCF * CFrame.new(0, 0.98, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "Crossbar",
+			size = Vector3.new(1.18, 0.20, 0.22),
+			cframe = baseCF * CFrame.new(0, 1.62, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		for _, sx in ipairs({ -0.48, 0, 0.48 }) do
+			local h = if sx == 0 then 0.95 else 0.72
+			makePart({
+				name = "Prong",
+				size = Vector3.new(0.16, h, 0.16),
+				cframe = baseCF * CFrame.new(sx, 1.68 + h * 0.5, 0),
+				color = c2,
+				material = Enum.Material.Neon,
+				parent = model,
+			})
+		end
+	elseif style == "Sword" then
+		makePart({
+			name = "Stand",
+			size = Vector3.new(0.95, 0.34, 0.78),
+			cframe = baseCF * CFrame.new(0, 0.42, 0),
+			color = Color3.fromRGB(54, 52, 62),
+			material = Enum.Material.Slate,
+			parent = model,
+		})
+		makePart({
+			name = "Blade",
+			size = Vector3.new(0.32, 1.56, 0.14),
+			cframe = baseCF * CFrame.new(0, 1.42, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "EdgeGlow",
+			size = Vector3.new(0.10, 1.48, 0.18),
+			cframe = baseCF * CFrame.new(0, 1.42, 0),
+			color = c2,
+			material = Enum.Material.Neon,
+			parent = model,
+		})
+		makePart({
+			name = "Crossguard",
+			size = Vector3.new(1.06, 0.20, 0.26),
+			cframe = baseCF * CFrame.new(0, 2.20, 0),
+			color = c2,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "Grip",
+			size = Vector3.new(0.18, 0.42, 0.18),
+			cframe = baseCF * CFrame.new(0, 2.46, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+	elseif style == "Orrery" then
+		makePart({
+			name = "Stand",
+			size = Vector3.new(0.28, 0.92, 0.28),
+			cframe = baseCF * CFrame.new(0, 0.72, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "Sun",
+			size = Vector3.new(0.56, 0.56, 0.56),
+			cframe = baseCF * CFrame.new(0, 1.48, 0),
+			color = c2,
+			material = Enum.Material.Neon,
+			shape = Enum.PartType.Ball,
+			parent = model,
+		})
+		makeRing(baseCF, 1.48, 0.88, 0.08, 12, c1, Enum.Material.Metal, model, Vector3.new(math.rad(20), 0, 0), "OrbitA")
+		makeRing(baseCF, 1.48, 0.64, 0.08, 10, c1, Enum.Material.Metal, model, Vector3.new(math.rad(-25), 0, math.rad(18)), "OrbitB")
+		makePart({
+			name = "Planet",
+			size = Vector3.new(0.24, 0.24, 0.24),
+			cframe = baseCF * CFrame.new(0.86, 1.62, 0.12),
+			color = c2,
+			material = Enum.Material.Neon,
+			shape = Enum.PartType.Ball,
+			parent = model,
+		})
+	elseif style == "Feather" then
+		local tilt = CFrame.Angles(0, 0, math.rad(16))
+		makePart({
+			name = "Quill",
+			size = Vector3.new(0.14, 1.98, 0.14),
+			cframe = baseCF * CFrame.new(0, 1.24, 0) * tilt,
+			color = c2,
+			material = Enum.Material.Neon,
+			parent = model,
+		})
+		for i = 1, 5 do
+			local y = 0.78 + i * 0.24
+			local w = 0.84 - math.abs(i - 3) * 0.16
+			makePart({
+				name = "Vane" .. i,
+				size = Vector3.new(w, 0.22, 0.12),
+				cframe = baseCF * CFrame.new(-0.08 + i * 0.02, y, 0) * tilt,
+				color = if i % 2 == 0 then c2 else c1,
+				material = Enum.Material.Neon,
+				parent = model,
+			})
+		end
+	elseif style == "DragonSkull" then
+		makePart({
+			name = "Skull",
+			size = Vector3.new(1.18, 0.82, 1.36),
+			cframe = baseCF * CFrame.new(0, 1.06, 0.12),
+			color = c1,
+			material = Enum.Material.SmoothPlastic,
+			parent = model,
+		})
+		makePart({
+			name = "Snout",
+			size = Vector3.new(0.76, 0.48, 0.96),
+			cframe = baseCF * CFrame.new(0, 0.86, -0.78),
+			color = c1,
+			material = Enum.Material.SmoothPlastic,
+			parent = model,
+		})
+		for _, side in ipairs({ -1, 1 }) do
+			makePart({
+				name = "Horn",
+				size = Vector3.new(0.24, 0.92, 0.24),
+				cframe = baseCF * CFrame.new(side * 0.56, 1.56, 0.52) * CFrame.Angles(math.rad(-32), 0, math.rad(side * -22)),
+				color = c2,
+				material = Enum.Material.Neon,
+				parent = model,
+			})
+			makePart({
+				name = "Eye",
+				size = Vector3.new(0.24, 0.22, 0.24),
+				cframe = baseCF * CFrame.new(side * 0.42, 1.14, -0.46),
+				color = c2,
+				material = Enum.Material.Neon,
+				shape = Enum.PartType.Ball,
+				parent = model,
+			})
+		end
+	elseif style == "Anvil" then
+		makePart({
+			name = "Foot",
+			size = Vector3.new(1.22, 0.34, 0.88),
+			cframe = baseCF * CFrame.new(0, 0.44, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "Waist",
+			size = Vector3.new(0.78, 0.48, 0.58),
+			cframe = baseCF * CFrame.new(0, 0.82, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "Face",
+			size = Vector3.new(1.52, 0.42, 0.84),
+			cframe = baseCF * CFrame.new(0, 1.24, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makeWedge({
+			name = "Horn",
+			size = Vector3.new(0.56, 0.34, 0.54),
+			cframe = baseCF * CFrame.new(-0.96, 1.28, 0) * CFrame.Angles(0, math.rad(-90), 0),
+			color = c2,
+			material = Enum.Material.Neon,
+			parent = model,
+		})
+	elseif style == "Scepter" then
+		makePart({
+			name = "Rod",
+			size = Vector3.new(0.22, 1.56, 0.22),
+			cframe = baseCF * CFrame.new(0, 1.04, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "Cradle",
+			size = Vector3.new(0.68, 0.36, 0.68),
+			cframe = baseCF * CFrame.new(0, 1.82, 0),
+			color = c1,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "Orb",
+			size = Vector3.new(0.72, 0.72, 0.72),
+			cframe = baseCF * CFrame.new(0, 2.18, 0),
+			color = c2,
+			material = Enum.Material.Neon,
+			shape = Enum.PartType.Ball,
+			parent = model,
+		})
+	elseif style == "Monolith" then
+		makePart({
+			name = "Pillar",
+			size = Vector3.new(0.96, 2.02, 0.96),
+			cframe = baseCF * CFrame.new(0, 1.32, 0) * CFrame.Angles(0, math.rad(25), 0),
+			color = c1,
+			material = Enum.Material.Neon,
+			parent = model,
+		})
+		makeRing(baseCF, 1.35, 0.86, 0.12, 10, c2, Enum.Material.Metal, model, Vector3.new(math.rad(18), 0, math.rad(-14)), "Halo")
+	else -- "Gem" fallback (cut multi-facet gemstone)
+		makePart({
+			name = "PedestalCup",
+			size = Vector3.new(0.95, 0.24, 0.95),
+			cframe = baseCF * CFrame.new(0, 0.40, 0),
+			color = Color3.fromRGB(78, 76, 84),
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+		makePart({
+			name = "GemCore",
+			size = Vector3.new(1.12, 1.38, 1.12),
+			cframe = baseCF * CFrame.new(0, 1.24, 0) * CFrame.Angles(math.rad(20), math.rad(35), 0),
+			color = c1,
+			material = Enum.Material.Glass,
+			parent = model,
+		})
+		makePart({
+			name = "Inclusion",
+			size = Vector3.new(0.46, 0.46, 0.46),
+			cframe = baseCF * CFrame.new(0, 1.24, 0),
+			color = c2,
+			material = Enum.Material.Neon,
+			parent = model,
+		})
+	end
 end
 
 function ModelFactory.buildFindModel(findId: string, mutationId: string?, origin: CFrame?): Model
@@ -85,218 +1785,138 @@ function ModelFactory.buildFindModel(findId: string, mutationId: string?, origin
 
 	local root = makePart({
 		name = "Root",
-		size = Vector3.new(1.8, 0.25, 1.8),
-		cframe = baseCF * CFrame.new(0, 0.125, 0),
+		size = Vector3.new(0.25, 1.85, 1.85),
+		cframe = baseCF * CFrame.new(0, 0.125, 0) * CFrame.Angles(0, 0, math.rad(90)),
 		color = Color3.fromRGB(70, 72, 82),
 		material = Enum.Material.Slate,
 		shape = Enum.PartType.Cylinder,
 		parent = model,
 	})
-	root.Orientation = Vector3.new(0, 0, 90)
-	root.CFrame = baseCF * CFrame.new(0, 0.125, 0) * CFrame.Angles(0, 0, math.rad(90))
 	model.PrimaryPart = root
 
-	local c1 = findDef.primaryColor
-	local c2 = findDef.accentColor
-	local style = findDef.shapeStyle
-
-	if style == "Cluster" then
-		for i = 1, 5 do
-			local angle = (i - 1) * (math.pi * 2 / 5)
-			local tilt = if i == 1 then 0 else math.rad(22)
-			local h = if i == 1 then 2.4 else 1.45 + (i % 2) * 0.35
-			local offset = if i == 1 then Vector3.zero else Vector3.new(math.cos(angle) * 0.45, 0, math.sin(angle) * 0.45)
-			makePart({
-				name = "CrystalShard" .. i,
-				size = Vector3.new(0.45, h, 0.45),
-				cframe = baseCF * CFrame.new(offset + Vector3.new(0, h * 0.48, 0)) * CFrame.Angles(math.sin(angle) * tilt, angle, math.cos(angle) * tilt),
-				color = if i % 2 == 0 then c2 else c1,
-				material = Enum.Material.Neon,
-				parent = model,
-			})
-		end
-	elseif style == "Orb" then
-		makePart({
-			name = "CoreOrb",
-			size = Vector3.new(1.4, 1.4, 1.4),
-			cframe = baseCF * CFrame.new(0, 1.35, 0),
-			color = c1,
-			material = Enum.Material.Neon,
-			shape = Enum.PartType.Ball,
-			parent = model,
-		})
-		makePart({
-			name = "RingA",
-			size = Vector3.new(2.0, 0.16, 2.0),
-			cframe = baseCF * CFrame.new(0, 1.35, 0) * CFrame.Angles(math.rad(25), 0, math.rad(15)),
-			color = c2,
-			material = Enum.Material.Metal,
-			parent = model,
-		})
-	elseif style == "Crown" then
-		makePart({
-			name = "Band",
-			size = Vector3.new(1.5, 0.55, 1.5),
-			cframe = baseCF * CFrame.new(0, 0.55, 0),
-			color = c1,
-			material = Enum.Material.Metal,
-			parent = model,
-		})
-		for i = 1, 4 do
-			local a = (i - 1) * math.pi * 0.5
-			makePart({
-				name = "Spike" .. i,
-				size = Vector3.new(0.35, 0.75, 0.35),
-				cframe = baseCF * CFrame.new(math.cos(a) * 0.55, 1.15, math.sin(a) * 0.55),
-				color = c2,
-				material = Enum.Material.Neon,
-				parent = model,
-			})
-		end
-	elseif style == "Chalice" then
-		makePart({
-			name = "Stem",
-			size = Vector3.new(0.4, 0.9, 0.4),
-			cframe = baseCF * CFrame.new(0, 0.7, 0),
-			color = c1,
-			material = Enum.Material.Metal,
-			parent = model,
-		})
-		makePart({
-			name = "Cup",
-			size = Vector3.new(1.2, 0.85, 1.2),
-			cframe = baseCF * CFrame.new(0, 1.45, 0),
-			color = c1,
-			material = Enum.Material.Metal,
-			parent = model,
-		})
-		makePart({
-			name = "Rim",
-			size = Vector3.new(1.32, 0.16, 1.32),
-			cframe = baseCF * CFrame.new(0, 1.9, 0),
-			color = c2,
-			material = Enum.Material.Neon,
-			parent = model,
-		})
-	elseif style == "Spiral" then
-		for i = 1, 6 do
-			local a = i * 0.9
-			local r = 0.15 + i * 0.08
-			makePart({
-				name = "Whorl" .. i,
-				size = Vector3.new(0.55, 0.55, 0.55),
-				cframe = baseCF * CFrame.new(math.cos(a) * r, 0.65 + i * 0.18, math.sin(a) * r) * CFrame.Angles(0, a, 0),
-				color = if i % 2 == 0 then c2 else c1,
-				material = Enum.Material.SmoothPlastic,
-				shape = Enum.PartType.Ball,
-				parent = model,
-			})
-		end
-	elseif style == "Skull" then
-		makePart({
-			name = "Cranium",
-			size = Vector3.new(1.35, 1.1, 1.55),
-			cframe = baseCF * CFrame.new(0, 1.05, 0.1),
-			color = c1,
-			material = Enum.Material.SmoothPlastic,
-			parent = model,
-		})
-		makePart({
-			name = "Jaw",
-			size = Vector3.new(1.0, 0.55, 0.9),
-			cframe = baseCF * CFrame.new(0, 0.6, -0.55),
-			color = c1,
-			material = Enum.Material.SmoothPlastic,
-			parent = model,
-		})
-		makePart({
-			name = "EyeL",
-			size = Vector3.new(0.28, 0.28, 0.28),
-			cframe = baseCF * CFrame.new(-0.4, 1.15, -0.62),
-			color = c2,
-			material = Enum.Material.Neon,
-			parent = model,
-		})
-		makePart({
-			name = "EyeR",
-			size = Vector3.new(0.28, 0.28, 0.28),
-			cframe = baseCF * CFrame.new(0.4, 1.15, -0.62),
-			color = c2,
-			material = Enum.Material.Neon,
-			parent = model,
-		})
-	elseif style == "Blade" then
-		makePart({
-			name = "BladeBody",
-			size = Vector3.new(0.32, 1.7, 0.72),
-			cframe = baseCF * CFrame.new(0, 1.25, 0) * CFrame.Angles(0, 0, math.rad(14)),
-			color = c1,
-			material = Enum.Material.Slate,
-			parent = model,
-		})
-		makePart({
-			name = "Hilt",
-			size = Vector3.new(0.85, 0.24, 0.34),
-			cframe = baseCF * CFrame.new(-0.15, 0.55, 0) * CFrame.Angles(0, 0, math.rad(14)),
-			color = c2,
-			material = Enum.Material.Wood,
-			parent = model,
-		})
-	elseif style == "Idol" then
-		makePart({
-			name = "Torso",
-			size = Vector3.new(1.1, 1.35, 0.85),
-			cframe = baseCF * CFrame.new(0, 0.95, 0),
-			color = c1,
-			material = Enum.Material.Slate,
-			parent = model,
-		})
-		makePart({
-			name = "Crest",
-			size = Vector3.new(1.45, 0.35, 0.45),
-			cframe = baseCF * CFrame.new(0, 1.8, 0),
-			color = c2,
-			material = Enum.Material.Neon,
-			parent = model,
-		})
-	elseif style == "Slab" then
-		makePart({
-			name = "RockSlab",
-			size = Vector3.new(1.5, 1.35, 0.45),
-			cframe = baseCF * CFrame.new(0, 0.95, 0) * CFrame.Angles(math.rad(-12), 0, 0),
-			color = c1,
-			material = Enum.Material.Slate,
-			parent = model,
-		})
-		makePart({
-			name = "Imprint",
-			size = Vector3.new(0.85, 0.85, 0.14),
-			cframe = baseCF * CFrame.new(0, 0.98, -0.22) * CFrame.Angles(math.rad(-12), 0, math.rad(25)),
-			color = c2,
-			material = Enum.Material.SmoothPlastic,
-			parent = model,
-		})
-	else -- "Gem" fallback
-		makePart({
-			name = "GemCore",
-			size = Vector3.new(1.15, 1.55, 1.15),
-			cframe = baseCF * CFrame.new(0, 1.05, 0) * CFrame.Angles(math.rad(20), math.rad(35), 0),
-			color = c1,
-			material = Enum.Material.Glass,
-			parent = model,
-		})
-		makePart({
-			name = "Inclusion",
-			size = Vector3.new(0.45, 0.45, 0.45),
-			cframe = baseCF * CFrame.new(0, 1.05, 0),
-			color = c2,
-			material = Enum.Material.SmoothPlastic,
-			parent = model,
-		})
+	local usedTemplate = tryAttachStudioTemplate(model, findDef.id, baseCF)
+	if not usedTemplate then
+		buildProceduralGeometry(model, findDef.shapeStyle, findDef.primaryColor, findDef.accentColor, baseCF)
+		tagProceduralAccents(model, root, findDef.primaryColor, findDef.accentColor)
 	end
 
-	applyMutationEffects(model, root, mutId)
+	applyMutationEffects(model, root, mutId, baseCF)
 	return model
+end
+
+local TIER_VIEWPORT_LIGHTING: { [string]: { ambient: Color3, light: Color3, dir: Vector3 } } = {
+	Normal = {
+		ambient = Color3.fromRGB(185, 190, 200),
+		light = Color3.fromRGB(255, 252, 244),
+		dir = Vector3.new(-1, -1.3, -1),
+	},
+	Golden = {
+		ambient = Color3.fromRGB(205, 185, 140),
+		light = Color3.fromRGB(255, 232, 168),
+		dir = Vector3.new(-0.8, -1.4, -1.0),
+	},
+	Crystalline = {
+		ambient = Color3.fromRGB(165, 212, 235),
+		light = Color3.fromRGB(220, 248, 255),
+		dir = Vector3.new(-1.1, -1.2, -0.9),
+	},
+	Molten = {
+		ambient = Color3.fromRGB(165, 108, 92),
+		light = Color3.fromRGB(255, 178, 118),
+		dir = Vector3.new(-0.9, -1.1, -1.1),
+	},
+	Void = {
+		ambient = Color3.fromRGB(152, 128, 205),
+		light = Color3.fromRGB(226, 175, 255),
+		dir = Vector3.new(-1.0, -1.3, -0.8),
+	},
+}
+
+function ModelFactory.animateTierAccents(model: Model, elapsed: number)
+	local primary = model.PrimaryPart
+	local accents = model:FindFirstChild("TierAccents")
+	if not primary or not accents then
+		return
+	end
+	local originPos = primary.Position - Vector3.new(0, 0.125, 0)
+	local originCF = CFrame.new(originPos)
+
+	for _, child in ipairs(accents:GetChildren()) do
+		if child:IsA("BasePart") then
+			local orbitR = child:GetAttribute("OrbitRadius") :: number?
+			if orbitR then
+				local orbitY = (child:GetAttribute("OrbitY") :: number?) or 1.2
+				local speed = (child:GetAttribute("OrbitSpeed") :: number?) or 1.2
+				local phase = (child:GetAttribute("OrbitPhase") :: number?) or 0
+				local angle = phase + elapsed * speed
+				local bob = math.sin(elapsed * 2.2 + phase) * 0.10
+				child.CFrame = originCF
+					* CFrame.new(math.cos(angle) * orbitR, orbitY + bob, math.sin(angle) * orbitR)
+					* CFrame.Angles(elapsed * 1.4 + phase, angle, elapsed * 0.9)
+			else
+				local ringR = child:GetAttribute("RingRadius") :: number?
+				if ringR then
+					local tiltX = (child:GetAttribute("RingTiltX") :: number?) or 0
+					local tiltZ = (child:GetAttribute("RingTiltZ") :: number?) or 0
+					local speed = (child:GetAttribute("RingSpeed") :: number?) or 1.0
+					local centerY = (child:GetAttribute("RingCenterY") :: number?) or 1.35
+					local baseAngle = (child:GetAttribute("RingAngle") :: number?) or 0
+					local a = baseAngle + elapsed * speed
+					child.CFrame = originCF
+						* CFrame.new(0, centerY, 0)
+						* CFrame.Angles(tiltX, 0, tiltZ)
+						* CFrame.Angles(0, a, 0)
+						* CFrame.new(ringR, 0, 0)
+				end
+			end
+		end
+	end
+end
+
+function ModelFactory.frameModelInViewport(
+	viewport: ViewportFrame,
+	findId: string,
+	mutationId: string?,
+	yawRad: number?
+): (Model, Camera, CFrame)
+	for _, child in ipairs(viewport:GetChildren()) do
+		if child:IsA("Model") or child:IsA("BasePart") then
+			child:Destroy()
+		end
+	end
+
+	local mutId = mutationId or "Normal"
+	local lightPreset = TIER_VIEWPORT_LIGHTING[mutId] or TIER_VIEWPORT_LIGHTING.Normal
+
+	local cam = viewport:FindFirstChildOfClass("Camera")
+	if not cam then
+		cam = Instance.new("Camera")
+		cam.Parent = viewport
+	end
+	cam.FieldOfView = 42
+	viewport.CurrentCamera = cam
+	viewport.Ambient = lightPreset.ambient
+	viewport.LightColor = lightPreset.light
+	viewport.LightDirection = lightPreset.dir
+
+	local model = ModelFactory.buildFindModel(findId, mutId, CFrame.new())
+	model.Parent = viewport
+
+	local bbCF, bbSize = model:GetBoundingBox()
+	local center = bbCF.Position
+	local radius = math.max(0.8, bbSize.Magnitude * 0.5)
+	local dist = math.max(2.7, (radius / math.sin(math.rad(21))) * 0.94)
+	cam.CFrame = CFrame.lookAt(
+		center + Vector3.new(dist * 0.34, dist * 0.30, -dist * 0.89),
+		center
+	)
+
+	local basePivot = model:GetPivot()
+	if yawRad and yawRad ~= 0 then
+		model:PivotTo(CFrame.Angles(0, yawRad, 0) * basePivot)
+	end
+
+	return model, cam, basePivot
 end
 
 function ModelFactory.buildDrillBitModel(bitId: string, origin: CFrame?): Model
