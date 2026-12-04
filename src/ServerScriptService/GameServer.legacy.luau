@@ -914,7 +914,7 @@ Players.PlayerAdded:Connect(function(player: Player)
 
 	syncPlotVisuals(plotIndex, player, profile)
 
-	player.CharacterAdded:Connect(function(char)
+	local function setupCharacter(char: Model)
 		task.wait(0.15)
 		local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local plotX = WorldBuilder.PLOT_XS[plotIndex] or 0
@@ -938,7 +938,12 @@ Players.PlayerAdded:Connect(function(player: Player)
 		if p then
 			syncHeldVisual(player, p)
 		end
-	end)
+	end
+
+	player.CharacterAdded:Connect(setupCharacter)
+	if player.Character then
+		task.spawn(setupCharacter, player.Character)
+	end
 
 	player.Chatted:Connect(function(msg: string)
 		if not isServerAdmin(player) then
