@@ -70,20 +70,22 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, bitId: string): num
 	local overlay = UiKit.makeFrame({
 		name = "PowerGaugeOverlay",
 		size = UDim2.fromScale(1, 1),
-		color = Color3.fromRGB(42, 28, 18),
-		transparency = 0.45,
+		color = Color3.new(0, 0, 0),
+		transparency = 0.62,
 		stroke = false,
 		parent = screenGui,
 	})
+	overlay.ZIndex = 16
 
 	local card = UiKit.makeFrame({
 		name = "GaugeCard",
-		size = UDim2.fromOffset(360, 530),
+		size = UDim2.fromOffset(368, 536),
 		position = UDim2.fromScale(0.5, 0.5),
 		anchorPoint = Vector2.new(0.5, 0.5),
 		color = UiKit.Colors.PanelBg,
-		radius = 22,
-		strokeThickness = 3.5,
+		transparency = 0.06,
+		radius = 3,
+		strokeThickness = 3.2,
 		parent = overlay,
 	})
 	card.ClipsDescendants = true
@@ -95,10 +97,9 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, bitId: string): num
 
 	local header = UiKit.makeFrame({
 		name = "Header",
-		size = UDim2.new(1, 0, 0, 50),
-		color = UiKit.Colors.Power,
+		size = UDim2.new(1, 0, 0, 52),
+		gradient = UiKit.Gradients.Orange,
 		stroke = false,
-		gloss = true,
 		parent = card,
 	})
 	UiKit.makeFrame({
@@ -113,27 +114,30 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, bitId: string): num
 	UiKit.makeLabel({
 		name = "TitleLabel",
 		size = UDim2.new(1, -64, 1, -2),
-		position = UDim2.fromOffset(16, 0),
+		position = UDim2.fromOffset(14, 0),
 		text = "TIME YOUR DRILL!",
 		color = UiKit.Colors.TextOnColor,
-		textSize = 20,
+		textSize = 22,
 		alignX = Enum.TextXAlignment.Left,
 		textStroke = true,
+		textStrokeThickness = 2.6,
 		parent = header,
 	})
 
 	UiKit.makePill({
 		name = "BitPill",
 		height = 26,
-		position = UDim2.new(0.5, 0, 0, 60),
+		position = UDim2.new(0.5, 0, 0, 62),
 		anchorPoint = Vector2.new(0.5, 0),
 		text = bitDef.name .. string.format("  •  x%.1f Luck", bitDef.luckMult),
 		color = UiKit.Colors.CardTint,
-		textColor = UiKit.Colors.TextMain,
-		strokeColor = UiKit.Colors.StrokeSoft,
-		strokeThickness = 1.5,
+		textColor = UiKit.Colors.TextOnColor,
+		strokeColor = UiKit.Colors.Stroke,
+		strokeThickness = 2.2,
 		dotColor = bitDef.color,
 		textSize = 12,
+		textStroke = true,
+		radius = 3,
 		paddingX = 12,
 		parent = card,
 	})
@@ -141,10 +145,10 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, bitId: string): num
 	local trackBezel = UiKit.makeFrame({
 		name = "TrackBezel",
 		size = UDim2.fromOffset(82, 360),
-		position = UDim2.new(0.5, 0, 0, 96),
+		position = UDim2.new(0.5, 0, 0, 98),
 		anchorPoint = Vector2.new(0.5, 0),
-		color = Color3.fromRGB(52, 34, 24),
-		radius = 18,
+		color = Color3.fromRGB(34, 34, 38),
+		radius = 3,
 		strokeThickness = 3,
 		parent = card,
 	})
@@ -154,7 +158,7 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, bitId: string): num
 		size = UDim2.new(1, -12, 1, -12),
 		position = UDim2.fromOffset(6, 6),
 		color = Color3.new(1, 1, 1),
-		radius = 12,
+		radius = 2,
 		stroke = false,
 		parent = trackBezel,
 	})
@@ -178,7 +182,7 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, bitId: string): num
 		anchorPoint = Vector2.new(0, 0.5),
 		color = Color3.new(1, 1, 1),
 		transparency = 0.72,
-		radius = 10,
+		radius = 2,
 		stroke = false,
 		parent = track,
 	})
@@ -188,15 +192,16 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, bitId: string): num
 	UiKit.makePill({
 		name = "MaxZoneLabel",
 		height = 24,
-		position = UDim2.new(0.5, 48, 0, 102 + sweetY * 348),
+		position = UDim2.new(0.5, 48, 0, 104 + sweetY * 348),
 		anchorPoint = Vector2.new(0, 0.5),
 		text = "◄ MAX!",
-		color = UiKit.Colors.Cash,
+		color = UiKit.Colors.CashDark,
 		textColor = UiKit.Colors.TextOnColor,
 		strokeColor = UiKit.Colors.Stroke,
-		strokeThickness = 2,
+		strokeThickness = 2.2,
 		textSize = 13,
 		textStroke = true,
+		radius = 3,
 		paddingX = 8,
 		parent = card,
 	})
@@ -207,33 +212,35 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, bitId: string): num
 		position = UDim2.new(0.5, 0, 1, 0),
 		anchorPoint = Vector2.new(0.5, 0.5),
 		color = Color3.new(1, 1, 1),
-		radius = 7,
-		strokeThickness = 2.5,
+		radius = 2,
+		strokeThickness = 2.8,
 		parent = track,
 	})
 	marker.ZIndex = 5
 
 	local tapBtn = UiKit.makeButton({
 		name = "TapLaunchBtn",
-		size = UDim2.fromOffset(252, 48),
+		size = UDim2.fromOffset(268, 48),
 		position = UDim2.new(0.5, 0, 1, -16),
 		anchorPoint = Vector2.new(0.5, 1),
-		text = "DRILL NOW! [SPACE / TAP]",
-		color = UiKit.Colors.Cash,
-		textSize = 17,
-		radius = 14,
+		text = "DRILL NOW! [SPACE]",
+		gradient = UiKit.Gradients.Green,
+		textSize = 18,
+		radius = 3,
+		strokeThickness = 3,
 		parent = card,
 	})
 
 	local cancelBtn = UiKit.makeButton({
 		name = "CancelBtn",
-		size = UDim2.fromOffset(34, 34),
-		position = UDim2.new(1, -10, 0.5, -1),
-		anchorPoint = Vector2.new(1, 0.5),
+		size = UDim2.fromOffset(48, 48),
+		position = UDim2.new(1, -1, 0, 1),
+		anchorPoint = Vector2.new(1, 0),
 		text = "X",
-		color = UiKit.Colors.Danger,
-		textSize = 16,
-		radius = 10,
+		gradient = UiKit.Gradients.Danger,
+		textSize = 24,
+		radius = 0,
+		strokeThickness = 2.8,
 		parent = header,
 	})
 
@@ -345,37 +352,39 @@ function CutawayDirector.playPlunge(
 	-- Floating HUD banner during plunge (positioned below Top QuickNav)
 	local banner = UiKit.makeFrame({
 		name = "PlungeBanner",
-		size = UDim2.fromOffset(390, 96),
-		position = UDim2.new(0.5, 0, 0, 68),
+		size = UDim2.fromOffset(400, 96),
+		position = UDim2.new(0.5, 0, 0, 76),
 		anchorPoint = Vector2.new(0.5, 0),
 		color = UiKit.Colors.PanelBg,
-		radius = 18,
+		transparency = 0.12,
+		radius = 3,
 		strokeThickness = 3,
-		gloss = true,
 		parent = screenGui,
 	})
 	local depthLbl = UiKit.makeLabel({
 		size = UDim2.new(1, -16, 0, 36),
 		position = UDim2.fromOffset(8, 4),
 		text = "0m",
-		color = UiKit.Colors.Power,
-		textSize = 27,
+		color = UiKit.Colors.Gold,
+		textSize = 28,
 		textStroke = true,
+		textStrokeThickness = 2.6,
 		parent = banner,
 	})
 	local stratumLbl = UiKit.makeLabel({
 		size = UDim2.new(1, -16, 0, 22),
 		position = UDim2.fromOffset(8, 40),
 		text = "Dirt & Topsoil  •  x1.0 Luck",
-		color = UiKit.Colors.LuckDark,
-		font = Enum.Font.FredokaOne,
+		color = UiKit.Colors.Luck,
+		font = Enum.Font.GothamBlack,
 		textSize = 14,
 		textStroke = true,
+		textStrokeThickness = 2,
 		parent = banner,
 	})
 	local descLbl = UiKit.makeLabel({
-		size = UDim2.new(1, -24, 0, 26),
-		position = UDim2.fromOffset(12, 64),
+		size = UDim2.new(1, -24, 0, 24),
+		position = UDim2.fromOffset(12, 66),
 		text = GameConfig.STRATA[1].description,
 		color = UiKit.Colors.TextMuted,
 		font = Enum.Font.GothamBold,
@@ -390,9 +399,9 @@ function CutawayDirector.playPlunge(
 		size = UDim2.fromOffset(28, 320),
 		position = UDim2.new(1, -20, 0.5, 0),
 		anchorPoint = Vector2.new(1, 0.5),
-		color = UiKit.Colors.PanelBg,
-		radius = 14,
-		strokeThickness = 2.5,
+		color = Color3.fromRGB(48, 48, 54),
+		radius = 3,
+		strokeThickness = 2.8,
 		parent = screenGui,
 	})
 	local railTrack = UiKit.makeFrame({
@@ -400,7 +409,7 @@ function CutawayDirector.playPlunge(
 		size = UDim2.new(1, -8, 1, -8),
 		position = UDim2.fromOffset(4, 4),
 		color = UiKit.Colors.CardTint,
-		radius = 10,
+		radius = 2,
 		stroke = false,
 		parent = depthRail,
 	})
@@ -431,12 +440,12 @@ function CutawayDirector.playPlunge(
 
 	local railPointer = UiKit.makeFrame({
 		name = "Pointer",
-		size = UDim2.new(1, 8, 0, 8),
+		size = UDim2.new(1, 10, 0, 8),
 		position = UDim2.new(0.5, 0, 0, 0),
 		anchorPoint = Vector2.new(0.5, 0.5),
 		color = Color3.new(1, 1, 1),
-		radius = 4,
-		strokeThickness = 2,
+		radius = 2,
+		strokeThickness = 2.4,
 		parent = pointerLayer,
 	})
 	railPointer.ZIndex = 4
@@ -508,22 +517,24 @@ function CutawayDirector.playPlunge(
 	local modal = UiKit.makeFrame({
 		name = "RevealModal",
 		size = UDim2.fromScale(1, 1),
-		color = Color3.fromRGB(42, 28, 18),
-		transparency = 0.32,
+		color = Color3.new(0, 0, 0),
+		transparency = 0.52,
 		stroke = false,
 		parent = screenGui,
 	})
+	modal.ZIndex = 16
 	local card = UiKit.makeFrame({
 		name = "RevealCard",
-		size = UDim2.fromOffset(410, 536),
+		size = UDim2.fromOffset(416, 542),
 		position = UDim2.fromScale(0.5, 0.5),
 		anchorPoint = Vector2.new(0.5, 0.5),
 		color = UiKit.Colors.PanelBg,
-		radius = 22,
+		transparency = 0.06,
+		radius = 3,
 		stroke = false,
 		parent = modal,
 	})
-	local cardStroke = UiKit.addStroke(card, 3.5, UiKit.Colors.Accent)
+	local cardStroke = UiKit.addStroke(card, 3.5, UiKit.Colors.Stroke)
 	local cardScale = Instance.new("UIScale")
 	cardScale.Scale = 1
 	cardScale.Parent = card
@@ -532,8 +543,10 @@ function CutawayDirector.playPlunge(
 		size = UDim2.new(1, -24, 0, 32),
 		position = UDim2.fromOffset(12, 14),
 		text = "ROLLING ARTIFACT RNG...",
-		color = UiKit.Colors.PowerDark,
-		textSize = 23,
+		color = UiKit.Colors.Gold,
+		textSize = 24,
+		textStroke = true,
+		textStrokeThickness = 2.6,
 		parent = card,
 	})
 
@@ -554,8 +567,8 @@ function CutawayDirector.playPlunge(
 		position = UDim2.new(0.5, 0, 0, 72),
 		anchorPoint = Vector2.new(0.5, 0),
 		color = UiKit.Colors.Accent,
-		transparency = 0.65,
-		radius = 18,
+		transparency = 0.55,
+		radius = 3,
 		stroke = false,
 		parent = card,
 	})
@@ -565,12 +578,12 @@ function CutawayDirector.playPlunge(
 	vp.Size = UDim2.fromOffset(230, 184)
 	vp.Position = UDim2.new(0.5, 0, 0, 79)
 	vp.AnchorPoint = Vector2.new(0.5, 0)
-	vp.BackgroundColor3 = Color3.fromRGB(244, 234, 214)
-	vp.Ambient = Color3.fromRGB(205, 198, 185)
-	vp.LightColor = Color3.fromRGB(255, 248, 235)
+	vp.BackgroundColor3 = Color3.fromRGB(48, 50, 56)
+	vp.Ambient = Color3.fromRGB(205, 208, 215)
+	vp.LightColor = Color3.fromRGB(255, 252, 244)
 	vp.Parent = card
-	UiKit.addCorner(vp, 16)
-	local vpStroke = UiKit.addStroke(vp, 3, UiKit.Colors.Accent)
+	UiKit.addCorner(vp, 3)
+	local vpStroke = UiKit.addStroke(vp, 3, UiKit.Colors.Stroke)
 
 	local vpCam = Instance.new("Camera")
 	vpCam.FieldOfView = 55
@@ -604,39 +617,40 @@ function CutawayDirector.playPlunge(
 		size = UDim2.new(1, -24, 0, 32),
 		position = UDim2.fromOffset(12, 272),
 		text = "...",
-		color = UiKit.Colors.TextMain,
-		textSize = 23,
+		color = UiKit.Colors.TextOnColor,
+		textSize = 24,
+		textStroke = true,
+		textStrokeThickness = 2.6,
 		parent = card,
 	})
-	local nameStroke = UiKit.addStroke(nameLbl, 1.6, UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
-	nameStroke.Enabled = false
 
 	local rarityPill = UiKit.makeFrame({
 		name = "RarityPill",
-		size = UDim2.fromOffset(316, 30),
+		size = UDim2.fromOffset(324, 32),
 		position = UDim2.new(0.5, 0, 0, 308),
 		anchorPoint = Vector2.new(0.5, 0),
 		color = UiKit.Colors.Accent,
-		radius = 15,
+		radius = 3,
 		stroke = false,
 		gloss = true,
 		parent = card,
 	})
-	local rarityStroke = UiKit.addStroke(rarityPill, 2, UiKit.Colors.Stroke)
+	local rarityStroke = UiKit.addStroke(rarityPill, 2.5, UiKit.Colors.Stroke)
 	local rarityPillLbl = UiKit.makeLabel({
 		size = UDim2.new(1, -12, 1, 0),
 		position = UDim2.fromOffset(6, 0),
 		text = "ROLLING...",
 		color = UiKit.Colors.TextOnColor,
-		font = Enum.Font.FredokaOne,
+		font = Enum.Font.GothamBlack,
 		textSize = 14,
 		textStroke = true,
+		textStrokeThickness = 2,
 		parent = rarityPill,
 	})
 
 	local mutStripLbl = UiKit.makeLabel({
 		size = UDim2.new(1, -24, 0, 22),
-		position = UDim2.fromOffset(12, 344),
+		position = UDim2.fromOffset(12, 346),
 		text = "Mutation Roll: ...",
 		color = UiKit.Colors.TextMuted,
 		font = Enum.Font.GothamBold,
@@ -651,22 +665,26 @@ function CutawayDirector.playPlunge(
 	local multLbl = UiKit.makeLabel({
 		name = "ItemMultLabel",
 		size = UDim2.new(1, -24, 0, 22),
-		position = UDim2.fromOffset(12, 368),
+		position = UDim2.fromOffset(12, 370),
 		text = "Item Multiplier: x1.0",
-		color = UiKit.Colors.PowerDark,
-		font = Enum.Font.GothamBold,
+		color = UiKit.Colors.Gold,
+		font = Enum.Font.GothamBlack,
 		textSize = 14,
+		textStroke = true,
+		textStrokeThickness = 1.8,
 		parent = card,
 	})
 
 	local metricsLbl = UiKit.makeLabel({
 		name = "MetricsLabel",
 		size = UDim2.new(1, -24, 0, 24),
-		position = UDim2.fromOffset(12, 392),
+		position = UDim2.fromOffset(12, 394),
 		text = "",
-		color = UiKit.Colors.CashDark,
-		font = Enum.Font.FredokaOne,
-		textSize = 16,
+		color = UiKit.Colors.Cash,
+		font = Enum.Font.GothamBlack,
+		textSize = 17,
+		textStroke = true,
+		textStrokeThickness = 2.2,
 		parent = card,
 	})
 
@@ -718,19 +736,18 @@ function CutawayDirector.playPlunge(
 		setPreviewModel(tDef.id, tMut.id)
 		local tPrefix = if tMut.id ~= "Normal" then ("[" .. tMut.name .. "] ") else ""
 		nameLbl.Text = tPrefix .. tDef.name
-		nameLbl.TextColor3 = if tMut.id == "Normal" then UiKit.Colors.TextMain else tMut.color
-		nameStroke.Enabled = tMut.id ~= "Normal"
+		nameLbl.TextColor3 = if tMut.id == "Normal" then UiKit.Colors.TextOnColor else tMut.color
 
 		rarityPill.BackgroundColor3 = tRar.color
 		rarityPillLbl.Text = string.format("%s  •  %s", string.upper(tRar.name), DrillMath.formatOneIn(tOneIn))
-		rarityStroke.Color = UiKit.darken(tRar.color, 0.35)
+		rarityStroke.Color = UiKit.Colors.Stroke
 		vpStroke.Color = displayCol
 		cardStroke.Color = displayCol
 		glowFrame.BackgroundColor3 = displayCol
 		mutStripLbl.Text = "Mutation Roll: " .. tMut.name
-		mutStripLbl.TextColor3 = if tMut.id == "Normal" then UiKit.Colors.TextMuted else UiKit.darken(tMut.color, 0.25)
+		mutStripLbl.TextColor3 = if tMut.id == "Normal" then UiKit.Colors.TextMuted else tMut.color
 		multLbl.Text = string.format("Item Multiplier: %s (%s)", DrillMath.formatMultiplier(tMut.cashMult * rebirthMult), tMut.name)
-		multLbl.TextColor3 = if tMut.id == "Normal" then UiKit.Colors.PowerDark else UiKit.darken(tMut.color, 0.25)
+		multLbl.TextColor3 = if tMut.id == "Normal" then UiKit.Colors.Gold else tMut.color
 
 		if i < totalTicks then
 			cardScale.Scale = 1.07
@@ -798,18 +815,17 @@ function CutawayDirector.playPlunge(
 	end
 
 	headerLbl.Text = if plungeData.isNewDiscovery then "NEW DISCOVERY!" else "EXCAVATED!"
-	headerLbl.TextColor3 = if plungeData.isNewDiscovery then UiKit.Colors.PowerDark else UiKit.Colors.LuckDark
+	headerLbl.TextColor3 = if plungeData.isNewDiscovery then UiKit.Colors.Gold else UiKit.Colors.Luck
 
 	local mutPrefix = if findInst.mutationId ~= "Normal" then ("[" .. mutDef.name .. "] ") else ""
 	nameLbl.Text = mutPrefix .. (if findDef then findDef.name else findInst.findId)
-	nameLbl.TextColor3 = if findInst.mutationId == "Normal" then UiKit.Colors.TextMain else mutDef.color
-	nameStroke.Enabled = findInst.mutationId ~= "Normal"
+	nameLbl.TextColor3 = if findInst.mutationId == "Normal" then UiKit.Colors.TextOnColor else mutDef.color
 
 	rarityPill.BackgroundColor3 = rarityDef.color
 	rarityPillLbl.Text = string.format("%s  •  %s", string.upper(rarityDef.name), DrillMath.formatOneIn(baseOneIn))
-	rarityStroke.Color = UiKit.darken(rarityDef.color, 0.35)
+	rarityStroke.Color = UiKit.Colors.Stroke
 	mutStripLbl.Text = string.format("Roll Odds w/ x%.1f Luck: %s", plungeData.effectiveLuck or 1, DrillMath.formatOneIn(effOneIn))
-	mutStripLbl.TextColor3 = UiKit.Colors.LuckDark
+	mutStripLbl.TextColor3 = UiKit.Colors.Luck
 	if rebirthMult > 1 then
 		multLbl.Text = string.format(
 			"Item Multiplier: %s  (%s %s × R %s)",
@@ -821,7 +837,7 @@ function CutawayDirector.playPlunge(
 	else
 		multLbl.Text = string.format("Item Multiplier: %s  (%s)", DrillMath.formatMultiplier(totalMult), mutDef.name)
 	end
-	multLbl.TextColor3 = if totalMult > 1 then UiKit.Colors.PowerDark else UiKit.Colors.TextMuted
+	multLbl.TextColor3 = if totalMult > 1 then UiKit.Colors.Gold else UiKit.Colors.TextMuted
 	metricsLbl.Text = string.format(
 		"$%s/s   •   Sell $%s",
 		DrillMath.formatNumber(plungeData.cashPerSec),
@@ -849,12 +865,13 @@ function CutawayDirector.playPlunge(
 
 	local placeBtn = UiKit.makeButton({
 		name = "PlaceBestBtn",
-		size = UDim2.fromOffset(176, 42),
-		position = UDim2.new(0.5, -184, 1, -108),
+		size = UDim2.fromOffset(178, 44),
+		position = UDim2.new(0.5, -184, 1, -110),
 		text = "Auto-Place Best",
-		color = UiKit.Colors.Cash,
+		gradient = UiKit.Gradients.Green,
 		textSize = 16,
-		radius = 12,
+		radius = 3,
+		strokeThickness = 2.8,
 		parent = card,
 	})
 	placeBtn.Activated:Connect(function()
@@ -863,12 +880,13 @@ function CutawayDirector.playPlunge(
 
 	local sellBtn = UiKit.makeButton({
 		name = "QuickSellBtn",
-		size = UDim2.fromOffset(176, 42),
-		position = UDim2.new(0.5, 8, 1, -108),
+		size = UDim2.fromOffset(178, 44),
+		position = UDim2.new(0.5, 6, 1, -110),
 		text = "Quick Sell",
-		color = UiKit.Colors.Danger,
+		gradient = UiKit.Gradients.Danger,
 		textSize = 16,
-		radius = 12,
+		radius = 3,
+		strokeThickness = 2.8,
 		parent = card,
 	})
 	sellBtn.Activated:Connect(function()
@@ -877,12 +895,13 @@ function CutawayDirector.playPlunge(
 
 	local keepBtn = UiKit.makeButton({
 		name = "KeepInBagBtn",
-		size = UDim2.fromOffset(368, 42),
+		size = UDim2.fromOffset(368, 44),
 		position = UDim2.new(0.5, -184, 1, -56),
 		text = "Keep in Bag",
-		color = UiKit.Colors.Accent,
+		gradient = UiKit.Gradients.Cyan,
 		textSize = 16,
-		radius = 12,
+		radius = 3,
+		strokeThickness = 2.8,
 		parent = card,
 	})
 	keepBtn.Activated:Connect(function()

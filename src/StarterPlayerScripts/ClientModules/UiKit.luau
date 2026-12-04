@@ -1,38 +1,111 @@
 --!strict
--- Cozy sunlit simulator UI kit inspired by Grow a Garden & Throw a Seed.
+-- Classic Roblox Stud-Simulator UI kit with thick black outlines, vertical gradients,
+-- procedural stud overlays, chunky GothamBlack typography, and crisp vector icons.
 
 local TweenService = game:GetService("TweenService")
 
 local UiKit = {}
 
+export type GradientPreset = {
+	top: Color3,
+	bottom: Color3,
+	lip: Color3,
+}
+
+UiKit.Gradients = {
+	Green = {
+		top = Color3.fromRGB(148, 255, 42),
+		bottom = Color3.fromRGB(28, 196, 22),
+		lip = Color3.fromRGB(16, 134, 12),
+	},
+	Orange = {
+		top = Color3.fromRGB(255, 214, 24),
+		bottom = Color3.fromRGB(242, 110, 10),
+		lip = Color3.fromRGB(178, 68, 4),
+	},
+	Cyan = {
+		top = Color3.fromRGB(132, 240, 255),
+		bottom = Color3.fromRGB(32, 162, 246),
+		lip = Color3.fromRGB(16, 106, 178),
+	},
+	Red = {
+		top = Color3.fromRGB(255, 118, 28),
+		bottom = Color3.fromRGB(238, 18, 18),
+		lip = Color3.fromRGB(158, 8, 8),
+	},
+	Danger = {
+		top = Color3.fromRGB(255, 92, 92),
+		bottom = Color3.fromRGB(214, 18, 18),
+		lip = Color3.fromRGB(142, 8, 8),
+	},
+	Purple = {
+		top = Color3.fromRGB(170, 96, 255),
+		bottom = Color3.fromRGB(102, 34, 232),
+		lip = Color3.fromRGB(64, 16, 168),
+	},
+	Magenta = {
+		top = Color3.fromRGB(255, 86, 240),
+		bottom = Color3.fromRGB(184, 20, 186),
+		lip = Color3.fromRGB(122, 10, 128),
+	},
+	Gold = {
+		top = Color3.fromRGB(255, 242, 36),
+		bottom = Color3.fromRGB(255, 174, 10),
+		lip = Color3.fromRGB(192, 118, 4),
+	},
+	Blue = {
+		top = Color3.fromRGB(68, 192, 255),
+		bottom = Color3.fromRGB(18, 106, 245),
+		lip = Color3.fromRGB(10, 66, 172),
+	},
+	Grey = {
+		top = Color3.fromRGB(218, 218, 222),
+		bottom = Color3.fromRGB(124, 124, 130),
+		lip = Color3.fromRGB(82, 82, 88),
+	},
+	Mythic = {
+		top = Color3.fromRGB(255, 86, 148),
+		bottom = Color3.fromRGB(216, 20, 74),
+		lip = Color3.fromRGB(146, 10, 44),
+	},
+	Dark = {
+		top = Color3.fromRGB(92, 94, 102),
+		bottom = Color3.fromRGB(58, 60, 66),
+		lip = Color3.fromRGB(36, 38, 42),
+	},
+} :: { [string]: GradientPreset }
+
 UiKit.Colors = {
-	-- Warm sunlit cream & cocoa-wood surfaces
-	PanelBg = Color3.fromRGB(255, 249, 236),
-	PanelAlt = Color3.fromRGB(244, 232, 206),
-	CardBg = Color3.fromRGB(255, 252, 245),
-	CardTint = Color3.fromRGB(247, 237, 217),
-	Stroke = Color3.fromRGB(96, 58, 34),
-	StrokeSoft = Color3.fromRGB(214, 188, 152),
+	-- Dark charcoal window surfaces & pure black borders
+	PanelBg = Color3.fromRGB(92, 92, 96),
+	PanelAlt = Color3.fromRGB(72, 72, 76),
+	CardBg = Color3.fromRGB(68, 68, 74),
+	CardTint = Color3.fromRGB(54, 54, 60),
+	CardLight = Color3.fromRGB(255, 255, 255),
+	Stroke = Color3.fromRGB(0, 0, 0),
+	StrokeSoft = Color3.fromRGB(28, 28, 32),
 
 	-- Typography
-	TextMain = Color3.fromRGB(68, 44, 28),
-	TextMuted = Color3.fromRGB(134, 102, 76),
+	TextMain = Color3.fromRGB(255, 255, 255),
+	TextDark = Color3.fromRGB(24, 24, 28),
+	TextMuted = Color3.fromRGB(212, 214, 222),
 	TextOnColor = Color3.fromRGB(255, 255, 255),
-	TextStrokeDark = Color3.fromRGB(56, 32, 18),
+	TextStrokeDark = Color3.fromRGB(0, 0, 0),
 
-	-- Vibrant simulator accents (+ dark variants for cream cards)
-	Cash = Color3.fromRGB(76, 212, 96),
-	CashDark = Color3.fromRGB(26, 132, 52),
-	Power = Color3.fromRGB(255, 186, 48),
-	PowerDark = Color3.fromRGB(184, 102, 14),
-	Luck = Color3.fromRGB(62, 188, 245),
-	LuckDark = Color3.fromRGB(24, 118, 178),
-	Accent = Color3.fromRGB(72, 168, 248),
-	Coral = Color3.fromRGB(255, 132, 64),
-	Danger = Color3.fromRGB(240, 86, 86),
-	Purple = Color3.fromRGB(166, 94, 242),
-	Pink = Color3.fromRGB(242, 98, 154),
-	Disabled = Color3.fromRGB(196, 184, 166),
+	-- Vivid simulator accents
+	Cash = Color3.fromRGB(94, 232, 34),
+	CashDark = Color3.fromRGB(26, 160, 22),
+	Power = Color3.fromRGB(255, 186, 24),
+	PowerDark = Color3.fromRGB(238, 122, 12),
+	Luck = Color3.fromRGB(58, 196, 255),
+	LuckDark = Color3.fromRGB(28, 134, 235),
+	Accent = Color3.fromRGB(48, 168, 252),
+	Coral = Color3.fromRGB(255, 102, 24),
+	Danger = Color3.fromRGB(238, 42, 42),
+	Purple = Color3.fromRGB(144, 68, 250),
+	Pink = Color3.fromRGB(236, 52, 224),
+	Gold = Color3.fromRGB(255, 214, 24),
+	Disabled = Color3.fromRGB(128, 128, 134),
 }
 
 function UiKit.darken(c: Color3, amount: number): Color3
@@ -45,12 +118,12 @@ end
 
 local function isLightText(c: Color3): boolean
 	local lum = 0.299 * c.R + 0.587 * c.G + 0.114 * c.B
-	return lum >= 0.55
+	return lum >= 0.45
 end
 
 function UiKit.addCorner(inst: GuiObject, radius: number?): UICorner
 	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radius or 14)
+	c.CornerRadius = UDim.new(0, radius or 3)
 	c.Parent = inst
 	return c
 end
@@ -62,9 +135,10 @@ function UiKit.addStroke(
 	mode: Enum.ApplyStrokeMode?
 ): UIStroke
 	local s = Instance.new("UIStroke")
-	s.Thickness = thickness or 2.5
+	s.Thickness = thickness or 2.8
 	s.Color = color or UiKit.Colors.Stroke
 	s.ApplyStrokeMode = mode or Enum.ApplyStrokeMode.Border
+	s.LineJoinMode = Enum.LineJoinMode.Miter
 	s.Parent = inst
 	return s
 end
@@ -85,17 +159,92 @@ function UiKit.addPadding(
 	return p
 end
 
+function UiKit.addGradient(inst: GuiObject, topColor: Color3, bottomColor: Color3): UIGradient
+	local existing = inst:FindFirstChild("BgGradient")
+	if existing and existing:IsA("UIGradient") then
+		existing.Color = ColorSequence.new(topColor, bottomColor)
+		return existing
+	end
+	inst.BackgroundColor3 = Color3.new(1, 1, 1)
+	local g = Instance.new("UIGradient")
+	g.Name = "BgGradient"
+	g.Rotation = 90
+	g.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, topColor),
+		ColorSequenceKeypoint.new(1, bottomColor),
+	})
+	g.Parent = inst
+	return g
+end
+
+function UiKit.applyPreset(inst: GuiObject, preset: GradientPreset): UIGradient
+	return UiKit.addGradient(inst, preset.top, preset.bottom)
+end
+
 function UiKit.addGloss(inst: GuiObject, topLift: number?): UIGradient
-	local lift = topLift or 0.14
+	local lift = topLift or 0.22
 	local g = Instance.new("UIGradient")
 	g.Rotation = 90
 	g.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-		ColorSequenceKeypoint.new(0.45, Color3.new(1, 1, 1):Lerp(Color3.fromRGB(242, 240, 236), lift)),
-		ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1):Lerp(Color3.fromRGB(205, 198, 188), lift * 1.4)),
+		ColorSequenceKeypoint.new(0.45, Color3.new(1, 1, 1):Lerp(Color3.fromRGB(238, 238, 238), lift)),
+		ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1):Lerp(Color3.fromRGB(165, 165, 165), lift * 1.6)),
 	})
 	g.Parent = inst
 	return g
+end
+
+-- Procedural classic Roblox embossed stud grid overlay (zero external asset dependencies).
+function UiKit.addStudPattern(inst: GuiObject, cols: number, rows: number, zIndex: number?): Frame
+	local holder = Instance.new("Frame")
+	holder.Name = "StudOverlay"
+	holder.Size = UDim2.fromScale(1, 1)
+	holder.BackgroundTransparency = 1
+	holder.BorderSizePixel = 0
+	holder.ClipsDescendants = true
+	holder.ZIndex = zIndex or (inst.ZIndex + 1)
+	holder.Parent = inst
+
+	local cellW = 1 / math.max(1, cols)
+	local cellH = 1 / math.max(1, rows)
+
+	for r = 0, rows - 1 do
+		for c = 0, cols - 1 do
+			local stud = Instance.new("Frame")
+			stud.Name = "S"
+			stud.Size = UDim2.fromScale(cellW * 0.56, cellH * 0.56)
+			stud.Position = UDim2.fromScale((c + 0.5) * cellW, (r + 0.5) * cellH)
+			stud.AnchorPoint = Vector2.new(0.5, 0.5)
+			stud.BackgroundColor3 = Color3.new(1, 1, 1)
+			stud.BackgroundTransparency = 0.80
+			stud.BorderSizePixel = 0
+			stud.ZIndex = holder.ZIndex
+			stud.Parent = holder
+
+			-- Dark bottom bevel on each stud for embossed Roblox plastic depth
+			local shadow = Instance.new("Frame")
+			shadow.Size = UDim2.new(1, 0, 0, 2)
+			shadow.Position = UDim2.new(0, 0, 1, 0)
+			shadow.AnchorPoint = Vector2.new(0, 1)
+			shadow.BackgroundColor3 = Color3.new(0, 0, 0)
+			shadow.BackgroundTransparency = 0.82
+			shadow.BorderSizePixel = 0
+			shadow.ZIndex = holder.ZIndex
+			shadow.Parent = stud
+
+			local rightEdge = Instance.new("Frame")
+			rightEdge.Size = UDim2.new(0, 2, 1, 0)
+			rightEdge.Position = UDim2.new(1, 0, 0, 0)
+			rightEdge.AnchorPoint = Vector2.new(1, 0)
+			rightEdge.BackgroundColor3 = Color3.new(0, 0, 0)
+			rightEdge.BackgroundTransparency = 0.85
+			rightEdge.BorderSizePixel = 0
+			rightEdge.ZIndex = holder.ZIndex
+			rightEdge.Parent = stud
+		end
+	end
+
+	return holder
 end
 
 function UiKit.attachSpring(btn: GuiButton): UIScale
@@ -106,8 +255,8 @@ function UiKit.attachSpring(btn: GuiButton): UIScale
 
 	local isHover = false
 	local isDown = false
-	local hoverTween = TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-	local pressTween = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local hoverTween = TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	local pressTween = TweenInfo.new(0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
 	local function tweenTo(target: number, info: TweenInfo)
 		TweenService:Create(scale, info, { Scale = target }):Play()
@@ -116,7 +265,7 @@ function UiKit.attachSpring(btn: GuiButton): UIScale
 	btn.MouseEnter:Connect(function()
 		isHover = true
 		if not isDown then
-			tweenTo(1.04, hoverTween)
+			tweenTo(1.05, hoverTween)
 		end
 	end)
 	btn.MouseLeave:Connect(function()
@@ -126,11 +275,11 @@ function UiKit.attachSpring(btn: GuiButton): UIScale
 	end)
 	btn.MouseButton1Down:Connect(function()
 		isDown = true
-		tweenTo(0.94, pressTween)
+		tweenTo(0.93, pressTween)
 	end)
 	btn.MouseButton1Up:Connect(function()
 		isDown = false
-		tweenTo(if isHover then 1.04 else 1.0, hoverTween)
+		tweenTo(if isHover then 1.05 else 1.0, hoverTween)
 	end)
 
 	return scale
@@ -142,6 +291,7 @@ function UiKit.makeFrame(props: {
 	position: UDim2?,
 	anchorPoint: Vector2?,
 	color: Color3?,
+	gradient: GradientPreset?,
 	transparency: number?,
 	radius: number?,
 	stroke: boolean?,
@@ -163,10 +313,12 @@ function UiKit.makeFrame(props: {
 		UiKit.addCorner(f, props.radius)
 	end
 	if props.stroke ~= false then
-		UiKit.addStroke(f, props.strokeThickness or 2.5, props.strokeColor)
+		UiKit.addStroke(f, props.strokeThickness or 2.8, props.strokeColor or UiKit.Colors.Stroke)
 	end
-	if props.gloss then
-		UiKit.addGloss(f, 0.12)
+	if props.gradient then
+		UiKit.applyPreset(f, props.gradient)
+	elseif props.gloss then
+		UiKit.addGloss(f, 0.2)
 	end
 	return f
 end
@@ -184,6 +336,8 @@ function UiKit.makeLabel(props: {
 	alignX: Enum.TextXAlignment?,
 	alignY: Enum.TextYAlignment?,
 	textStroke: boolean?,
+	textStrokeThickness: number?,
+	textStrokeColor: Color3?,
 	truncate: boolean?,
 	parent: Instance,
 }): TextLabel
@@ -195,7 +349,7 @@ function UiKit.makeLabel(props: {
 	l.BackgroundTransparency = 1
 	l.Text = props.text
 	l.TextColor3 = props.color or UiKit.Colors.TextMain
-	l.Font = props.font or Enum.Font.FredokaOne
+	l.Font = props.font or Enum.Font.GothamBlack
 	l.TextSize = props.textSize or 18
 	l.TextScaled = props.scaled == true
 	l.TextWrapped = true
@@ -206,7 +360,12 @@ function UiKit.makeLabel(props: {
 	end
 	l.Parent = props.parent
 	if props.textStroke then
-		UiKit.addStroke(l, 1.8, UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
+		UiKit.addStroke(
+			l,
+			props.textStrokeThickness or 2.4,
+			props.textStrokeColor or UiKit.Colors.TextStrokeDark,
+			Enum.ApplyStrokeMode.Contextual
+		)
 	end
 	return l
 end
@@ -218,12 +377,14 @@ function UiKit.makeButton(props: {
 	anchorPoint: Vector2?,
 	text: string,
 	color: Color3?,
+	gradient: GradientPreset?,
 	textColor: Color3?,
 	textSize: number?,
 	radius: number?,
 	strokeThickness: number?,
 	strokeColor: Color3?,
 	textStroke: boolean?,
+	studs: { cols: number, rows: number }?,
 	parent: Instance,
 }): TextButton
 	local bg = props.color or UiKit.Colors.Accent
@@ -238,31 +399,47 @@ function UiKit.makeButton(props: {
 	b.Text = props.text
 	b.TextColor3 = txtCol
 	b.TextTransparency = 1
-	b.Font = Enum.Font.FredokaOne
-	b.TextSize = props.textSize or 17
+	b.Font = Enum.Font.GothamBlack
+	b.TextSize = props.textSize or 18
 	b.AutoButtonColor = false
 	b.BorderSizePixel = 0
 	b.ClipsDescendants = true
 	b.Parent = props.parent
-	UiKit.addCorner(b, props.radius or 12)
-	UiKit.addStroke(b, props.strokeThickness or 2.5, props.strokeColor or UiKit.Colors.Stroke)
-	UiKit.addGloss(b, 0.18)
+
+	local rad = if props.radius ~= nil then props.radius else 3
+	if rad > 0 then
+		UiKit.addCorner(b, rad)
+	end
+	UiKit.addStroke(b, props.strokeThickness or 2.8, props.strokeColor or UiKit.Colors.Stroke)
+
+	local lipColor: Color3
+	if props.gradient then
+		UiKit.applyPreset(b, props.gradient)
+		lipColor = props.gradient.lip
+	else
+		UiKit.addGradient(b, UiKit.lighten(bg, 0.22), UiKit.darken(bg, 0.14))
+		lipColor = UiKit.darken(bg, 0.34)
+	end
+
+	if props.studs then
+		UiKit.addStudPattern(b, props.studs.cols, props.studs.rows, b.ZIndex + 1)
+	end
 
 	local lip = Instance.new("Frame")
 	lip.Name = "BottomLip"
-	lip.Size = UDim2.new(1, -10, 0, 4)
-	lip.Position = UDim2.new(0.5, 0, 1, -2)
-	lip.AnchorPoint = Vector2.new(0.5, 1)
-	lip.BackgroundColor3 = UiKit.darken(bg, 0.22)
+	lip.Size = UDim2.new(1, 0, 0, 5)
+	lip.Position = UDim2.new(0, 0, 1, 0)
+	lip.AnchorPoint = Vector2.new(0, 1)
+	lip.BackgroundColor3 = lipColor
+	lip.BackgroundTransparency = 0.15
 	lip.BorderSizePixel = 0
-	lip.ZIndex = b.ZIndex + 1
+	lip.ZIndex = b.ZIndex + 2
 	lip.Parent = b
-	UiKit.addCorner(lip, 2)
 
 	local lbl = Instance.new("TextLabel")
 	lbl.Name = "BtnLabel"
-	lbl.Size = UDim2.new(1, -12, 1, -4)
-	lbl.Position = UDim2.fromOffset(6, 0)
+	lbl.Size = UDim2.new(1, -10, 1, -4)
+	lbl.Position = UDim2.fromOffset(5, 0)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = b.Text
 	lbl.TextColor3 = b.TextColor3
@@ -270,10 +447,10 @@ function UiKit.makeButton(props: {
 	lbl.TextSize = b.TextSize
 	lbl.TextWrapped = true
 	lbl.TextTruncate = Enum.TextTruncate.AtEnd
-	lbl.ZIndex = b.ZIndex + 2
+	lbl.ZIndex = b.ZIndex + 3
 	lbl.Parent = b
 
-	local txtStroke = UiKit.addStroke(lbl, 1.8, UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
+	local txtStroke = UiKit.addStroke(lbl, 2.4, UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
 	if props.textStroke ~= nil then
 		txtStroke.Enabled = props.textStroke
 	else
@@ -290,7 +467,17 @@ function UiKit.makeButton(props: {
 		end
 	end)
 	b:GetPropertyChangedSignal("BackgroundColor3"):Connect(function()
-		lip.BackgroundColor3 = UiKit.darken(b.BackgroundColor3, 0.22)
+		if not props.gradient then
+			local col = b.BackgroundColor3
+			if col ~= Color3.new(1, 1, 1) then
+				lip.BackgroundColor3 = UiKit.darken(col, 0.34)
+				local grad = b:FindFirstChild("BgGradient")
+				if grad and grad:IsA("UIGradient") then
+					grad.Color = ColorSequence.new(UiKit.lighten(col, 0.22), UiKit.darken(col, 0.14))
+					b.BackgroundColor3 = Color3.new(1, 1, 1)
+				end
+			end
+		end
 	end)
 
 	UiKit.attachSpring(b)
@@ -315,9 +502,9 @@ function UiKit.makePill(props: {
 	paddingX: number?,
 	parent: Instance,
 }): (Frame, TextLabel)
-	local h = props.height or 28
+	local h = props.height or 26
 	local bg = props.color or UiKit.Colors.CardTint
-	local txtCol = props.textColor or UiKit.Colors.TextMain
+	local txtCol = props.textColor or UiKit.Colors.TextOnColor
 
 	local pill = Instance.new("Frame")
 	pill.Name = props.name or "Pill"
@@ -328,10 +515,13 @@ function UiKit.makePill(props: {
 	pill.BackgroundColor3 = bg
 	pill.BorderSizePixel = 0
 	pill.Parent = props.parent
-	UiKit.addCorner(pill, props.radius or math.floor(h / 2))
-	UiKit.addStroke(pill, props.strokeThickness or 2, props.strokeColor or UiKit.Colors.StrokeSoft)
+	local rad = if props.radius ~= nil then props.radius else 3
+	if rad > 0 then
+		UiKit.addCorner(pill, rad)
+	end
+	UiKit.addStroke(pill, props.strokeThickness or 2, props.strokeColor or UiKit.Colors.Stroke)
 
-	local padX = props.paddingX or 10
+	local padX = props.paddingX or 9
 	UiKit.addPadding(pill, 0, padX, 0, padX)
 
 	local layout = Instance.new("UIListLayout")
@@ -350,7 +540,8 @@ function UiKit.makePill(props: {
 		dot.BorderSizePixel = 0
 		dot.LayoutOrder = 1
 		dot.Parent = pill
-		UiKit.addCorner(dot, 5)
+		UiKit.addCorner(dot, 2)
+		UiKit.addStroke(dot, 1.5, UiKit.Colors.Stroke)
 	end
 
 	local lbl = Instance.new("TextLabel")
@@ -360,116 +551,137 @@ function UiKit.makePill(props: {
 	lbl.BackgroundTransparency = 1
 	lbl.Text = props.text
 	lbl.TextColor3 = txtCol
-	lbl.Font = Enum.Font.FredokaOne
-	lbl.TextSize = props.textSize or 13
+	lbl.Font = Enum.Font.GothamBlack
+	lbl.TextSize = props.textSize or 12
 	lbl.LayoutOrder = 2
 	lbl.Parent = pill
 
 	local useStroke = if props.textStroke ~= nil then props.textStroke else isLightText(txtCol)
 	if useStroke then
-		UiKit.addStroke(lbl, 1.5, UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
+		UiKit.addStroke(lbl, 1.8, UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
 	end
 
 	return pill, lbl
 end
 
+-- Classic square stud tile button (left 2x3 HUD grid: Rebirth, Museum, Index, Invite, Shop, VIP)
 function UiKit.makeIconTile(props: {
 	name: string?,
 	size: number?,
 	label: string,
-	color: Color3,
+	color: Color3?,
+	gradient: GradientPreset?,
 	glyph: string?,
 	iconBuilder: ((holder: Frame) -> ())?,
 	badgeText: string?,
 	parent: Instance,
 }): (TextButton, TextLabel?)
-	local sz = props.size or 58
+	local sz = props.size or 72
+	local preset = props.gradient
+	local baseCol = props.color or UiKit.Colors.Accent
+
 	local tile = Instance.new("TextButton")
 	tile.Name = props.name or (props.label .. "Tile")
 	tile.Size = UDim2.fromOffset(sz, sz)
-	tile.BackgroundColor3 = props.color
+	tile.BackgroundColor3 = baseCol
 	tile.Text = ""
 	tile.AutoButtonColor = false
 	tile.BorderSizePixel = 0
+	tile.ClipsDescendants = false
 	tile.Parent = props.parent
-	UiKit.addCorner(tile, 16)
-	UiKit.addStroke(tile, 2.5, UiKit.Colors.Stroke)
-	UiKit.addGloss(tile, 0.2)
+	UiKit.addCorner(tile, 2)
+	UiKit.addStroke(tile, 3, UiKit.Colors.Stroke)
+
+	-- Inner clipped surface so stud grid & bottom shadow stay cleanly inside borders
+	local bgClip = Instance.new("Frame")
+	bgClip.Name = "BgClip"
+	bgClip.Size = UDim2.fromScale(1, 1)
+	bgClip.BackgroundColor3 = baseCol
+	bgClip.BorderSizePixel = 0
+	bgClip.ClipsDescendants = true
+	bgClip.ZIndex = tile.ZIndex
+	bgClip.Parent = tile
+	UiKit.addCorner(bgClip, 2)
+
+	if preset then
+		UiKit.applyPreset(bgClip, preset)
+	else
+		UiKit.addGradient(bgClip, UiKit.lighten(baseCol, 0.22), UiKit.darken(baseCol, 0.14))
+	end
+
+	UiKit.addStudPattern(bgClip, 4, 4, tile.ZIndex + 1)
 
 	local lip = Instance.new("Frame")
 	lip.Name = "BottomLip"
-	lip.Size = UDim2.new(1, -6, 0, 5)
-	lip.Position = UDim2.new(0.5, 0, 1, -2)
-	lip.AnchorPoint = Vector2.new(0.5, 1)
-	lip.BackgroundColor3 = UiKit.darken(props.color, 0.24)
-	lip.BackgroundTransparency = 0.25
+	lip.Size = UDim2.new(1, 0, 0, 5)
+	lip.Position = UDim2.new(0, 0, 1, 0)
+	lip.AnchorPoint = Vector2.new(0, 1)
+	lip.BackgroundColor3 = if preset then preset.lip else UiKit.darken(baseCol, 0.34)
+	lip.BackgroundTransparency = 0.15
 	lip.BorderSizePixel = 0
-	lip.Parent = tile
-	UiKit.addCorner(lip, 3)
+	lip.ZIndex = tile.ZIndex + 2
+	lip.Parent = bgClip
 
 	local iconHolder = Instance.new("Frame")
 	iconHolder.Name = "IconHolder"
-	iconHolder.Size = UDim2.fromOffset(30, 26)
-	iconHolder.Position = UDim2.new(0.5, 0, 0, 6)
-	iconHolder.AnchorPoint = Vector2.new(0.5, 0)
+	iconHolder.Size = UDim2.fromOffset(48, 44)
+	iconHolder.Position = UDim2.new(0.5, 0, 0.44, 0)
+	iconHolder.AnchorPoint = Vector2.new(0.5, 0.5)
 	iconHolder.BackgroundTransparency = 1
+	iconHolder.ZIndex = tile.ZIndex + 3
 	iconHolder.Parent = tile
 
 	if props.iconBuilder then
 		props.iconBuilder(iconHolder)
 	else
-		local badge = UiKit.makeFrame({
-			name = "SymbolBadge",
-			size = UDim2.fromOffset(26, 24),
-			position = UDim2.fromScale(0.5, 0.5),
-			anchorPoint = Vector2.new(0.5, 0.5),
-			color = UiKit.lighten(props.color, 0.35),
-			radius = 8,
-			stroke = false,
-			parent = iconHolder,
-		})
 		UiKit.makeLabel({
 			size = UDim2.fromScale(1, 1),
 			text = props.glyph or string.sub(props.label, 1, 1),
 			color = UiKit.Colors.TextOnColor,
-			textSize = 15,
+			textSize = 24,
 			textStroke = true,
-			parent = badge,
+			textStrokeThickness = 2.6,
+			parent = iconHolder,
 		})
 	end
 
-	UiKit.makeLabel({
+	local lbl = UiKit.makeLabel({
 		name = "TileLabel",
-		size = UDim2.new(1, -4, 0, 18),
-		position = UDim2.new(0.5, 0, 1, -6),
+		size = UDim2.new(1, 14, 0, 22),
+		position = UDim2.new(0.5, 0, 1, 2),
 		anchorPoint = Vector2.new(0.5, 1),
 		text = props.label,
 		color = UiKit.Colors.TextOnColor,
-		textSize = 12,
+		font = Enum.Font.GothamBlack,
+		textSize = 16,
 		textStroke = true,
+		textStrokeThickness = 2.8,
 		parent = tile,
 	})
+	lbl.ZIndex = tile.ZIndex + 5
 
 	local badgeLbl: TextLabel? = nil
 	if props.badgeText ~= nil then
 		local cornerBadge = UiKit.makeFrame({
 			name = "CornerBadge",
-			size = UDim2.fromOffset(36, 18),
-			position = UDim2.new(1, 4, 0, -5),
+			size = UDim2.fromOffset(38, 18),
+			position = UDim2.new(1, 5, 0, -5),
 			anchorPoint = Vector2.new(1, 0),
-			color = UiKit.Colors.PanelBg,
-			radius = 9,
-			strokeThickness = 2,
+			color = UiKit.Colors.Danger,
+			radius = 3,
+			strokeThickness = 2.2,
 			parent = tile,
 		})
-		cornerBadge.ZIndex = tile.ZIndex + 3
+		cornerBadge.ZIndex = tile.ZIndex + 6
 		badgeLbl = UiKit.makeLabel({
 			name = "BadgeLabel",
 			size = UDim2.fromScale(1, 1),
 			text = props.badgeText,
-			color = UiKit.Colors.TextMain,
-			font = Enum.Font.GothamBold,
-			textSize = 10,
+			color = UiKit.Colors.TextOnColor,
+			font = Enum.Font.GothamBlack,
+			textSize = 11,
+			textStroke = true,
+			textStrokeThickness = 1.6,
 			parent = cornerBadge,
 		})
 		if badgeLbl then
@@ -488,16 +700,16 @@ function UiKit.popToast(container: Frame, message: string, color: Color3?)
 	toast.Name = "Toast"
 	toast.Size = UDim2.fromOffset(0, 40)
 	toast.AutomaticSize = Enum.AutomaticSize.X
-	toast.BackgroundColor3 = UiKit.Colors.PanelBg
-	toast.BackgroundTransparency = 0.04
+	toast.BackgroundColor3 = Color3.fromRGB(48, 48, 54)
+	toast.BackgroundTransparency = 0.06
 	toast.BorderSizePixel = 0
 	toast.Parent = container
-	UiKit.addCorner(toast, 14)
-	local stroke = UiKit.addStroke(toast, 2.5, UiKit.Colors.Stroke)
+	UiKit.addCorner(toast, 3)
+	local stroke = UiKit.addStroke(toast, 2.8, UiKit.Colors.Stroke)
 
 	local sizeConstraint = Instance.new("UISizeConstraint")
-	sizeConstraint.MinSize = Vector2.new(220, 40)
-	sizeConstraint.MaxSize = Vector2.new(420, 46)
+	sizeConstraint.MinSize = Vector2.new(230, 40)
+	sizeConstraint.MaxSize = Vector2.new(440, 48)
 	sizeConstraint.Parent = toast
 
 	UiKit.addPadding(toast, 0, 14, 0, 10)
@@ -505,38 +717,41 @@ function UiKit.popToast(container: Frame, message: string, color: Color3?)
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
-	layout.Padding = UDim.new(0, 8)
+	layout.Padding = UDim.new(0, 10)
 	layout.Parent = toast
 
 	local bar = Instance.new("Frame")
 	bar.Name = "AccentBar"
-	bar.Size = UDim2.fromOffset(6, 22)
+	bar.Size = UDim2.fromOffset(8, 22)
 	bar.BackgroundColor3 = accent
 	bar.BorderSizePixel = 0
 	bar.Parent = toast
-	UiKit.addCorner(bar, 3)
+	UiKit.addCorner(bar, 2)
+	UiKit.addStroke(bar, 1.8, UiKit.Colors.Stroke)
 
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.fromOffset(0, 36)
 	lbl.AutomaticSize = Enum.AutomaticSize.X
 	lbl.BackgroundTransparency = 1
 	lbl.Text = message
-	lbl.TextColor3 = UiKit.Colors.TextMain
-	lbl.Font = Enum.Font.FredokaOne
+	lbl.TextColor3 = UiKit.Colors.TextOnColor
+	lbl.Font = Enum.Font.GothamBlack
 	lbl.TextSize = 15
 	lbl.TextTruncate = Enum.TextTruncate.AtEnd
 	lbl.Parent = toast
+	local txtStroke = UiKit.addStroke(lbl, 2, UiKit.Colors.Stroke, Enum.ApplyStrokeMode.Contextual)
 
 	local scale = Instance.new("UIScale")
 	scale.Scale = 0.85
 	scale.Parent = toast
-	TweenService:Create(scale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	TweenService:Create(scale, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 
 	task.delay(2.5, function()
 		if toast.Parent then
-			local info = TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			local info = TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 			local tw = TweenService:Create(toast, info, { BackgroundTransparency = 1 })
 			TweenService:Create(lbl, info, { TextTransparency = 1 }):Play()
+			TweenService:Create(txtStroke, info, { Transparency = 1 }):Play()
 			TweenService:Create(bar, info, { BackgroundTransparency = 1 }):Play()
 			TweenService:Create(stroke, info, { Transparency = 1 }):Play()
 			tw:Play()
@@ -546,6 +761,138 @@ function UiKit.popToast(container: Frame, message: string, color: Color3?)
 			end
 		end
 	end)
+end
+
+-- Crisp pure-Luau cartoon vector icons matching the reference stud-simulator artwork
+UiKit.Icons = {}
+
+local function iconPart(parent: Instance, size: UDim2, pos: UDim2, color: Color3, radius: number, rot: number?, strokeW: number?, zOffset: number?): Frame
+	local f = Instance.new("Frame")
+	f.Size = size
+	f.Position = pos
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.BackgroundColor3 = color
+	f.BorderSizePixel = 0
+	f.Rotation = rot or 0
+	if parent:IsA("GuiObject") then
+		f.ZIndex = parent.ZIndex + (zOffset or 1)
+	end
+	f.Parent = parent
+	if radius > 0 then
+		UiKit.addCorner(f, radius)
+	end
+	if (strokeW or 2) > 0 then
+		UiKit.addStroke(f, strokeW or 2, UiKit.Colors.Stroke)
+	end
+	return f
+end
+
+-- Rebirth: Dual pink & white circular arrows
+function UiKit.Icons.buildRebirth(holder: Frame)
+	local ring = iconPart(holder, UDim2.fromOffset(32, 32), UDim2.fromScale(0.5, 0.5), Color3.fromRGB(255, 76, 134), 16, 0, 2.5, 1)
+	local lowerHalf = iconPart(ring, UDim2.fromScale(1, 0.52), UDim2.fromScale(0.5, 0.74), Color3.fromRGB(245, 248, 255), 8, 0, 0, 1)
+	lowerHalf.ClipsDescendants = true
+	iconPart(ring, UDim2.fromOffset(14, 14), UDim2.fromScale(0.5, 0.5), Color3.fromRGB(72, 204, 255), 7, 0, 2, 2)
+	-- Arrowheads
+	iconPart(holder, UDim2.fromOffset(10, 10), UDim2.new(0.5, 13, 0.5, -6), Color3.fromRGB(255, 76, 134), 2, 45, 2, 3)
+	iconPart(holder, UDim2.fromOffset(10, 10), UDim2.new(0.5, -13, 0.5, 6), Color3.fromRGB(245, 248, 255), 2, 45, 2, 3)
+end
+
+-- Museum / Pedestal: Golden museum pedestal with glowing cyan gem
+function UiKit.Icons.buildMuseum(holder: Frame)
+	-- Pedestal base
+	iconPart(holder, UDim2.fromOffset(32, 8), UDim2.new(0.5, 0, 0.5, 14), Color3.fromRGB(238, 232, 218), 2, 0, 2, 1)
+	-- Pedestal pillar
+	iconPart(holder, UDim2.fromOffset(22, 14), UDim2.new(0.5, 0, 0.5, 5), Color3.fromRGB(255, 248, 234), 2, 0, 2, 2)
+	-- Glowing relic gem on top
+	iconPart(holder, UDim2.fromOffset(18, 18), UDim2.new(0.5, 0, 0.5, -10), Color3.fromRGB(64, 214, 255), 4, 45, 2.2, 3)
+	iconPart(holder, UDim2.fromOffset(7, 7), UDim2.new(0.5, -2, 0.5, -12), Color3.fromRGB(220, 252, 255), 2, 45, 0, 4)
+end
+
+-- Index: Angled blue hardcover book with white pages (matches reference Index icon!)
+function UiKit.Icons.buildIndex(holder: Frame)
+	-- White pages block underneath
+	iconPart(holder, UDim2.fromOffset(28, 24), UDim2.new(0.5, 2, 0.5, 4), Color3.fromRGB(245, 248, 255), 3, -24, 2.2, 1)
+	-- Blue front cover
+	local cover = iconPart(holder, UDim2.fromOffset(28, 22), UDim2.new(0.5, 0, 0.5, -2), Color3.fromRGB(48, 152, 255), 3, -24, 2.2, 2)
+	UiKit.addGradient(cover, Color3.fromRGB(92, 188, 255), Color3.fromRGB(24, 108, 232))
+	-- Bookmark tab
+	iconPart(holder, UDim2.fromOffset(6, 10), UDim2.new(0.5, -11, 0.5, 11), Color3.fromRGB(168, 222, 255), 1, -24, 1.8, 3)
+end
+
+-- Invite: Two cheerful orange-yellow Roblox friend faces (matches reference Invite icon!)
+function UiKit.Icons.buildInvite(holder: Frame)
+	-- Back face (top-right)
+	local backHead = iconPart(holder, UDim2.fromOffset(20, 20), UDim2.new(0.5, 10, 0.5, -6), Color3.fromRGB(255, 168, 28), 7, 10, 2.2, 1)
+	iconPart(backHead, UDim2.fromOffset(3, 4), UDim2.fromScale(0.38, 0.45), Color3.fromRGB(20, 20, 24), 2, 0, 0, 1)
+	iconPart(backHead, UDim2.fromOffset(3, 4), UDim2.fromScale(0.68, 0.45), Color3.fromRGB(20, 20, 24), 2, 0, 0, 1)
+	-- Front face (bottom-left)
+	local frontHead = iconPart(holder, UDim2.fromOffset(26, 26), UDim2.new(0.5, -5, 0.5, 3), Color3.fromRGB(255, 196, 38), 9, -6, 2.4, 2)
+	UiKit.addGradient(frontHead, Color3.fromRGB(255, 224, 62), Color3.fromRGB(248, 146, 18))
+	iconPart(frontHead, UDim2.fromOffset(5, 6), UDim2.fromScale(0.34, 0.46), Color3.fromRGB(16, 16, 20), 3, 0, 0, 1)
+	iconPart(frontHead, UDim2.fromOffset(5, 6), UDim2.fromScale(0.68, 0.46), Color3.fromRGB(16, 16, 20), 3, 0, 0, 1)
+	-- Eye shines
+	iconPart(frontHead, UDim2.fromOffset(2, 2), UDim2.fromScale(0.32, 0.40), Color3.new(1, 1, 1), 1, 0, 0, 2)
+	iconPart(frontHead, UDim2.fromOffset(2, 2), UDim2.fromScale(0.66, 0.40), Color3.new(1, 1, 1), 1, 0, 0, 2)
+	-- Smile
+	iconPart(frontHead, UDim2.fromOffset(8, 3), UDim2.fromScale(0.51, 0.72), Color3.fromRGB(145, 58, 12), 2, 0, 0, 1)
+end
+
+-- Shop: Vivid red shopping basket with handle (matches reference Shop icon & header!)
+function UiKit.Icons.buildShop(holder: Frame)
+	-- Handle bar
+	iconPart(holder, UDim2.fromOffset(20, 14), UDim2.new(0.5, 0, 0.5, -9), Color3.fromRGB(245, 245, 250), 4, 0, 2.4, 1)
+	iconPart(holder, UDim2.fromOffset(12, 8), UDim2.new(0.5, 0, 0.5, -8), Color3.fromRGB(220, 62, 180), 2, 0, 0, 2)
+	-- Basket body
+	local body = iconPart(holder, UDim2.fromOffset(30, 20), UDim2.new(0.5, 0, 0.5, 4), Color3.fromRGB(244, 58, 72), 3, -6, 2.4, 3)
+	UiKit.addGradient(body, Color3.fromRGB(255, 96, 108), Color3.fromRGB(204, 24, 42))
+	-- Basket top rim
+	iconPart(holder, UDim2.fromOffset(34, 6), UDim2.new(0.5, 0, 0.5, -5), Color3.fromRGB(255, 118, 126), 2, -6, 2, 4)
+end
+
+-- VIP: Golden crown with purple velvet dome (matches reference VIP icon!)
+function UiKit.Icons.buildVip(holder: Frame)
+	-- Purple velvet center dome
+	iconPart(holder, UDim2.fromOffset(22, 18), UDim2.new(0.5, 0, 0.5, -1), Color3.fromRGB(128, 38, 224), 8, 0, 2, 1)
+	-- Crown left, center, right spikes
+	iconPart(holder, UDim2.fromOffset(10, 20), UDim2.new(0.5, -12, 0.5, 0), Color3.fromRGB(255, 212, 24), 2, -16, 2.2, 2)
+	iconPart(holder, UDim2.fromOffset(12, 24), UDim2.new(0.5, 0, 0.5, -3), Color3.fromRGB(255, 226, 44), 2, 0, 2.2, 3)
+	iconPart(holder, UDim2.fromOffset(10, 20), UDim2.new(0.5, 12, 0.5, 0), Color3.fromRGB(255, 212, 24), 2, 16, 2.2, 2)
+	-- Crown base band
+	local band = iconPart(holder, UDim2.fromOffset(32, 11), UDim2.new(0.5, 0, 0.5, 10), Color3.fromRGB(255, 198, 20), 2, 0, 2.4, 4)
+	UiKit.addGradient(band, Color3.fromRGB(255, 232, 48), Color3.fromRGB(238, 148, 8))
+	-- Gem dot in center
+	iconPart(band, UDim2.fromOffset(6, 6), UDim2.fromScale(0.5, 0.5), Color3.fromRGB(168, 62, 255), 3, 0, 1.5, 1)
+end
+
+-- Cash Stack: Tilted green bills bundle with gold band (matches reference bottom-left $ icon!)
+function UiKit.Icons.buildCashStack(holder: Frame)
+	-- Lower stack depth
+	iconPart(holder, UDim2.fromOffset(32, 20), UDim2.new(0.5, 1, 0.5, 5), Color3.fromRGB(32, 148, 42), 3, -18, 2.4, 1)
+	-- Top crisp green bill
+	local bill = iconPart(holder, UDim2.fromOffset(32, 18), UDim2.new(0.5, 0, 0.5, -1), Color3.fromRGB(102, 236, 44), 3, -18, 2.4, 2)
+	UiKit.addGradient(bill, Color3.fromRGB(150, 255, 68), Color3.fromRGB(48, 198, 32))
+	-- Yellow-orange currency strap
+	iconPart(bill, UDim2.fromOffset(9, 18), UDim2.fromScale(0.5, 0.5), Color3.fromRGB(255, 208, 32), 1, 0, 1.8, 1)
+end
+
+-- Power Bolt: Golden-amber stylized power emblem for bottom-left Power HUD
+function UiKit.Icons.buildPowerBolt(holder: Frame)
+	iconPart(holder, UDim2.fromOffset(18, 18), UDim2.new(0.5, 0, 0.5, 0), Color3.fromRGB(255, 196, 24), 4, 45, 2.4, 1)
+	iconPart(holder, UDim2.fromOffset(8, 8), UDim2.new(0.5, 0, 0.5, 0), Color3.fromRGB(255, 248, 180), 2, 45, 0, 2)
+end
+
+-- Drill Bit icon (for Buy / BitShop header)
+function UiKit.Icons.buildDrillBit(holder: Frame)
+	iconPart(holder, UDim2.fromOffset(22, 10), UDim2.new(0.5, 0, 0.5, -9), Color3.fromRGB(255, 196, 42), 2, 0, 2.2, 2)
+	iconPart(holder, UDim2.fromOffset(16, 10), UDim2.new(0.5, 0, 0.5, 0), Color3.fromRGB(220, 230, 242), 2, 0, 2.2, 2)
+	iconPart(holder, UDim2.fromOffset(10, 10), UDim2.new(0.5, 0, 0.5, 9), Color3.fromRGB(162, 178, 198), 2, 45, 2.2, 1)
+end
+
+-- Upgrades arrow icon (for Upgrades / Quarry header)
+function UiKit.Icons.buildUpgrades(holder: Frame)
+	iconPart(holder, UDim2.fromOffset(12, 16), UDim2.new(0.5, 0, 0.5, 6), Color3.fromRGB(255, 232, 62), 2, 0, 2.2, 1)
+	iconPart(holder, UDim2.fromOffset(18, 18), UDim2.new(0.5, 0, 0.5, -5), Color3.fromRGB(255, 232, 62), 2, 45, 2.2, 2)
 end
 
 return UiKit
