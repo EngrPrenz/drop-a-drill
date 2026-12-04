@@ -331,10 +331,25 @@ local isDrilling = false
 local lastDrillFinishedAt = 0
 local wasOnStrip = false
 local modalCtrl: any = nil
+local isModalOpen = false
+local isOfflineModalOpen = false
 
 local autoBtn: TextButton = nil :: any
 local indexBadgeLbl: TextLabel? = nil
 local rebirthBadgeLbl: TextLabel? = nil
+
+local function syncHudVisibility()
+	local showHud = not isModalOpen and not isOfflineModalOpen and not isDrilling
+	quickNav.Visible = showHud
+	sideRail.Visible = showHud
+	statStack.Visible = showHud
+	bottomTray.Visible = showHud
+	trainPill.Visible = showHud and (clientState.isTraining == true)
+end
+
+local function isAnyWindowOpen(): boolean
+	return isModalOpen or isOfflineModalOpen or isDrilling
+end
 
 local function updateHud()
 	local profile = clientState.profile
@@ -384,7 +399,7 @@ local function updateHud()
 		end
 	end
 
-	trainPill.Visible = clientState.isTraining == true
+	trainPill.Visible = (not isAnyWindowOpen()) and (clientState.isTraining == true)
 	if clientState.isTraining then
 		local rigDef = GameConfig.RigsByTier[profile.rigTier] or GameConfig.RIG_TIERS[1]
 		local mult = DrillMath.getRebirthPowerMultiplier(profile.rebirths) * (if profile.passes.DoublePower then 2 else 1)
@@ -396,10 +411,16 @@ local function triggerDrillFlow(autoMode: boolean)
 	if isDrilling or not clientState.profile then
 		return
 	end
-	isDrilling = true
-	if modalCtrl and modalCtrl.isOpen() then
-		modalCtrl.close()
+	if isModalOpen or isOfflineModalOpen then
+		if autoMode then
+			return
+		end
+		if modalCtrl and modalCtrl.isOpen() then
+			modalCtrl.close()
+		end
 	end
+	isDrilling = true
+	syncHudVisibility()
 
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -426,6 +447,7 @@ local function triggerDrillFlow(autoMode: boolean)
 		end
 		lastDrillFinishedAt = os.clock()
 		isDrilling = false
+		syncHudVisibility()
 	end
 
 	local bitId = clientState.profile.equippedBitId or "rust_auger"
@@ -502,6 +524,10 @@ modalCtrl = Modals.createController(screenGui, {
 	end,
 	teleportPlot = function()
 		TrainAction:FireServer({ action = "TeleportPlot" })
+	end,
+	onModalVisibilityChanged = function(openState: boolean)
+		isModalOpen = openState
+		syncHudVisibility()
 	end,
 })
 
@@ -702,7 +728,7 @@ end)
 
 -- World ProximityPrompt routing
 ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, triggeredBy: Player)
-	if triggeredBy ~= player or not clientState.profile then
+	if triggeredBy ~= player or not clientState.profile or isAnyWindowOpen() then
 		return
 	end
 	local parent = prompt.Parent
@@ -791,7 +817,11 @@ StateSync.OnClientEvent:Connect(function(payload: any)
 
 	if not offlineShown and payload.offlineEarned and payload.offlineEarned > 0 then
 		offlineShown = true
+		isOfflineModalOpen = true
+		syncHudVisibility()
 		Modals.showOfflineWelcome(screenGui, payload.offlineEarned, payload.offlineSeconds or 0, function()
+			isOfflineModalOpen = false
+			syncHudVisibility()
 			TrainAction:FireServer({ action = "TeleportPlot" })
 		end)
 	end
@@ -838,7 +868,7 @@ RunService.Heartbeat:Connect(function()
 		end
 	end
 
-	if onLaunchZone and not wasOnStrip and not isDrilling and clientState.profile ~= nil and (os.clock() - lastDrillFinishedAt) > 0.45 then
+	if onLaunchZone and not wasOnStrip and not isAnyWindowOpen() and clientState.profile ~= nil and (os.clock() - lastDrillFinishedAt) > 0.45 then
 		wasOnStrip = true
 		task.spawn(triggerDrillFlow, false)
 	elseif not isDrilling then

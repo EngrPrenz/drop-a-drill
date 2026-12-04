@@ -75,6 +75,7 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, bitId: string): num
 		stroke = false,
 		parent = screenGui,
 	})
+	overlay.Active = true
 	overlay.ZIndex = 16
 
 	local card = UiKit.makeFrame({
@@ -522,6 +523,7 @@ function CutawayDirector.playPlunge(
 		stroke = false,
 		parent = screenGui,
 	})
+	modal.Active = true
 	modal.ZIndex = 16
 	local card = UiKit.makeFrame({
 		name = "RevealCard",
