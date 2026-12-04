@@ -445,6 +445,7 @@ local function triggerDrillFlow(autoMode: boolean)
 			hum.JumpPower = savedJumpPower :: number
 			hum.JumpHeight = savedJumpHeight :: number
 		end
+		CutawayDirector.restoreCamera()
 		lastDrillFinishedAt = os.clock()
 		isDrilling = false
 		syncHudVisibility()
