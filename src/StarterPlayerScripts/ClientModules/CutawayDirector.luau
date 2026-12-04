@@ -1,7 +1,9 @@
 --!strict
--- Handles the 1-tap Power Gauge minigame, cutaway Earth Column plunge camera + VFX,
--- and the 3D Find Reveal Card.
+-- Handles the right-side frameless Power Gauge minigame with camera pan,
+-- cutaway Earth Column plunge camera + VFX, and frameless silhouette RNG reveal
+-- with glowing golden-yellow sunburst aura.
 
+local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -17,6 +19,25 @@ local StratumSignController = require(script.Parent.StratumSignController)
 local CutawayDirector = {}
 
 local DECK_Y = GameConfig.TOTAL_COLUMN_HEIGHT
+local savedPreDrillCamType: Enum.CameraType? = nil
+local savedPreDrillCamCF: CFrame? = nil
+
+function CutawayDirector.restoreCamera()
+	local cam = Workspace.CurrentCamera
+	if not cam then
+		return
+	end
+	if savedPreDrillCamType ~= nil then
+		cam.CameraType = if savedPreDrillCamType == Enum.CameraType.Scriptable then Enum.CameraType.Custom else savedPreDrillCamType
+		if savedPreDrillCamCF then
+			cam.CFrame = savedPreDrillCamCF
+		end
+	elseif cam.CameraType == Enum.CameraType.Scriptable then
+		cam.CameraType = Enum.CameraType.Custom
+	end
+	savedPreDrillCamType = nil
+	savedPreDrillCamCF = nil
+end
 
 local function depthToWorldY(depthMeters: number): number
 	local topY = DECK_Y
@@ -63,187 +84,204 @@ local function sampleGaugeColor(dist: number): Color3
 	end
 end
 
-function CutawayDirector.runPowerGauge(screenGui: ScreenGui, bitId: string): number?
-	local bitDef = GameConfig.BitsById[bitId] or GameConfig.DRILL_BITS[1]
+function CutawayDirector.runPowerGauge(screenGui: ScreenGui, _bitId: string): number?
 	local sweetY = 0.14 + math.random() * 0.72
 
-	local overlay = UiKit.makeFrame({
-		name = "PowerGaugeOverlay",
-		size = UDim2.fromScale(1, 1),
-		color = Color3.new(0, 0, 0),
-		transparency = 0.62,
-		stroke = false,
-		parent = screenGui,
-	})
-	overlay.Active = true
-	overlay.ZIndex = 16
-
-	local card = UiKit.makeFrame({
-		name = "GaugeCard",
-		size = UDim2.fromOffset(368, 536),
-		position = UDim2.fromScale(0.5, 0.5),
-		anchorPoint = Vector2.new(0.5, 0.5),
-		color = UiKit.Colors.PanelBg,
-		transparency = 0.06,
-		radius = 3,
-		strokeThickness = 3.2,
-		parent = overlay,
-	})
-	card.ClipsDescendants = true
-
-	local cardScale = Instance.new("UIScale")
-	cardScale.Scale = 0.90
-	cardScale.Parent = card
-	TweenService:Create(cardScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-
-	local header = UiKit.makeFrame({
-		name = "Header",
-		size = UDim2.new(1, 0, 0, 52),
-		gradient = UiKit.Gradients.Orange,
-		stroke = false,
-		parent = card,
-	})
-	UiKit.makeFrame({
-		size = UDim2.new(1, 0, 0, 3),
-		position = UDim2.new(0, 0, 1, 0),
-		anchorPoint = Vector2.new(0, 1),
-		color = UiKit.Colors.Stroke,
-		stroke = false,
-		parent = header,
-	})
-
-	UiKit.makeLabel({
-		name = "TitleLabel",
-		size = UDim2.new(1, -64, 1, -2),
-		position = UDim2.fromOffset(14, 0),
-		text = "TIME YOUR DRILL!",
-		color = UiKit.Colors.TextOnColor,
-		textSize = 22,
-		alignX = Enum.TextXAlignment.Left,
-		textStroke = true,
-		textStrokeThickness = 2.6,
-		parent = header,
-	})
-
-	UiKit.makePill({
-		name = "BitPill",
-		height = 26,
-		position = UDim2.new(0.5, 0, 0, 62),
-		anchorPoint = Vector2.new(0.5, 0),
-		text = bitDef.name .. string.format("  •  x%.1f Luck", bitDef.luckMult),
-		color = UiKit.Colors.CardTint,
-		textColor = UiKit.Colors.TextOnColor,
-		strokeColor = UiKit.Colors.Stroke,
-		strokeThickness = 2.2,
-		dotColor = bitDef.color,
-		textSize = 12,
-		textStroke = true,
-		radius = 3,
-		paddingX = 12,
-		parent = card,
-	})
-
-	local trackBezel = UiKit.makeFrame({
-		name = "TrackBezel",
-		size = UDim2.fromOffset(82, 360),
-		position = UDim2.new(0.5, 0, 0, 98),
-		anchorPoint = Vector2.new(0.5, 0),
-		color = Color3.fromRGB(34, 34, 38),
-		radius = 3,
-		strokeThickness = 3,
-		parent = card,
-	})
-
-	local track = UiKit.makeFrame({
-		name = "Track",
-		size = UDim2.new(1, -12, 1, -12),
-		position = UDim2.fromOffset(6, 6),
-		color = Color3.new(1, 1, 1),
-		radius = 2,
-		stroke = false,
-		parent = trackBezel,
-	})
-	track:SetAttribute("SweetY", sweetY)
-
-	local keypoints: { ColorSequenceKeypoint } = {}
-	for step = 0, 10 do
-		local t = step / 10
-		table.insert(keypoints, ColorSequenceKeypoint.new(t, sampleGaugeColor(math.abs(t - sweetY))))
+	-- Smoothly pan camera to frame the player character on the left-center while meter sits on the right
+	local cam = Workspace.CurrentCamera
+	if cam then
+		if savedPreDrillCamType == nil then
+			savedPreDrillCamType = cam.CameraType
+			savedPreDrillCamCF = cam.CFrame
+		end
+		local player = Players.LocalPlayer
+		local char = player and player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if hrp then
+			cam.CameraType = Enum.CameraType.Scriptable
+			local pos = hrp.Position
+			local panCF = CFrame.lookAt(
+				pos + Vector3.new(-7.5, 5.2, -10.5),
+				pos + Vector3.new(2.2, 0.8, 3.5)
+			)
+			TweenService:Create(cam, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = panCF }):Play()
+		end
 	end
 
-	local grad = Instance.new("UIGradient")
-	grad.Rotation = 90
-	grad.Color = ColorSequence.new(keypoints)
-	grad.Parent = track
+	-- Invisible full-screen tap/click catcher (no dark dim overlay, no card background!)
+	local clickLayer = Instance.new("TextButton")
+	clickLayer.Name = "PowerGaugeOverlay"
+	clickLayer.Size = UDim2.fromScale(1, 1)
+	clickLayer.BackgroundTransparency = 1
+	clickLayer.Text = ""
+	clickLayer.AutoButtonColor = false
+	clickLayer.BorderSizePixel = 0
+	clickLayer.Modal = true
+	clickLayer.ZIndex = 16
+	clickLayer.Parent = screenGui
 
+	-- Right-side frameless meter container (ONLY the vertical meter + "Tap to Drill!")
+	local meterGroup = Instance.new("Frame")
+	meterGroup.Name = "RightMeterGroup"
+	meterGroup.Size = UDim2.fromOffset(170, 410)
+	meterGroup.Position = UDim2.new(1, -24, 0.5, 0)
+	meterGroup.AnchorPoint = Vector2.new(1, 0.5)
+	meterGroup.BackgroundTransparency = 1
+	meterGroup.ZIndex = 17
+	meterGroup.Parent = clickLayer
+
+	local meterScale = Instance.new("UIScale")
+	meterScale.Scale = 0.88
+	meterScale.Parent = meterGroup
+	TweenService:Create(meterScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+	-- Small X cancel button cleanly above the meter bar
+	local cancelBtn = UiKit.makeButton({
+		name = "CancelBtn",
+		size = UDim2.fromOffset(32, 32),
+		position = UDim2.new(0.5, 22, 0, 2),
+		anchorPoint = Vector2.new(0.5, 0),
+		text = "X",
+		gradient = UiKit.Gradients.Danger,
+		textSize = 18,
+		radius = 4,
+		strokeThickness = 2.6,
+		parent = meterGroup,
+	})
+	cancelBtn.ZIndex = 24
+
+	-- Vertical segmented stud meter bar (matching reference screenshot)
+	local barHeight = 316
+	local trackBezel = UiKit.makeFrame({
+		name = "TrackBezel",
+		size = UDim2.fromOffset(54, barHeight),
+		position = UDim2.new(0.5, 22, 0, 42),
+		anchorPoint = Vector2.new(0.5, 0),
+		color = Color3.fromRGB(224, 226, 232),
+		radius = 10,
+		strokeColor = UiKit.Colors.Stroke,
+		strokeThickness = 3.5,
+		parent = meterGroup,
+	})
+	trackBezel.ClipsDescendants = true
+	trackBezel.ZIndex = 18
+	trackBezel:SetAttribute("SweetY", sweetY)
+
+	-- Rising animated fill from the bottom of the bar (sits BELOW the green MAX zone & stud overlay so studs never squish!)
+	local fillBar = Instance.new("Frame")
+	fillBar.Name = "FillBar"
+	fillBar.Size = UDim2.fromScale(1, 0)
+	fillBar.Position = UDim2.fromScale(0, 1)
+	fillBar.AnchorPoint = Vector2.new(0, 1)
+	fillBar.BackgroundColor3 = GREEN_COLOR
+	fillBar.BorderSizePixel = 0
+	fillBar.ZIndex = 19
+	fillBar.Parent = trackBezel
+
+	-- Bright Green MAX sweet-spot zone ALWAYS visible on top of fillBar!
 	local sweetBand = UiKit.makeFrame({
 		name = "SweetSpotBand",
 		size = UDim2.new(1, 0, 0.11, 0),
 		position = UDim2.fromScale(0, sweetY),
 		anchorPoint = Vector2.new(0, 0.5),
-		color = Color3.new(1, 1, 1),
-		transparency = 0.72,
-		radius = 2,
+		color = Color3.fromRGB(58, 242, 74),
+		transparency = 0.08,
+		radius = 0,
 		stroke = false,
-		parent = track,
+		parent = trackBezel,
 	})
-	sweetBand.ZIndex = 2
+	sweetBand.ZIndex = 20
 
-	-- Dynamic MAX! target badge aligned to the randomized green zone
-	UiKit.makePill({
+	-- Crisp top & bottom boundary lines framing the Green MAX zone
+	local sweetTopLine = Instance.new("Frame")
+	sweetTopLine.Size = UDim2.new(1, 0, 0, 2)
+	sweetTopLine.Position = UDim2.fromScale(0, 0)
+	sweetTopLine.BackgroundColor3 = Color3.fromRGB(16, 98, 24)
+	sweetTopLine.BorderSizePixel = 0
+	sweetTopLine.ZIndex = 21
+	sweetTopLine.Parent = sweetBand
+
+	local sweetBotLine = Instance.new("Frame")
+	sweetBotLine.Size = UDim2.new(1, 0, 0, 2)
+	sweetBotLine.Position = UDim2.new(0, 0, 1, 0)
+	sweetBotLine.AnchorPoint = Vector2.new(0, 1)
+	sweetBotLine.BackgroundColor3 = Color3.fromRGB(16, 98, 24)
+	sweetBotLine.BorderSizePixel = 0
+	sweetBotLine.ZIndex = 21
+	sweetBotLine.Parent = sweetBand
+
+	-- Single crisp static stud pattern overlaid across the whole bar (never squishes!)
+	UiKit.addStudPattern(trackBezel, 3, 14, 21)
+
+	-- 4 crisp horizontal black divider lines creating 5 classic segments
+	for seg = 1, 4 do
+		local div = Instance.new("Frame")
+		div.Name = "Segment_" .. seg
+		div.Size = UDim2.new(1, 0, 0, 3)
+		div.Position = UDim2.fromScale(0, seg / 5)
+		div.AnchorPoint = Vector2.new(0, 0.5)
+		div.BackgroundColor3 = UiKit.Colors.Stroke
+		div.BorderSizePixel = 0
+		div.ZIndex = 22
+		div.Parent = trackBezel
+	end
+
+	-- White horizontal needle indicator spanning across the bar
+	local needleHolder = Instance.new("Frame")
+	needleHolder.Name = "NeedleHolder"
+	needleHolder.Size = UDim2.fromOffset(54, barHeight)
+	needleHolder.Position = UDim2.new(0.5, 22, 0, 42)
+	needleHolder.AnchorPoint = Vector2.new(0.5, 0)
+	needleHolder.BackgroundTransparency = 1
+	needleHolder.ZIndex = 23
+	needleHolder.Parent = meterGroup
+
+	local marker = UiKit.makeFrame({
+		name = "Needle",
+		size = UDim2.new(1, 16, 0, 11),
+		position = UDim2.new(0.5, 0, 1, 0),
+		anchorPoint = Vector2.new(0.5, 0.5),
+		color = Color3.new(1, 1, 1),
+		radius = 3,
+		strokeThickness = 2.8,
+		parent = needleHolder,
+	})
+	marker.ZIndex = 24
+
+	-- Dynamic MAX! pointer tag on the LEFT side of the right-edge meter (spaced cleanly clear of needle)
+	local maxPill = UiKit.makePill({
 		name = "MaxZoneLabel",
-		height = 24,
-		position = UDim2.new(0.5, 48, 0, 104 + sweetY * 348),
-		anchorPoint = Vector2.new(0, 0.5),
-		text = "◄ MAX!",
+		height = 26,
+		position = UDim2.new(0.5, -22, 0, 42 + sweetY * barHeight),
+		anchorPoint = Vector2.new(1, 0.5),
+		text = "MAX! ►",
 		color = UiKit.Colors.CashDark,
 		textColor = UiKit.Colors.TextOnColor,
 		strokeColor = UiKit.Colors.Stroke,
-		strokeThickness = 2.2,
+		strokeThickness = 2.4,
 		textSize = 13,
 		textStroke = true,
 		radius = 3,
 		paddingX = 8,
-		parent = card,
+		parent = meterGroup,
 	})
+	maxPill.ZIndex = 25
 
-	local marker = UiKit.makeFrame({
-		name = "Needle",
-		size = UDim2.new(1, 24, 0, 14),
-		position = UDim2.new(0.5, 0, 1, 0),
-		anchorPoint = Vector2.new(0.5, 0.5),
-		color = Color3.new(1, 1, 1),
-		radius = 2,
-		strokeThickness = 2.8,
-		parent = track,
+	-- Bold outlined "Tap to Drill!" label directly below the bar
+	local tapPrompt = UiKit.makeLabel({
+		name = "TapPromptLabel",
+		size = UDim2.new(1, 20, 0, 34),
+		position = UDim2.new(0.5, 22, 0, 42 + barHeight + 10),
+		anchorPoint = Vector2.new(0.5, 0),
+		text = "Tap to Drill!",
+		color = UiKit.Colors.TextOnColor,
+		font = Enum.Font.GothamBlack,
+		textSize = 22,
+		textStroke = true,
+		textStrokeThickness = 3,
+		parent = meterGroup,
 	})
-	marker.ZIndex = 5
-
-	local tapBtn = UiKit.makeButton({
-		name = "TapLaunchBtn",
-		size = UDim2.fromOffset(268, 48),
-		position = UDim2.new(0.5, 0, 1, -16),
-		anchorPoint = Vector2.new(0.5, 1),
-		text = "DRILL NOW! [SPACE]",
-		gradient = UiKit.Gradients.Green,
-		textSize = 18,
-		radius = 3,
-		strokeThickness = 3,
-		parent = card,
-	})
-
-	local cancelBtn = UiKit.makeButton({
-		name = "CancelBtn",
-		size = UDim2.fromOffset(48, 48),
-		position = UDim2.new(1, -1, 0, 1),
-		anchorPoint = Vector2.new(1, 0),
-		text = "X",
-		gradient = UiKit.Gradients.Danger,
-		textSize = 24,
-		radius = 0,
-		strokeThickness = 2.8,
-		parent = header,
-	})
+	tapPrompt.ZIndex = 22
 
 	local resolved = false
 	local resultScore: number? = nil
@@ -274,11 +312,13 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, bitId: string): num
 		local phase = if cycle <= 1 then cycle else (2 - cycle)
 		local needleY = 1 - phase
 		marker.Position = UDim2.new(0.5, 0, needleY, 0)
+		fillBar.Size = UDim2.fromScale(1, phase)
 		local dist = math.abs(needleY - sweetY)
+		fillBar.BackgroundColor3 = sampleGaugeColor(dist)
 		currentScore = if dist <= 0.055 then 1.0 else math.clamp(1 - ((dist - 0.055) / 0.52), 0, 1)
 	end)
 
-	tapBtn.Activated:Connect(function()
+	clickLayer.Activated:Connect(function()
 		finish(currentScore)
 	end)
 
@@ -290,7 +330,7 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, bitId: string): num
 		if gp then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.Space or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		if input.KeyCode == Enum.KeyCode.Space then
 			finish(currentScore)
 		elseif input.KeyCode == Enum.KeyCode.Escape then
 			finish(nil)
@@ -301,7 +341,10 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, bitId: string): num
 		task.wait()
 	end
 
-	overlay:Destroy()
+	clickLayer:Destroy()
+	if resultScore == nil then
+		CutawayDirector.restoreCamera()
+	end
 	return resultScore
 end
 
@@ -317,19 +360,23 @@ function CutawayDirector.playPlunge(
 	local sharedSite = world and world:FindFirstChild("SharedDrillSite")
 	local column = sharedSite and sharedSite:FindFirstChild("EarthColumn")
 	if not column then
+		CutawayDirector.restoreCamera()
 		return
 	end
 
 	local topPart = column:FindFirstChild("Stratum_Topsoil") :: BasePart?
 	if not topPart then
+		CutawayDirector.restoreCamera()
 		return
 	end
 	local colX = if type(launchX) == "number" then math.clamp(launchX, -185, 185) else ((plotIndex - 3.5) * 30)
 	local frontZ = topPart.Position.Z + topPart.Size.Z * 0.5 + 2.4
 
 	local cam = Workspace.CurrentCamera
-	local oldType = cam.CameraType
-	local oldCF = cam.CFrame
+	if savedPreDrillCamType == nil then
+		savedPreDrillCamType = cam.CameraType
+		savedPreDrillCamCF = cam.CFrame
+	end
 	cam.CameraType = Enum.CameraType.Scriptable
 
 	-- Spawn visual spinning drill on front cutaway face
@@ -350,11 +397,11 @@ function CutawayDirector.playPlunge(
 	sparks.Color = ColorSequence.new(Color3.fromRGB(255, 195, 95))
 	sparks.Parent = primary
 
-	-- Floating HUD banner during plunge (positioned below Top QuickNav)
+	-- Floating HUD banner during plunge
 	local banner = UiKit.makeFrame({
 		name = "PlungeBanner",
 		size = UDim2.fromOffset(400, 96),
-		position = UDim2.new(0.5, 0, 0, 76),
+		position = UDim2.new(0.5, 0, 0, 20),
 		anchorPoint = Vector2.new(0.5, 0),
 		color = UiKit.Colors.PanelBg,
 		transparency = 0.12,
@@ -507,7 +554,10 @@ function CutawayDirector.playPlunge(
 	depthRail:Destroy()
 	drillModel:Destroy()
 
-	-- Show Dramatic Real-Time RNG Reveal
+	-- =========================================================================
+	-- FRAMELESS SILHOUETTE RNG REVEAL + GLOWING YELLOW SUNBURST BACKGROUND
+	-- (No card background, no viewport box!)
+	-- =========================================================================
 	local findInst = plungeData.find
 	local findDef = GameConfig.FindsById[findInst.findId]
 	local mutDef = GameConfig.MUTATIONS[findInst.mutationId] or GameConfig.MUTATIONS.Normal
@@ -515,80 +565,177 @@ function CutawayDirector.playPlunge(
 	local baseOneIn = plungeData.oneIn or DrillMath.computeBaseOneIn(findInst.findId, findInst.mutationId)
 	local effOneIn = plungeData.effectiveOneIn or baseOneIn
 
-	local modal = UiKit.makeFrame({
-		name = "RevealModal",
-		size = UDim2.fromScale(1, 1),
-		color = Color3.new(0, 0, 0),
-		transparency = 0.52,
-		stroke = false,
-		parent = screenGui,
-	})
+	local modal = Instance.new("TextButton")
+	modal.Name = "RevealModal"
+	modal.Size = UDim2.fromScale(1, 1)
+	modal.BackgroundTransparency = 1
+	modal.Text = ""
+	modal.AutoButtonColor = false
+	modal.BorderSizePixel = 0
 	modal.Active = true
+	modal.Modal = true
 	modal.ZIndex = 16
-	local card = UiKit.makeFrame({
-		name = "RevealCard",
-		size = UDim2.fromOffset(416, 542),
+	modal.Parent = screenGui
+
+	-- Centered transparent vertical stack (auto-scales to viewport height so elements NEVER overlap!)
+	local stage = Instance.new("Frame")
+	stage.Name = "RevealStage"
+	stage.Size = UDim2.fromOffset(520, 500)
+	stage.Position = UDim2.fromScale(0.5, 0.5)
+	stage.AnchorPoint = Vector2.new(0.5, 0.5)
+	stage.BackgroundTransparency = 1
+	stage.BorderSizePixel = 0
+	stage.ZIndex = 17
+	stage.Parent = modal
+
+	local stageFitScale = Instance.new("UIScale")
+	stageFitScale.Scale = math.clamp((screenGui.AbsoluteSize.Y - 24) / 520, 0.62, 1.0)
+	stageFitScale.Parent = stage
+
+	local stageLayout = Instance.new("UIListLayout")
+	stageLayout.FillDirection = Enum.FillDirection.Vertical
+	stageLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	stageLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	stageLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	stageLayout.Padding = UDim.new(0, 6)
+	stageLayout.Parent = stage
+
+	-- 1. Floating top banner text (hidden during silhouette-only roll)
+	local headerLbl = UiKit.makeLabel({
+		name = "HeaderLabel",
+		size = UDim2.fromOffset(480, 36),
+		text = "",
+		color = UiKit.Colors.Gold,
+		font = Enum.Font.GothamBlack,
+		textSize = 30,
+		textStroke = true,
+		textStrokeThickness = 3.2,
+		parent = stage,
+	})
+	headerLbl.LayoutOrder = 1
+	headerLbl.Visible = false
+	headerLbl.ZIndex = 24
+
+	-- 2. Center artifact slot holding the glowing yellow sunburst + transparent 3D viewport
+	local artSlot = Instance.new("Frame")
+	artSlot.Name = "ArtifactSlot"
+	artSlot.Size = UDim2.fromOffset(300, 260)
+	artSlot.BackgroundTransparency = 1
+	artSlot.BorderSizePixel = 0
+	artSlot.ClipsDescendants = false
+	artSlot.LayoutOrder = 2
+	artSlot.ZIndex = 18
+	artSlot.Parent = stage
+
+	-- Glowing Golden-Yellow Sunburst & Concentric Halo Aura behind the artifact
+	local glowAnchor = Instance.new("Frame")
+	glowAnchor.Name = "YellowGlowAura"
+	glowAnchor.Size = UDim2.fromOffset(360, 360)
+	glowAnchor.Position = UDim2.fromScale(0.5, 0.5)
+	glowAnchor.AnchorPoint = Vector2.new(0.5, 0.5)
+	glowAnchor.BackgroundTransparency = 1
+	glowAnchor.ZIndex = 17
+	glowAnchor.Parent = artSlot
+
+	local glowPulseScale = Instance.new("UIScale")
+	glowPulseScale.Scale = 1
+	glowPulseScale.Parent = glowAnchor
+
+	local haloOuter = UiKit.makeFrame({
+		name = "HaloOuter",
+		size = UDim2.fromOffset(350, 350),
 		position = UDim2.fromScale(0.5, 0.5),
 		anchorPoint = Vector2.new(0.5, 0.5),
-		color = UiKit.Colors.PanelBg,
-		transparency = 0.06,
-		radius = 3,
+		color = Color3.fromRGB(255, 212, 32),
+		transparency = 0.80,
+		radius = 175,
 		stroke = false,
-		parent = modal,
+		parent = glowAnchor,
 	})
-	local cardStroke = UiKit.addStroke(card, 3.5, UiKit.Colors.Stroke)
-	local cardScale = Instance.new("UIScale")
-	cardScale.Scale = 1
-	cardScale.Parent = card
+	haloOuter.ZIndex = 17
 
-	local headerLbl = UiKit.makeLabel({
-		size = UDim2.new(1, -24, 0, 32),
-		position = UDim2.fromOffset(12, 14),
-		text = "ROLLING ARTIFACT RNG...",
-		color = UiKit.Colors.Gold,
-		textSize = 24,
-		textStroke = true,
-		textStrokeThickness = 2.6,
-		parent = card,
-	})
-
-	UiKit.makeLabel({
-		size = UDim2.new(1, -24, 0, 20),
-		position = UDim2.fromOffset(12, 46),
-		text = string.format("Depth: %dm   •   Luck x%.1f", targetDepth, plungeData.effectiveLuck or 1),
-		color = UiKit.Colors.TextMuted,
-		font = Enum.Font.GothamBold,
-		textSize = 13,
-		parent = card,
-	})
-
-	-- Radiant glow frame behind ViewportFrame
-	local glowFrame = UiKit.makeFrame({
-		name = "GlowFrame",
-		size = UDim2.fromOffset(244, 198),
-		position = UDim2.new(0.5, 0, 0, 72),
-		anchorPoint = Vector2.new(0.5, 0),
-		color = UiKit.Colors.Accent,
-		transparency = 0.55,
-		radius = 3,
+	local haloMid = UiKit.makeFrame({
+		name = "HaloMid",
+		size = UDim2.fromOffset(260, 260),
+		position = UDim2.fromScale(0.5, 0.5),
+		anchorPoint = Vector2.new(0.5, 0.5),
+		color = Color3.fromRGB(255, 232, 68),
+		transparency = 0.58,
+		radius = 130,
 		stroke = false,
-		parent = card,
+		parent = glowAnchor,
 	})
+	haloMid.ZIndex = 18
 
-	-- 3D ViewportFrame preview of rolling / unearthed Find
+	local haloCore = UiKit.makeFrame({
+		name = "HaloCore",
+		size = UDim2.fromOffset(175, 175),
+		position = UDim2.fromScale(0.5, 0.5),
+		anchorPoint = Vector2.new(0.5, 0.5),
+		color = Color3.fromRGB(255, 248, 148),
+		transparency = 0.28,
+		radius = 88,
+		stroke = false,
+		parent = glowAnchor,
+	})
+	haloCore.ZIndex = 19
+
+	local raysHolder = Instance.new("Frame")
+	raysHolder.Name = "SunburstRays"
+	raysHolder.Size = UDim2.fromScale(1, 1)
+	raysHolder.Position = UDim2.fromScale(0.5, 0.5)
+	raysHolder.AnchorPoint = Vector2.new(0.5, 0.5)
+	raysHolder.BackgroundTransparency = 1
+	raysHolder.ZIndex = 18
+	raysHolder.Parent = glowAnchor
+
+	local RAY_COUNT = 12
+	for r = 1, RAY_COUNT do
+		local ray = Instance.new("Frame")
+		ray.Name = "Ray_" .. r
+		ray.Size = UDim2.fromOffset(22, 330)
+		ray.Position = UDim2.fromScale(0.5, 0.5)
+		ray.AnchorPoint = Vector2.new(0.5, 0.5)
+		ray.Rotation = (r - 1) * (180 / RAY_COUNT)
+		ray.BackgroundColor3 = Color3.fromRGB(255, 236, 86)
+		ray.BackgroundTransparency = 0.52
+		ray.BorderSizePixel = 0
+		ray.ZIndex = 18
+		ray.Parent = raysHolder
+
+		local rayGrad = Instance.new("UIGradient")
+		rayGrad.Rotation = 90
+		rayGrad.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.25, 0.45),
+			NumberSequenceKeypoint.new(0.5, 0.15),
+			NumberSequenceKeypoint.new(0.75, 0.45),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		rayGrad.Parent = ray
+	end
+
+	-- Completely transparent 3D ViewportFrame (NO box background, NO border!)
 	local vp = Instance.new("ViewportFrame")
-	vp.Size = UDim2.fromOffset(230, 184)
-	vp.Position = UDim2.new(0.5, 0, 0, 79)
-	vp.AnchorPoint = Vector2.new(0.5, 0)
-	vp.BackgroundColor3 = Color3.fromRGB(48, 50, 56)
+	vp.Name = "ArtifactViewport"
+	vp.Size = UDim2.fromOffset(270, 250)
+	vp.Position = UDim2.fromScale(0.5, 0.5)
+	vp.AnchorPoint = Vector2.new(0.5, 0.5)
+	vp.BackgroundTransparency = 1
+	vp.BorderSizePixel = 0
 	vp.Ambient = Color3.fromRGB(205, 208, 215)
 	vp.LightColor = Color3.fromRGB(255, 252, 244)
-	vp.Parent = card
-	UiKit.addCorner(vp, 3)
-	local vpStroke = UiKit.addStroke(vp, 3, UiKit.Colors.Stroke)
+	-- Pure black silhouette during RNG rolling!
+	vp.ImageColor3 = Color3.new(0, 0, 0)
+	vp.ZIndex = 22
+	vp.Parent = artSlot
+
+	local vpScale = Instance.new("UIScale")
+	vpScale.Scale = 1
+	vpScale.Parent = vp
 
 	local vpCam = Instance.new("Camera")
-	vpCam.FieldOfView = 55
+	vpCam.FieldOfView = 45
 	vpCam.CFrame = CFrame.lookAt(Vector3.new(0, 1.45, -2.95), Vector3.new(0, 0.95, 0))
 	vpCam.Parent = vp
 	vp.CurrentCamera = vpCam
@@ -597,100 +744,98 @@ function CutawayDirector.playPlunge(
 	local previewBasePivot = CFrame.new()
 	local previewSpinAngle = 0
 	local function setPreviewModel(fId: string, mId: string)
-		if previewModel then
-			previewModel:Destroy()
-			previewModel = nil
+		if (ModelFactory :: any).frameModelInViewport then
+			local m, _, basePivot = (ModelFactory :: any).frameModelInViewport(vp, fId, mId, previewSpinAngle)
+			previewBasePivot = basePivot
+			previewModel = m
+		else
+			if previewModel then
+				previewModel:Destroy()
+				previewModel = nil
+			end
+			local m = ModelFactory.buildFindModel(fId, mId, CFrame.new())
+			m.Parent = vp
+			previewBasePivot = m:GetPivot()
+			m:PivotTo(CFrame.Angles(0, previewSpinAngle, 0) * previewBasePivot)
+			previewModel = m
 		end
-		local m = ModelFactory.buildFindModel(fId, mId, CFrame.new())
-		m.Parent = vp
-		previewBasePivot = m:GetPivot()
-		m:PivotTo(CFrame.Angles(0, previewSpinAngle, 0) * previewBasePivot)
-		previewModel = m
 	end
 
+	local glowElapsed = 0
 	local rotConn = RunService.RenderStepped:Connect(function(dt: number)
+		glowElapsed += dt
+		raysHolder.Rotation = (raysHolder.Rotation + dt * 28) % 360
+		glowPulseScale.Scale = 1 + math.sin(glowElapsed * 4.5) * 0.045
 		if previewModel and previewModel.Parent then
-			previewSpinAngle += dt * 1.8
+			previewSpinAngle += dt * 1.9
 			previewModel:PivotTo(CFrame.Angles(0, previewSpinAngle, 0) * previewBasePivot)
 		end
 	end)
 
+	-- 3. Floating Artifact Name
 	local nameLbl = UiKit.makeLabel({
-		size = UDim2.new(1, -24, 0, 32),
-		position = UDim2.fromOffset(12, 272),
-		text = "...",
+		name = "FindNameLabel",
+		size = UDim2.fromOffset(480, 34),
+		text = "",
 		color = UiKit.Colors.TextOnColor,
-		textSize = 24,
+		font = Enum.Font.GothamBlack,
+		textSize = 28,
 		textStroke = true,
-		textStrokeThickness = 2.6,
-		parent = card,
+		textStrokeThickness = 3,
+		parent = stage,
 	})
+	nameLbl.LayoutOrder = 3
+	nameLbl.Visible = false
+	nameLbl.ZIndex = 24
 
+	-- 4. Floating Rarity Pill
 	local rarityPill = UiKit.makeFrame({
 		name = "RarityPill",
-		size = UDim2.fromOffset(324, 32),
-		position = UDim2.new(0.5, 0, 0, 308),
-		anchorPoint = Vector2.new(0.5, 0),
+		size = UDim2.fromOffset(340, 32),
 		color = UiKit.Colors.Accent,
 		radius = 3,
 		stroke = false,
 		gloss = true,
-		parent = card,
+		parent = stage,
 	})
-	local rarityStroke = UiKit.addStroke(rarityPill, 2.5, UiKit.Colors.Stroke)
+	rarityPill.LayoutOrder = 4
+	rarityPill.Visible = false
+	rarityPill.ZIndex = 24
+	local rarityStroke = UiKit.addStroke(rarityPill, 2.8, UiKit.Colors.Stroke)
 	local rarityPillLbl = UiKit.makeLabel({
 		size = UDim2.new(1, -12, 1, 0),
 		position = UDim2.fromOffset(6, 0),
-		text = "ROLLING...",
+		text = "",
 		color = UiKit.Colors.TextOnColor,
 		font = Enum.Font.GothamBlack,
 		textSize = 14,
 		textStroke = true,
-		textStrokeThickness = 2,
+		textStrokeThickness = 2.2,
 		parent = rarityPill,
 	})
-
-	local mutStripLbl = UiKit.makeLabel({
-		size = UDim2.new(1, -24, 0, 22),
-		position = UDim2.fromOffset(12, 346),
-		text = "Mutation Roll: ...",
-		color = UiKit.Colors.TextMuted,
-		font = Enum.Font.GothamBold,
-		textSize = 13,
-		parent = card,
-	})
+	rarityPillLbl.ZIndex = 25
 
 	local rebirthMult = plungeData.rebirthMult or 1
 	local mutMult = plungeData.mutationMult or mutDef.cashMult
 	local totalMult = plungeData.totalMult or (mutMult * rebirthMult)
 
-	local multLbl = UiKit.makeLabel({
-		name = "ItemMultLabel",
-		size = UDim2.new(1, -24, 0, 22),
-		position = UDim2.fromOffset(12, 370),
-		text = "Item Multiplier: x1.0",
-		color = UiKit.Colors.Gold,
-		font = Enum.Font.GothamBlack,
-		textSize = 14,
-		textStroke = true,
-		textStrokeThickness = 1.8,
-		parent = card,
-	})
-
+	-- 5. Floating Metrics Line (cleanly ABOVE the buttons, zero overlap!)
 	local metricsLbl = UiKit.makeLabel({
 		name = "MetricsLabel",
-		size = UDim2.new(1, -24, 0, 24),
-		position = UDim2.fromOffset(12, 394),
+		size = UDim2.fromOffset(480, 26),
 		text = "",
 		color = UiKit.Colors.Cash,
 		font = Enum.Font.GothamBlack,
-		textSize = 17,
+		textSize = 18,
 		textStroke = true,
-		textStrokeThickness = 2.2,
-		parent = card,
+		textStrokeThickness = 2.4,
+		parent = stage,
 	})
+	metricsLbl.LayoutOrder = 5
+	metricsLbl.Visible = false
+	metricsLbl.ZIndex = 24
 
-	-- Stage A: Build RNG Roulette sequence
+	-- Stage A: Build RNG Roulette sequence (pure black silhouette over glowing yellow aura!)
 	local pool: { string } = {}
 	if type(plungeData.rollPool) == "table" and #plungeData.rollPool > 0 then
 		for _, id in ipairs(plungeData.rollPool) do
@@ -731,29 +876,14 @@ function CutawayDirector.playPlunge(
 	for i, entry in ipairs(tickSequence) do
 		local tDef = GameConfig.FindsById[entry.findId] or GameConfig.FINDS[1]
 		local tMut = GameConfig.MUTATIONS[entry.mutId] or GameConfig.MUTATIONS.Normal
-		local tRar = GameConfig.RARITIES[tDef.rarity] or GameConfig.RARITIES.Common
-		local tOneIn = DrillMath.computeBaseOneIn(tDef.id, tMut.id)
-		local displayCol = if tMut.id ~= "Normal" then tMut.color else tRar.color
 
 		setPreviewModel(tDef.id, tMut.id)
-		local tPrefix = if tMut.id ~= "Normal" then ("[" .. tMut.name .. "] ") else ""
-		nameLbl.Text = tPrefix .. tDef.name
-		nameLbl.TextColor3 = if tMut.id == "Normal" then UiKit.Colors.TextOnColor else tMut.color
-
-		rarityPill.BackgroundColor3 = tRar.color
-		rarityPillLbl.Text = string.format("%s  •  %s", string.upper(tRar.name), DrillMath.formatOneIn(tOneIn))
-		rarityStroke.Color = UiKit.Colors.Stroke
-		vpStroke.Color = displayCol
-		cardStroke.Color = displayCol
-		glowFrame.BackgroundColor3 = displayCol
-		mutStripLbl.Text = "Mutation Roll: " .. tMut.name
-		mutStripLbl.TextColor3 = if tMut.id == "Normal" then UiKit.Colors.TextMuted else tMut.color
-		multLbl.Text = string.format("Item Multiplier: %s (%s)", DrillMath.formatMultiplier(tMut.cashMult * rebirthMult), tMut.name)
-		multLbl.TextColor3 = if tMut.id == "Normal" then UiKit.Colors.Gold else tMut.color
+		-- Pure black silhouette during RNG rolling ticks
+		vp.ImageColor3 = Color3.new(0, 0, 0)
 
 		if i < totalTicks then
-			cardScale.Scale = 1.07
-			TweenService:Create(cardScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+			vpScale.Scale = 1.12
+			TweenService:Create(vpScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
 			local progress = (i - 1) / math.max(1, totalTicks - 2)
 			local delaySec = if autoMode
 				then (0.05 + 0.09 * (progress ^ 2))
@@ -762,18 +892,17 @@ function CutawayDirector.playPlunge(
 		end
 	end
 
-	-- Stage B: Impact Climax & Final Reveal
-	local winCol = if findInst.mutationId ~= "Normal" then mutDef.color else rarityDef.color
+	-- Stage B: Impact Climax & Silhouette -> Full-Color Reveal over Glowing Yellow Sunburst!
 	local impactFlash = UiKit.makeFrame({
 		name = "ImpactFlash",
 		size = UDim2.fromScale(1, 1),
-		color = winCol,
-		transparency = 0.15,
+		color = Color3.fromRGB(255, 240, 110),
+		transparency = 0.22,
 		stroke = false,
 		parent = modal,
 	})
-	impactFlash.ZIndex = 10
-	local flashTween = TweenService:Create(impactFlash, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 })
+	impactFlash.ZIndex = 30
+	local flashTween = TweenService:Create(impactFlash, TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 })
 	flashTween:Play()
 	flashTween.Completed:Connect(function()
 		if impactFlash.Parent then
@@ -781,69 +910,60 @@ function CutawayDirector.playPlunge(
 		end
 	end)
 
-	cardScale.Scale = 1.28
-	TweenService:Create(cardScale, TweenInfo.new(0.38, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+	-- Reveal silhouette into full color + punchy pop
+	TweenService:Create(vp, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { ImageColor3 = Color3.new(1, 1, 1) }):Play()
+	vpScale.Scale = 1.32
+	TweenService:Create(vpScale, TweenInfo.new(0.38, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
 
-	local isHighTier = findInst.mutationId ~= "Normal"
-		or (findDef ~= nil and (findDef.rarity == "Rare" or findDef.rarity == "Epic" or findDef.rarity == "Legendary" or findDef.rarity == "Mythic"))
-	if isHighTier then
-		for s = 1, 14 do
-			local angle = (s / 14) * math.pi * 2
-			local spark = UiKit.makeFrame({
-				name = "RevealSpark",
-				size = UDim2.fromOffset(10, 10),
-				position = UDim2.new(0.5, 0, 0, 176),
-				anchorPoint = Vector2.new(0.5, 0.5),
-				color = winCol,
-				radius = 5,
-				stroke = false,
-				parent = card,
-			})
-			spark.ZIndex = 6
-			local dist = 125 + (s % 3) * 35
-			local targetPos = UDim2.new(0.5, math.cos(angle) * dist, 0, 176 + math.sin(angle) * dist)
-			local stw = TweenService:Create(spark, TweenInfo.new(0.55, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), {
-				Position = targetPos,
-				BackgroundTransparency = 1,
-				Size = UDim2.fromOffset(4, 4),
-			})
-			stw:Play()
-			stw.Completed:Connect(function()
-				if spark.Parent then
-					spark:Destroy()
-				end
-			end)
-		end
+	-- Golden-yellow radial burst sparkles behind the unveiled artifact (parented to artSlot so UIListLayout ignores them!)
+	for s = 1, 16 do
+		local angle = (s / 16) * math.pi * 2
+		local spark = UiKit.makeFrame({
+			name = "RevealSpark",
+			size = UDim2.fromOffset(12, 12),
+			position = UDim2.fromScale(0.5, 0.5),
+			anchorPoint = Vector2.new(0.5, 0.5),
+			color = if s % 2 == 0 then Color3.fromRGB(255, 242, 92) else Color3.fromRGB(255, 204, 28),
+			radius = 6,
+			stroke = false,
+			parent = artSlot,
+		})
+		spark.ZIndex = 23
+		local dist = 145 + (s % 3) * 35
+		local targetPos = UDim2.new(0.5, math.cos(angle) * dist, 0.5, math.sin(angle) * dist)
+		local stw = TweenService:Create(spark, TweenInfo.new(0.55, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), {
+			Position = targetPos,
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(4, 4),
+		})
+		stw:Play()
+		stw.Completed:Connect(function()
+			if spark.Parent then
+				spark:Destroy()
+			end
+		end)
 	end
 
+	headerLbl.Visible = true
 	headerLbl.Text = if plungeData.isNewDiscovery then "NEW DISCOVERY!" else "EXCAVATED!"
 	headerLbl.TextColor3 = if plungeData.isNewDiscovery then UiKit.Colors.Gold else UiKit.Colors.Luck
 
 	local mutPrefix = if findInst.mutationId ~= "Normal" then ("[" .. mutDef.name .. "] ") else ""
+	nameLbl.Visible = true
 	nameLbl.Text = mutPrefix .. (if findDef then findDef.name else findInst.findId)
 	nameLbl.TextColor3 = if findInst.mutationId == "Normal" then UiKit.Colors.TextOnColor else mutDef.color
 
+	rarityPill.Visible = true
 	rarityPill.BackgroundColor3 = rarityDef.color
-	rarityPillLbl.Text = string.format("%s  •  %s", string.upper(rarityDef.name), DrillMath.formatOneIn(baseOneIn))
+	rarityPillLbl.Text = string.format("%s  •  %s  (Luck %s)", string.upper(rarityDef.name), DrillMath.formatOneIn(baseOneIn), DrillMath.formatOneIn(effOneIn))
 	rarityStroke.Color = UiKit.Colors.Stroke
-	mutStripLbl.Text = string.format("Roll Odds w/ x%.1f Luck: %s", plungeData.effectiveLuck or 1, DrillMath.formatOneIn(effOneIn))
-	mutStripLbl.TextColor3 = UiKit.Colors.Luck
-	if rebirthMult > 1 then
-		multLbl.Text = string.format(
-			"Item Multiplier: %s  (%s %s × R %s)",
-			DrillMath.formatMultiplier(totalMult),
-			mutDef.name,
-			DrillMath.formatMultiplier(mutMult),
-			DrillMath.formatMultiplier(rebirthMult)
-		)
-	else
-		multLbl.Text = string.format("Item Multiplier: %s  (%s)", DrillMath.formatMultiplier(totalMult), mutDef.name)
-	end
-	multLbl.TextColor3 = if totalMult > 1 then UiKit.Colors.Gold else UiKit.Colors.TextMuted
+
+	metricsLbl.Visible = true
 	metricsLbl.Text = string.format(
-		"$%s/s   •   Sell $%s",
+		"$%s/s   •   Sell $%s   •   %s",
 		DrillMath.formatNumber(plungeData.cashPerSec),
-		DrillMath.formatNumber(plungeData.sellValue)
+		DrillMath.formatNumber(plungeData.sellValue),
+		DrillMath.formatMultiplier(totalMult)
 	)
 
 	local closed = false
@@ -858,54 +978,70 @@ function CutawayDirector.playPlunge(
 			previewModel = nil
 		end
 		modal:Destroy()
-		cam.CameraType = oldType
-		cam.CFrame = oldCF
+		CutawayDirector.restoreCamera()
 		onAction(choice, findInst.uid)
 	end
 
 	task.wait(0.3)
 
+	-- 6. Floating action buttons inside the vertical stack (guaranteed zero overlap with metrics!)
+	local btnRow = Instance.new("Frame")
+	btnRow.Name = "ActionButtons"
+	btnRow.Size = UDim2.fromOffset(490, 52)
+	btnRow.BackgroundTransparency = 1
+	btnRow.LayoutOrder = 6
+	btnRow.ZIndex = 26
+	btnRow.Parent = stage
+
+	local btnLayout = Instance.new("UIListLayout")
+	btnLayout.FillDirection = Enum.FillDirection.Horizontal
+	btnLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	btnLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	btnLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	btnLayout.Padding = UDim.new(0, 10)
+	btnLayout.Parent = btnRow
+
 	local placeBtn = UiKit.makeButton({
 		name = "PlaceBestBtn",
-		size = UDim2.fromOffset(178, 44),
-		position = UDim2.new(0.5, -184, 1, -110),
+		size = UDim2.fromOffset(172, 46),
 		text = "Auto-Place Best",
 		gradient = UiKit.Gradients.Green,
 		textSize = 16,
 		radius = 3,
-		strokeThickness = 2.8,
-		parent = card,
+		strokeThickness = 3,
+		parent = btnRow,
 	})
+	placeBtn.LayoutOrder = 1
 	placeBtn.Activated:Connect(function()
 		close("PlaceBest")
 	end)
 
 	local sellBtn = UiKit.makeButton({
 		name = "QuickSellBtn",
-		size = UDim2.fromOffset(178, 44),
-		position = UDim2.new(0.5, 6, 1, -110),
+		size = UDim2.fromOffset(142, 46),
 		text = "Quick Sell",
 		gradient = UiKit.Gradients.Danger,
 		textSize = 16,
 		radius = 3,
-		strokeThickness = 2.8,
-		parent = card,
+		strokeThickness = 3,
+		parent = btnRow,
 	})
+	sellBtn.LayoutOrder = 2
 	sellBtn.Activated:Connect(function()
 		close("SellFind")
 	end)
 
 	local keepBtn = UiKit.makeButton({
 		name = "KeepInBagBtn",
-		size = UDim2.fromOffset(368, 44),
-		position = UDim2.new(0.5, -184, 1, -56),
+		size = UDim2.fromOffset(152, 46),
 		text = "Keep in Bag",
 		gradient = UiKit.Gradients.Cyan,
 		textSize = 16,
 		radius = 3,
-		strokeThickness = 2.8,
-		parent = card,
+		strokeThickness = 3,
+		parent = btnRow,
 	})
+	keepBtn.LayoutOrder = 3
 	keepBtn.Activated:Connect(function()
 		close("Keep")
 	end)
