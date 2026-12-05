@@ -72,24 +72,23 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 		vp.ZIndex = 11
 		vp.Parent = slotBtn
 
-		local keyBadge = UiKit.makeFrame({
-			name = "KeyNum",
-			size = UDim2.fromOffset(18, 18),
-			position = UDim2.fromOffset(3, 3),
-			color = Color3.fromRGB(28, 30, 36),
-			radius = 3,
-			strokeThickness = 1.6,
-			parent = slotBtn,
-		})
+		local keyBadge = Instance.new("Frame")
+		keyBadge.Name = "KeyNum"
+		keyBadge.Size = UDim2.fromOffset(18, 18)
+		keyBadge.Position = UDim2.fromOffset(3, 2)
+		keyBadge.BackgroundTransparency = 1
+		keyBadge.BorderSizePixel = 0
 		keyBadge.ZIndex = 13
+		keyBadge.Parent = slotBtn
 		UiKit.makeLabel({
 			size = UDim2.fromScale(1, 1),
 			text = tostring(i),
 			color = UiKit.Colors.TextOnColor,
 			font = Enum.Font.GothamBlack,
-			textSize = 11,
+			textSize = 12,
+			alignX = Enum.TextXAlignment.Left,
 			textStroke = true,
-			textStrokeThickness = 1.4,
+			textStrokeThickness = 2.0,
 			parent = keyBadge,
 		}).ZIndex = 14
 
@@ -196,25 +195,24 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 		parent = bagBtn,
 	}).ZIndex = 12
 
-	local bagCountBadge = UiKit.makeFrame({
-		name = "BagCountBadge",
-		size = UDim2.fromOffset(26, 18),
-		position = UDim2.new(1, 4, 0, -4),
-		anchorPoint = Vector2.new(1, 0),
-		color = Color3.fromRGB(34, 38, 46),
-		radius = 3,
-		strokeThickness = 1.8,
-		parent = bagBtn,
-	})
+	local bagCountBadge = Instance.new("Frame")
+	bagCountBadge.Name = "BagCountBadge"
+	bagCountBadge.Size = UDim2.fromOffset(30, 18)
+	bagCountBadge.Position = UDim2.new(1, 2, 0, -4)
+	bagCountBadge.AnchorPoint = Vector2.new(1, 0)
+	bagCountBadge.BackgroundTransparency = 1
+	bagCountBadge.BorderSizePixel = 0
 	bagCountBadge.ZIndex = 13
+	bagCountBadge.Parent = bagBtn
 	local bagCountLbl = UiKit.makeLabel({
 		size = UDim2.fromScale(1, 1),
 		text = "0",
-		color = UiKit.Colors.Luck,
+		color = Color3.fromRGB(255, 240, 120),
 		font = Enum.Font.GothamBlack,
-		textSize = 11,
+		textSize = 13,
+		alignX = Enum.TextXAlignment.Right,
 		textStroke = true,
-		textStrokeThickness = 1.4,
+		textStrokeThickness = 2.2,
 		parent = bagCountBadge,
 	})
 	bagCountLbl.ZIndex = 14

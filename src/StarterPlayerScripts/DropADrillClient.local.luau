@@ -64,30 +64,25 @@ local function playUiSfx(soundId: string, volume: number?, speed: number?)
 	end)
 end
 
--- Global Stratum Event Banner below Top QuickNav
-local eventBanner = UiKit.makeFrame({
-	name = "EventBanner",
-	size = UDim2.fromOffset(420, 34),
-	position = UDim2.new(0.5, 0, 0, 72),
-	anchorPoint = Vector2.new(0.5, 0),
-	color = Color3.fromRGB(36, 38, 46),
-	transparency = 0.10,
-	radius = 3,
-	strokeColor = UiKit.Colors.Gold,
-	strokeThickness = 2.6,
-	parent = screenGui,
-})
+-- Global Stratum Event Banner below Top QuickNav (boxless outlined text)
+local eventBanner = Instance.new("Frame")
+eventBanner.Name = "EventBanner"
+eventBanner.Size = UDim2.fromOffset(480, 28)
+eventBanner.Position = UDim2.new(0.5, 0, 0, 74)
+eventBanner.AnchorPoint = Vector2.new(0.5, 0)
+eventBanner.BackgroundTransparency = 1
+eventBanner.BorderSizePixel = 0
 eventBanner.Visible = false
 eventBanner.ZIndex = 11
+eventBanner.Parent = screenGui
 local eventBannerLbl = UiKit.makeLabel({
-	size = UDim2.new(1, -16, 1, 0),
-	position = UDim2.fromOffset(8, 0),
+	size = UDim2.fromScale(1, 1),
 	text = "",
 	color = UiKit.Colors.Gold,
 	font = Enum.Font.GothamBlack,
-	textSize = 13,
+	textSize = 15,
 	textStroke = true,
-	textStrokeThickness = 2,
+	textStrokeThickness = 2.4,
 	truncate = true,
 	parent = eventBanner,
 })
@@ -385,35 +380,33 @@ trainBarLayout.SortOrder = Enum.SortOrder.LayoutOrder
 trainBarLayout.Padding = UDim.new(0, 8)
 trainBarLayout.Parent = trainBar
 
-local trainPill = UiKit.makeFrame({
-	name = "TrainPill",
-	size = UDim2.fromOffset(316, 42),
-	gradient = UiKit.Gradients.Orange,
-	radius = 3,
-	strokeThickness = 2.8,
-	parent = trainBar,
-})
+local trainPill = Instance.new("Frame")
+trainPill.Name = "TrainPill"
+trainPill.Size = UDim2.fromOffset(324, 42)
+trainPill.BackgroundTransparency = 1
+trainPill.BorderSizePixel = 0
 trainPill.LayoutOrder = 1
+trainPill.Parent = trainBar
 local trainPillLbl = UiKit.makeLabel({
-	size = UDim2.new(1, -14, 0, 22),
-	position = UDim2.fromOffset(7, 2),
+	size = UDim2.new(1, -8, 0, 22),
+	position = UDim2.fromOffset(4, 2),
 	text = "QUARRY TRAINING  +2 Power/s",
-	color = UiKit.Colors.TextOnColor,
-	textSize = 14,
+	color = Color3.fromRGB(255, 214, 52),
+	textSize = 15,
 	textStroke = true,
-	textStrokeThickness = 2.2,
+	textStrokeThickness = 2.6,
 	truncate = true,
 	parent = trainPill,
 })
 local trainHintLbl = UiKit.makeLabel({
-	size = UDim2.new(1, -14, 0, 15),
-	position = UDim2.fromOffset(7, 24),
+	size = UDim2.new(1, -8, 0, 16),
+	position = UDim2.fromOffset(4, 24),
 	text = "Click glowing cracks for bonus! • Jump/WASD to exit",
-	color = Color3.fromRGB(255, 245, 208),
+	color = Color3.fromRGB(255, 250, 232),
 	font = Enum.Font.GothamBold,
-	textSize = 11,
+	textSize = 12,
 	textStroke = true,
-	textStrokeThickness = 1.6,
+	textStrokeThickness = 2.0,
 	truncate = true,
 	parent = trainPill,
 })
@@ -565,10 +558,64 @@ local function syncPlotOwnershipUi()
 	end
 end
 
--- Watch for plots streaming/rebuilding so non-owner labels stay hidden immediately
+local function stripSignBox(inst: Instance)
+	if inst:IsA("BillboardGui") then
+		for _, child in ipairs(inst:GetDescendants()) do
+			if child:IsA("TextLabel") then
+				child.BackgroundTransparency = 1
+				child.BorderSizePixel = 0
+				local corner = child:FindFirstChildOfClass("UICorner")
+				if corner then
+					corner:Destroy()
+				end
+				local st = child:FindFirstChildOfClass("UIStroke")
+				if st then
+					st.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+					st.Color = Color3.new(0, 0, 0)
+					st.Thickness = math.max(2.6, st.Thickness)
+				else
+					UiKit.addStroke(child, 2.8, Color3.new(0, 0, 0), Enum.ApplyStrokeMode.Contextual)
+				end
+			end
+		end
+	elseif inst:IsA("BasePart") and inst.Name == "OwnerSign" then
+		inst.Transparency = 1
+		inst.CanCollide = false
+		inst.CastShadow = false
+		local signGui = inst:FindFirstChild("SignGui")
+		local ownerText = signGui and signGui:FindFirstChild("OwnerText")
+		if ownerText and ownerText:IsA("TextLabel") then
+			ownerText.BackgroundTransparency = 1
+			local st = ownerText:FindFirstChildOfClass("UIStroke")
+			if st then
+				st.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+				st.Color = Color3.new(0, 0, 0)
+				st.Thickness = 4
+			else
+				UiKit.addStroke(ownerText, 4, Color3.new(0, 0, 0), Enum.ApplyStrokeMode.Contextual)
+			end
+		end
+	end
+end
+
+-- Watch for plots streaming/rebuilding so non-owner labels stay hidden & all world signs stay boxless
 task.spawn(function()
 	local world = Workspace:WaitForChild("DropADrillWorld", 15)
-	local plots = world and world:WaitForChild("Plots", 15)
+	if not world then
+		return
+	end
+	for _, desc in ipairs(world:GetDescendants()) do
+		if desc:IsA("BillboardGui") or (desc:IsA("BasePart") and desc.Name == "OwnerSign") then
+			stripSignBox(desc)
+		end
+	end
+	world.DescendantAdded:Connect(function(desc: Instance)
+		if desc:IsA("BillboardGui") or (desc:IsA("BasePart") and desc.Name == "OwnerSign") then
+			task.defer(stripSignBox, desc)
+		end
+	end)
+
+	local plots = world:WaitForChild("Plots", 15)
 	if plots then
 		syncPlotOwnershipUi()
 		plots.DescendantAdded:Connect(function(desc: Instance)

@@ -80,26 +80,16 @@ local function buildSignPart(stratum: GameConfig.StratumDef, parent: Folder): Pa
 	local card = Instance.new("Frame")
 	card.Name = "Card"
 	card.Size = UDim2.fromScale(1, 1)
-	card.BackgroundColor3 = Color3.fromRGB(36, 24, 16)
-	card.BackgroundTransparency = 0.18
+	card.BackgroundTransparency = 1
 	card.BorderSizePixel = 0
 	card.Parent = gui
-
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 20)
-	corner.Parent = card
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 5
-	stroke.Color = stratum.color
-	stroke.Parent = card
 
 	local titleLbl = Instance.new("TextLabel")
 	titleLbl.Name = "Title"
 	titleLbl.Size = UDim2.new(1, -24, 0, 48)
 	titleLbl.Position = UDim2.fromOffset(12, 10)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Font = Enum.Font.FredokaOne
+	titleLbl.Font = Enum.Font.GothamBlack
 	titleLbl.Text = string.upper(stratum.name)
 	titleLbl.TextColor3 = Color3.new(1, 1, 1)
 	titleLbl.TextSize = 36
@@ -107,8 +97,9 @@ local function buildSignPart(stratum: GameConfig.StratumDef, parent: Folder): Pa
 	titleLbl.Parent = card
 
 	local titleStroke = Instance.new("UIStroke")
-	titleStroke.Thickness = 3
-	titleStroke.Color = Color3.fromRGB(20, 12, 6)
+	titleStroke.Thickness = 4
+	titleStroke.Color = Color3.new(0, 0, 0)
+	titleStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
 	titleStroke.Parent = titleLbl
 
 	local pillsRow = Instance.new("Frame")
@@ -123,7 +114,7 @@ local function buildSignPart(stratum: GameConfig.StratumDef, parent: Folder): Pa
 	pillsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	pillsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	pillsLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	pillsLayout.Padding = UDim.new(0, 10)
+	pillsLayout.Padding = UDim.new(0, 14)
 	pillsLayout.Parent = pillsRow
 
 	local depthPill = UiKit.makePill({
@@ -134,8 +125,8 @@ local function buildSignPart(stratum: GameConfig.StratumDef, parent: Folder): Pa
 		textColor = UiKit.Colors.TextMain,
 		strokeColor = UiKit.Colors.Stroke,
 		strokeThickness = 2.5,
-		textSize = 19,
-		textStroke = false,
+		textSize = 20,
+		textStroke = true,
 		paddingX = 14,
 		parent = pillsRow,
 	})
@@ -149,7 +140,7 @@ local function buildSignPart(stratum: GameConfig.StratumDef, parent: Folder): Pa
 		textColor = UiKit.Colors.TextOnColor,
 		strokeColor = UiKit.Colors.Stroke,
 		strokeThickness = 2.5,
-		textSize = 19,
+		textSize = 20,
 		textStroke = true,
 		paddingX = 14,
 		parent = pillsRow,
@@ -169,8 +160,9 @@ local function buildSignPart(stratum: GameConfig.StratumDef, parent: Folder): Pa
 	descLbl.Parent = card
 
 	local descStroke = Instance.new("UIStroke")
-	descStroke.Thickness = 2
-	descStroke.Color = Color3.fromRGB(18, 10, 4)
+	descStroke.Thickness = 3
+	descStroke.Color = Color3.new(0, 0, 0)
+	descStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
 	descStroke.Parent = descLbl
 
 	return anchor

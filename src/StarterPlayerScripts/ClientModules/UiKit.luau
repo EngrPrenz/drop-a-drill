@@ -484,6 +484,20 @@ function UiKit.makeButton(props: {
 	return b
 end
 
+local function resolvePillTextColor(bg: Color3?, textColor: Color3?): Color3
+	if textColor and textColor ~= UiKit.Colors.TextOnColor and textColor ~= Color3.new(1, 1, 1) and textColor ~= UiKit.Colors.TextMain then
+		return textColor
+	end
+	if bg then
+		local h, s, v = bg:ToHSV()
+		-- If a vivid/colored pill background was specified, carry that accent onto the text instead of a box
+		if s >= 0.28 and v >= 0.22 then
+			return Color3.fromHSV(h, math.min(1, s * 0.92), math.max(0.92, v))
+		end
+	end
+	return textColor or UiKit.Colors.TextOnColor
+end
+
 function UiKit.makePill(props: {
 	name: string?,
 	height: number?,
@@ -502,9 +516,8 @@ function UiKit.makePill(props: {
 	paddingX: number?,
 	parent: Instance,
 }): (Frame, TextLabel)
-	local h = props.height or 26
-	local bg = props.color or UiKit.Colors.CardTint
-	local txtCol = props.textColor or UiKit.Colors.TextOnColor
+	local h = props.height or 24
+	local resolvedTxtCol = resolvePillTextColor(props.color, props.textColor)
 
 	local pill = Instance.new("Frame")
 	pill.Name = props.name or "Pill"
@@ -512,30 +525,24 @@ function UiKit.makePill(props: {
 	pill.AutomaticSize = Enum.AutomaticSize.X
 	pill.Position = props.position or UDim2.new()
 	pill.AnchorPoint = props.anchorPoint or Vector2.zero
-	pill.BackgroundColor3 = bg
+	pill.BackgroundTransparency = 1
 	pill.BorderSizePixel = 0
 	pill.Parent = props.parent
-	local rad = if props.radius ~= nil then props.radius else 3
-	if rad > 0 then
-		UiKit.addCorner(pill, rad)
-	end
-	UiKit.addStroke(pill, props.strokeThickness or 2, props.strokeColor or UiKit.Colors.Stroke)
 
-	local padX = props.paddingX or 9
-	UiKit.addPadding(pill, 0, padX, 0, padX)
+	UiKit.addPadding(pill, 0, 2, 0, 2)
 
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Padding = UDim.new(0, 6)
+	layout.Padding = UDim.new(0, 5)
 	layout.Parent = pill
 
 	if props.dotColor then
 		local dot = Instance.new("Frame")
 		dot.Name = "Dot"
-		dot.Size = UDim2.fromOffset(10, 10)
+		dot.Size = UDim2.fromOffset(9, 9)
 		dot.BackgroundColor3 = props.dotColor
 		dot.BorderSizePixel = 0
 		dot.LayoutOrder = 1
@@ -550,16 +557,13 @@ function UiKit.makePill(props: {
 	lbl.AutomaticSize = Enum.AutomaticSize.X
 	lbl.BackgroundTransparency = 1
 	lbl.Text = props.text
-	lbl.TextColor3 = txtCol
+	lbl.TextColor3 = resolvedTxtCol
 	lbl.Font = Enum.Font.GothamBlack
 	lbl.TextSize = props.textSize or 12
 	lbl.LayoutOrder = 2
 	lbl.Parent = pill
 
-	local useStroke = if props.textStroke ~= nil then props.textStroke else isLightText(txtCol)
-	if useStroke then
-		UiKit.addStroke(lbl, 1.8, UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
-	end
+	UiKit.addStroke(lbl, 2.0, UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
 
 	return pill, lbl
 end
@@ -662,26 +666,25 @@ function UiKit.makeIconTile(props: {
 
 	local badgeLbl: TextLabel? = nil
 	if props.badgeText ~= nil then
-		local cornerBadge = UiKit.makeFrame({
-			name = "CornerBadge",
-			size = UDim2.fromOffset(38, 18),
-			position = UDim2.new(1, 5, 0, -5),
-			anchorPoint = Vector2.new(1, 0),
-			color = UiKit.Colors.Danger,
-			radius = 3,
-			strokeThickness = 2.2,
-			parent = tile,
-		})
+		local cornerBadge = Instance.new("Frame")
+		cornerBadge.Name = "CornerBadge"
+		cornerBadge.Size = UDim2.fromOffset(44, 18)
+		cornerBadge.Position = UDim2.new(1, 3, 0, -4)
+		cornerBadge.AnchorPoint = Vector2.new(1, 0)
+		cornerBadge.BackgroundTransparency = 1
+		cornerBadge.BorderSizePixel = 0
 		cornerBadge.ZIndex = tile.ZIndex + 6
+		cornerBadge.Parent = tile
 		badgeLbl = UiKit.makeLabel({
 			name = "BadgeLabel",
 			size = UDim2.fromScale(1, 1),
 			text = props.badgeText,
-			color = UiKit.Colors.TextOnColor,
+			color = Color3.fromRGB(255, 240, 120),
 			font = Enum.Font.GothamBlack,
-			textSize = 11,
+			textSize = 13,
+			alignX = Enum.TextXAlignment.Right,
 			textStroke = true,
-			textStrokeThickness = 1.6,
+			textStrokeThickness = 2.4,
 			parent = cornerBadge,
 		})
 		if badgeLbl then

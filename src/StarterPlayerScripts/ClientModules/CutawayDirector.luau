@@ -1259,19 +1259,15 @@ function CutawayDirector.playPlunge(
 		critBurst = ce
 	end
 
-	-- Floating HUD banner during plunge
-	local banner = UiKit.makeFrame({
-		name = "PlungeBanner",
-		size = UDim2.fromOffset(400, 96),
-		position = UDim2.new(0.5, 0, 0, 20),
-		anchorPoint = Vector2.new(0.5, 0),
-		color = UiKit.Colors.PanelBg,
-		transparency = 0.12,
-		radius = 3,
-		strokeColor = if isSupercharged then Color3.fromRGB(255, 138, 35) else nil,
-		strokeThickness = if isSupercharged then 3.8 else 3,
-		parent = screenGui,
-	})
+	-- Floating boxless HUD banner during plunge
+	local banner = Instance.new("Frame")
+	banner.Name = "PlungeBanner"
+	banner.Size = UDim2.fromOffset(480, 96)
+	banner.Position = UDim2.new(0.5, 0, 0, 18)
+	banner.AnchorPoint = Vector2.new(0.5, 0)
+	banner.BackgroundTransparency = 1
+	banner.BorderSizePixel = 0
+	banner.Parent = screenGui
 
 	if isSupercharged then
 		local critPill = UiKit.makePill({
@@ -1284,7 +1280,7 @@ function CutawayDirector.playPlunge(
 			textColor = UiKit.Colors.TextOnColor,
 			strokeColor = Color3.fromRGB(255, 228, 100),
 			strokeThickness = 2.8,
-			textSize = 15,
+			textSize = 16,
 			textStroke = true,
 			radius = 4,
 			paddingX = 16,
@@ -1302,9 +1298,9 @@ function CutawayDirector.playPlunge(
 		position = UDim2.fromOffset(8, 4),
 		text = "0m",
 		color = UiKit.Colors.Gold,
-		textSize = 28,
+		textSize = 30,
 		textStroke = true,
-		textStrokeThickness = 2.6,
+		textStrokeThickness = 2.8,
 		parent = banner,
 	})
 	local stratumLbl = UiKit.makeLabel({
@@ -1313,18 +1309,20 @@ function CutawayDirector.playPlunge(
 		text = "Dirt & Topsoil  •  x1.0 Luck",
 		color = UiKit.Colors.Luck,
 		font = Enum.Font.GothamBlack,
-		textSize = 14,
+		textSize = 15,
 		textStroke = true,
-		textStrokeThickness = 2,
+		textStrokeThickness = 2.2,
 		parent = banner,
 	})
 	local descLbl = UiKit.makeLabel({
 		size = UDim2.new(1, -24, 0, 24),
 		position = UDim2.fromOffset(12, 66),
 		text = GameConfig.STRATA[1].description,
-		color = UiKit.Colors.TextMuted,
+		color = Color3.fromRGB(245, 248, 255),
 		font = Enum.Font.GothamBold,
-		textSize = 12,
+		textSize = 13,
+		textStroke = true,
+		textStrokeThickness = 2.0,
 		truncate = true,
 		parent = banner,
 	})
@@ -1535,15 +1533,13 @@ function CutawayDirector.playPlunge(
 
 		local lbl = Instance.new("TextLabel")
 		lbl.Size = UDim2.fromScale(1, 1)
-		lbl.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
-		lbl.BackgroundTransparency = 0.2
+		lbl.BackgroundTransparency = 1
 		lbl.Font = Enum.Font.GothamBlack
 		lbl.TextColor3 = flagColor
-		lbl.TextSize = 14
+		lbl.TextSize = 15
 		lbl.Text = labelText
 		lbl.Parent = bb
-		UiKit.addCorner(lbl, 4)
-		UiKit.addStroke(lbl, 2, flagColor)
+		UiKit.addStroke(lbl, 2.4, Color3.new(0, 0, 0), Enum.ApplyStrokeMode.Contextual)
 		return bar, lbl, false
 	end
 
@@ -1605,7 +1601,7 @@ function CutawayDirector.playPlunge(
 				end)
 			end
 
-			local breachPopup = UiKit.makePill({
+			local breachPopup, breachLbl = UiKit.makePill({
 				name = "BreachLuckPopup",
 				height = 30,
 				position = UDim2.new(0.5, 0, 0, 128),
@@ -1615,7 +1611,7 @@ function CutawayDirector.playPlunge(
 				textColor = UiKit.Colors.TextOnColor,
 				strokeColor = UiKit.Colors.Stroke,
 				strokeThickness = 2.6,
-				textSize = 14,
+				textSize = 15,
 				textStroke = true,
 				radius = 4,
 				paddingX = 14,
@@ -1628,7 +1624,12 @@ function CutawayDirector.playPlunge(
 			TweenService:Create(bScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.05 }):Play()
 			task.delay(0.85, function()
 				if breachPopup.Parent then
-					local ft = TweenService:Create(breachPopup, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { BackgroundTransparency = 1 })
+					local fadeInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+					local ft = TweenService:Create(breachLbl, fadeInfo, { TextTransparency = 1 })
+					local bStroke = breachLbl:FindFirstChildOfClass("UIStroke")
+					if bStroke then
+						TweenService:Create(bStroke, fadeInfo, { Transparency = 1 }):Play()
+					end
 					ft:Play()
 					ft.Completed:Connect(function()
 						if breachPopup.Parent then
@@ -1997,29 +1998,24 @@ function CutawayDirector.playPlunge(
 	nameLbl.Visible = false
 	nameLbl.ZIndex = 24
 
-	-- 4. Floating Rarity Pill
-	local rarityPill = UiKit.makeFrame({
-		name = "RarityPill",
-		size = UDim2.fromOffset(340, 32),
-		color = UiKit.Colors.Accent,
-		radius = 3,
-		stroke = false,
-		gloss = true,
-		parent = stage,
-	})
+	-- 4. Floating Boxless Rarity Line
+	local rarityPill = Instance.new("Frame")
+	rarityPill.Name = "RarityPill"
+	rarityPill.Size = UDim2.fromOffset(480, 28)
+	rarityPill.BackgroundTransparency = 1
+	rarityPill.BorderSizePixel = 0
 	rarityPill.LayoutOrder = 4
 	rarityPill.Visible = false
 	rarityPill.ZIndex = 24
-	local rarityStroke = UiKit.addStroke(rarityPill, 2.8, UiKit.Colors.Stroke)
+	rarityPill.Parent = stage
 	local rarityPillLbl = UiKit.makeLabel({
-		size = UDim2.new(1, -12, 1, 0),
-		position = UDim2.fromOffset(6, 0),
+		size = UDim2.fromScale(1, 1),
 		text = "",
 		color = UiKit.Colors.TextOnColor,
 		font = Enum.Font.GothamBlack,
-		textSize = 14,
+		textSize = 16,
 		textStroke = true,
-		textStrokeThickness = 2.2,
+		textStrokeThickness = 2.4,
 		parent = rarityPill,
 	})
 	rarityPillLbl.ZIndex = 25
@@ -2170,11 +2166,10 @@ function CutawayDirector.playPlunge(
 
 	local weightKg = findInst.weightKg or plungeData.weightKg
 	local sizeTag = string.upper(sizeDef.name) .. (if weightKg then (" (" .. DrillMath.formatWeight(weightKg) .. ")  •  ") else "  •  ")
-	rarityPill.Size = UDim2.fromOffset(440, 32)
+	rarityPill.Size = UDim2.fromOffset(500, 28)
 	rarityPill.Visible = true
-	rarityPill.BackgroundColor3 = rarityDef.color
+	rarityPillLbl.TextColor3 = rarityDef.color
 	rarityPillLbl.Text = string.format("%s%s  •  %s  (Luck %s)", sizeTag, string.upper(rarityDef.name), DrillMath.formatOneIn(baseOneIn), DrillMath.formatOneIn(effOneIn))
-	rarityStroke.Color = UiKit.Colors.Stroke
 
 	metricsLbl.Visible = true
 	metricsLbl.Text = string.format(

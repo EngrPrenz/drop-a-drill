@@ -72,21 +72,18 @@ local function makeBillboardLabel(parent: Instance, name: string, offset: Vector
 	local lbl = Instance.new("TextLabel")
 	lbl.Name = "Label"
 	lbl.Size = UDim2.fromScale(1, 1)
-	lbl.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
-	lbl.BackgroundTransparency = 0.2
+	lbl.BackgroundTransparency = 1
+	lbl.BorderSizePixel = 0
 	lbl.TextColor3 = color
-	lbl.Font = Enum.Font.FredokaOne
+	lbl.Font = Enum.Font.GothamBlack
 	lbl.TextScaled = true
 	lbl.Text = text
 	lbl.Parent = bb
 
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 8)
-	corner.Parent = lbl
-
 	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 2
-	stroke.Color = Color3.fromRGB(10, 12, 18)
+	stroke.Thickness = 3
+	stroke.Color = Color3.fromRGB(0, 0, 0)
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
 	stroke.Parent = lbl
 
 	return lbl
@@ -229,8 +226,11 @@ local function buildPlot(plotIndex: number, plotX: number, parent: Folder)
 		cframe = CFrame.new(plotX, deckY + 14.3, -60.6),
 		color = Color3.fromRGB(48, 34, 24),
 		material = Enum.Material.SmoothPlastic,
+		transparency = 1,
+		canCollide = false,
 		parent = plotModel,
 	})
+	signPost.CastShadow = false
 	local signGui = Instance.new("SurfaceGui")
 	signGui.Name = "SignGui"
 	signGui.Face = Enum.NormalId.Back
@@ -243,14 +243,15 @@ local function buildPlot(plotIndex: number, plotX: number, parent: Folder)
 	signLabel.Size = UDim2.new(1, -24, 1, -12)
 	signLabel.Position = UDim2.fromOffset(12, 6)
 	signLabel.BackgroundTransparency = 1
-	signLabel.Font = Enum.Font.FredokaOne
+	signLabel.Font = Enum.Font.GothamBlack
 	signLabel.TextColor3 = Color3.fromRGB(255, 224, 108)
 	signLabel.TextScaled = true
 	signLabel.Text = "UNCLAIMED MUSEUM " .. plotIndex
 	signLabel.Parent = signGui
 	local signStroke = Instance.new("UIStroke")
-	signStroke.Thickness = 3
-	signStroke.Color = Color3.fromRGB(20, 12, 6)
+	signStroke.Thickness = 4
+	signStroke.Color = Color3.fromRGB(0, 0, 0)
+	signStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
 	signStroke.Parent = signLabel
 
 	-- Waist-high Side Balustrades (keep sides open so showcases & rare oversized artifacts stay visible!)
@@ -559,44 +560,41 @@ local function buildSharedDrillSite(parent: Folder)
 			card.Size = UDim2.fromOffset(620, 190)
 			card.Position = UDim2.new(xScale, 0, 0, 30)
 			card.AnchorPoint = Vector2.new(0.5, 0)
-			card.BackgroundColor3 = Color3.fromRGB(36, 24, 16)
-			card.BackgroundTransparency = 0.25
+			card.BackgroundTransparency = 1
 			card.BorderSizePixel = 0
 			card.Parent = sGui
-
-			local corner = Instance.new("UICorner")
-			corner.CornerRadius = UDim.new(0, 20)
-			corner.Parent = card
-
-			local cardStroke = Instance.new("UIStroke")
-			cardStroke.Thickness = 4
-			cardStroke.Color = stratum.color
-			cardStroke.Parent = card
 
 			local titleLbl = Instance.new("TextLabel")
 			titleLbl.Size = UDim2.new(1, -24, 0, 62)
 			titleLbl.Position = UDim2.fromOffset(12, 12)
 			titleLbl.BackgroundTransparency = 1
-			titleLbl.Font = Enum.Font.FredokaOne
+			titleLbl.Font = Enum.Font.GothamBlack
 			titleLbl.TextColor3 = Color3.new(1, 1, 1)
 			titleLbl.TextSize = 40
 			titleLbl.Text = string.upper(stratum.name)
 			titleLbl.Parent = card
 
 			local tStroke = Instance.new("UIStroke")
-			tStroke.Thickness = 3
+			tStroke.Thickness = 4
 			tStroke.Color = Color3.new(0, 0, 0)
+			tStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
 			tStroke.Parent = titleLbl
 
 			local metaLbl = Instance.new("TextLabel")
 			metaLbl.Size = UDim2.new(1, -24, 0, 42)
 			metaLbl.Position = UDim2.fromOffset(12, 74)
 			metaLbl.BackgroundTransparency = 1
-			metaLbl.Font = Enum.Font.FredokaOne
+			metaLbl.Font = Enum.Font.GothamBlack
 			metaLbl.TextColor3 = Color3.fromRGB(255, 214, 92)
 			metaLbl.TextSize = 28
 			metaLbl.Text = string.format("%dm – %dm  •  x%.1f LUCK", stratum.minDepth, stratum.maxDepth, stratum.luckMult)
 			metaLbl.Parent = card
+
+			local mStroke = Instance.new("UIStroke")
+			mStroke.Thickness = 3
+			mStroke.Color = Color3.new(0, 0, 0)
+			mStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+			mStroke.Parent = metaLbl
 
 			local descLbl = Instance.new("TextLabel")
 			descLbl.Size = UDim2.new(1, -28, 0, 56)
@@ -608,6 +606,12 @@ local function buildSharedDrillSite(parent: Folder)
 			descLbl.TextWrapped = true
 			descLbl.Text = stratum.description
 			descLbl.Parent = card
+
+			local dStroke = Instance.new("UIStroke")
+			dStroke.Thickness = 2.6
+			dStroke.Color = Color3.new(0, 0, 0)
+			dStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+			dStroke.Parent = descLbl
 		end
 	end
 

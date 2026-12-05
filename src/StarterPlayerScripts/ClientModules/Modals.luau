@@ -183,22 +183,21 @@ function Modals.showOfflineWelcome(screenGui: ScreenGui, earned: number, seconds
 		parent = card,
 	})
 
-	local earnBox = UiKit.makeFrame({
-		size = UDim2.fromOffset(320, 58),
-		position = UDim2.new(0.5, 0, 0, 122),
-		anchorPoint = Vector2.new(0.5, 0),
-		color = Color3.fromRGB(48, 54, 52),
-		radius = 3,
-		strokeThickness = 3,
-		parent = card,
-	})
+	local earnBox = Instance.new("Frame")
+	earnBox.Name = "EarnAmount"
+	earnBox.Size = UDim2.fromOffset(340, 58)
+	earnBox.Position = UDim2.new(0.5, 0, 0, 122)
+	earnBox.AnchorPoint = Vector2.new(0.5, 0)
+	earnBox.BackgroundTransparency = 1
+	earnBox.BorderSizePixel = 0
+	earnBox.Parent = card
 	UiKit.makeLabel({
 		size = UDim2.fromScale(1, 1),
 		text = "+$" .. DrillMath.formatNumber(earned) .. " in Vault!",
 		color = UiKit.Colors.Cash,
-		textSize = 28,
+		textSize = 30,
 		textStroke = true,
-		textStrokeThickness = 2.6,
+		textStrokeThickness = 2.8,
 		parent = earnBox,
 	})
 
@@ -1134,27 +1133,24 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				phase = bitDef.order * 0.7,
 			})
 
-			-- Bottom-left status badge (EQUIP / Inf / xOwned)
-			local statusBadge = UiKit.makeFrame({
-				name = "StatusBadge",
-				size = UDim2.fromOffset(50, 28),
-				position = UDim2.new(0, 6, 1, -6),
-				anchorPoint = Vector2.new(0, 1),
-				color = if isEquipped then UiKit.Colors.CashDark else Color3.fromRGB(42, 46, 54),
-				radius = 2,
-				strokeColor = if isEquipped then UiKit.Colors.Cash else UiKit.Colors.Stroke,
-				strokeThickness = 1.8,
-				parent = row,
-			})
+			-- Bottom-left status label (EQUIP / Inf / xOwned) — boxless text
+			local statusBadge = Instance.new("Frame")
+			statusBadge.Name = "StatusBadge"
+			statusBadge.Size = UDim2.fromOffset(50, 28)
+			statusBadge.Position = UDim2.new(0, 6, 1, -6)
+			statusBadge.AnchorPoint = Vector2.new(0, 1)
+			statusBadge.BackgroundTransparency = 1
+			statusBadge.BorderSizePixel = 0
+			statusBadge.Parent = row
 			UiKit.makeLabel({
-				size = UDim2.new(1, -4, 1, 0),
-				position = UDim2.fromOffset(2, 0),
+				size = UDim2.new(1, -2, 1, 0),
+				position = UDim2.fromOffset(1, 0),
 				text = if isEquipped then "EQUIP" elseif bitDef.infinite then "Inf" else ("x" .. owned),
-				color = if isEquipped then UiKit.Colors.TextOnColor elseif owned > 0 and not bitDef.infinite then UiKit.Colors.Luck else UiKit.Colors.TextMuted,
+				color = if isEquipped then UiKit.Colors.Cash elseif owned > 0 and not bitDef.infinite then UiKit.Colors.Luck else UiKit.Colors.TextMuted,
 				font = Enum.Font.GothamBlack,
-				textSize = 11,
-				textStroke = isEquipped or (owned > 0 and not bitDef.infinite),
-				textStrokeThickness = 1.6,
+				textSize = 12,
+				textStroke = true,
+				textStrokeThickness = 1.8,
 				truncate = true,
 				parent = statusBadge,
 			})
@@ -1265,22 +1261,15 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 			if bitDef.infinite then
 				if isEquipped then
-					local activeFrame = UiKit.makeFrame({
-						size = UDim2.fromScale(1, 1),
-						color = UiKit.Colors.CashDark,
-						radius = 3,
-						strokeThickness = 2.0,
-						parent = actionBox,
-					})
 					UiKit.makeLabel({
 						size = UDim2.fromScale(1, 1),
 						text = "ACTIVE BIT",
-						color = UiKit.Colors.TextOnColor,
+						color = UiKit.Colors.Cash,
 						font = Enum.Font.GothamBlack,
-						textSize = 12,
+						textSize = 13,
 						textStroke = true,
-						textStrokeThickness = 1.8,
-						parent = activeFrame,
+						textStrokeThickness = 2.0,
+						parent = actionBox,
 					})
 				else
 					local eqBtn = UiKit.makeButton({
@@ -2031,61 +2020,58 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			parent = body,
 		})
 
-		local multBanner = UiKit.makeFrame({
-			size = UDim2.new(1, -24, 0, 48),
-			position = UDim2.fromOffset(12, 12),
-			gradient = UiKit.Gradients.Purple,
-			radius = 3,
-			strokeThickness = 2.6,
-			parent = card,
-		})
+		local multBanner = Instance.new("Frame")
+		multBanner.Name = "MultBanner"
+		multBanner.Size = UDim2.new(1, -24, 0, 44)
+		multBanner.Position = UDim2.fromOffset(12, 12)
+		multBanner.BackgroundTransparency = 1
+		multBanner.BorderSizePixel = 0
+		multBanner.Parent = card
 		UiKit.makeLabel({
 			size = UDim2.fromScale(1, 1),
 			text = string.format("Rebirth #%d  (%.1fx → %.1fx Cash & Power)", profile.rebirths + 1, curMult, nextMult),
-			color = UiKit.Colors.TextOnColor,
-			textSize = 18,
+			color = Color3.fromRGB(218, 152, 255),
+			textSize = 20,
 			textStroke = true,
-			textStrokeThickness = 2.4,
+			textStrokeThickness = 2.6,
 			parent = multBanner,
 		})
 
-		local resetBox = UiKit.makeFrame({
-			size = UDim2.new(0.5, -18, 0, 72),
-			position = UDim2.fromOffset(12, 72),
-			color = Color3.fromRGB(122, 42, 42),
-			radius = 3,
-			strokeThickness = 2.4,
-			parent = card,
-		})
+		local resetBox = Instance.new("Frame")
+		resetBox.Name = "ResetInfo"
+		resetBox.Size = UDim2.new(0.5, -18, 0, 72)
+		resetBox.Position = UDim2.fromOffset(12, 68)
+		resetBox.BackgroundTransparency = 1
+		resetBox.BorderSizePixel = 0
+		resetBox.Parent = card
 		UiKit.makeLabel({
-			size = UDim2.new(1, -16, 1, -8),
-			position = UDim2.fromOffset(8, 4),
+			size = UDim2.new(1, -12, 1, -8),
+			position = UDim2.fromOffset(6, 4),
 			text = "RESETS:\nCash, Power, Quarry, Bits & Bag",
-			color = UiKit.Colors.TextOnColor,
+			color = Color3.fromRGB(255, 130, 130),
 			font = Enum.Font.GothamBold,
-			textSize = 12,
+			textSize = 13,
 			textStroke = true,
-			textStrokeThickness = 1.6,
+			textStrokeThickness = 2.0,
 			parent = resetBox,
 		})
 
-		local keepBox = UiKit.makeFrame({
-			size = UDim2.new(0.5, -18, 0, 72),
-			position = UDim2.new(0.5, 6, 0, 72),
-			color = Color3.fromRGB(40, 118, 52),
-			radius = 3,
-			strokeThickness = 2.4,
-			parent = card,
-		})
+		local keepBox = Instance.new("Frame")
+		keepBox.Name = "KeepInfo"
+		keepBox.Size = UDim2.new(0.5, -18, 0, 72)
+		keepBox.Position = UDim2.new(0.5, 6, 0, 68)
+		keepBox.BackgroundTransparency = 1
+		keepBox.BorderSizePixel = 0
+		keepBox.Parent = card
 		UiKit.makeLabel({
-			size = UDim2.new(1, -16, 1, -8),
-			position = UDim2.fromOffset(8, 4),
+			size = UDim2.new(1, -12, 1, -8),
+			position = UDim2.fromOffset(6, 4),
 			text = "KEEPS FOREVER:\nIndex, Pedestal Slots & Passes",
-			color = UiKit.Colors.TextOnColor,
+			color = Color3.fromRGB(122, 246, 130),
 			font = Enum.Font.GothamBold,
-			textSize = 12,
+			textSize = 13,
 			textStroke = true,
-			textStrokeThickness = 1.6,
+			textStrokeThickness = 2.0,
 			parent = keepBox,
 		})
 

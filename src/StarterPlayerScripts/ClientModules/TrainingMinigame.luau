@@ -389,36 +389,20 @@ local function spawnWeakSpot(boulder: BasePart, step: number, chainLen: number):
 	dotStroke.Color = Color3.fromRGB(16, 16, 20)
 	dotStroke.Parent = centerDot
 
-	-- Crisp dark pill below the crosshair with white outlined text
-	local tagPill = Instance.new("Frame")
-	tagPill.Name = "TagPill"
-	tagPill.Size = UDim2.fromOffset(92, 22)
-	tagPill.Position = UDim2.new(0.5, 0, 1, -2)
-	tagPill.AnchorPoint = Vector2.new(0.5, 1)
-	tagPill.BackgroundColor3 = Color3.fromRGB(18, 20, 26)
-	tagPill.BackgroundTransparency = 0.12
-	tagPill.BorderSizePixel = 0
-	tagPill.Parent = root
-	local tagCorner = Instance.new("UICorner")
-	tagCorner.CornerRadius = UDim.new(0, 6)
-	tagCorner.Parent = tagPill
-	local tagStroke = Instance.new("UIStroke")
-	tagStroke.Thickness = 2.0
-	tagStroke.Color = coreColor
-	tagStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	tagStroke.Parent = tagPill
-
+	-- Boxless bold outlined callout below the crosshair
 	local tagLbl = Instance.new("TextLabel")
 	tagLbl.Name = "TagLabel"
-	tagLbl.Size = UDim2.fromScale(1, 1)
+	tagLbl.Size = UDim2.fromOffset(108, 22)
+	tagLbl.Position = UDim2.new(0.5, 0, 1, -2)
+	tagLbl.AnchorPoint = Vector2.new(0.5, 1)
 	tagLbl.BackgroundTransparency = 1
 	tagLbl.Font = Enum.Font.GothamBlack
 	tagLbl.Text = if isFinisher then "FINISHER!" else string.format("CLICK! %d/%d", step, chainLen)
-	tagLbl.TextSize = 12
-	tagLbl.TextColor3 = Color3.new(1, 1, 1)
-	tagLbl.Parent = tagPill
+	tagLbl.TextSize = 13
+	tagLbl.TextColor3 = if isFinisher then coreColor else Color3.new(1, 1, 1)
+	tagLbl.Parent = root
 	local lblStroke = Instance.new("UIStroke")
-	lblStroke.Thickness = 1.5
+	lblStroke.Thickness = 2.4
 	lblStroke.Color = Color3.fromRGB(0, 0, 0)
 	lblStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
 	lblStroke.Parent = tagLbl
@@ -471,29 +455,26 @@ local function showChainCallout(tierName: string, multiplier: number, powerAward
 	bannerToken += 1
 	local myToken = bannerToken
 
-	local banner = UiKit.makeFrame({
-		name = "TrainingBonusBanner",
-		size = UDim2.fromOffset(320, 42),
-		position = UDim2.new(0.5, 0, 1, -196),
-		anchorPoint = Vector2.new(0.5, 1),
-		color = Color3.fromRGB(32, 34, 42),
-		radius = 4,
-		strokeColor = color,
-		strokeThickness = 3,
-		parent = rootScreenGui,
-	})
+	local banner = Instance.new("Frame")
+	banner.Name = "TrainingBonusBanner"
+	banner.Size = UDim2.fromOffset(380, 40)
+	banner.Position = UDim2.new(0.5, 0, 1, -196)
+	banner.AnchorPoint = Vector2.new(0.5, 1)
+	banner.BackgroundTransparency = 1
+	banner.BorderSizePixel = 0
 	banner.ZIndex = 16
+	banner.Parent = rootScreenGui
 	activeBanner = banner
 
 	local multText = if multiplier > 1 then string.format("%s (%dx)  +%s PWR", tierName, multiplier, DrillMath.formatNumber(powerAwarded)) else string.format("%s  +%s PWR", tierName, DrillMath.formatNumber(powerAwarded))
 	local lbl = UiKit.makeLabel({
-		size = UDim2.new(1, -16, 1, 0),
-		position = UDim2.fromOffset(8, 0),
+		size = UDim2.fromScale(1, 1),
 		text = multText,
 		color = color,
-		textSize = if multiplier >= 4 then 16 else 14,
+		font = Enum.Font.GothamBlack,
+		textSize = if multiplier >= 4 then 19 else 17,
 		textStroke = true,
-		textStrokeThickness = 2.4,
+		textStrokeThickness = 3.0,
 		truncate = true,
 		parent = banner,
 	})
@@ -510,12 +491,16 @@ local function showChainCallout(tierName: string, multiplier: number, powerAward
 		if bannerToken ~= myToken or not banner.Parent then
 			return
 		end
-		local tw = TweenService:Create(banner, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-			BackgroundTransparency = 1,
-		})
-		TweenService:Create(lbl, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		local fadeInfo = TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		local tw = TweenService:Create(lbl, fadeInfo, {
 			TextTransparency = 1,
-		}):Play()
+		})
+		local lblStroke = lbl:FindFirstChildOfClass("UIStroke")
+		if lblStroke then
+			TweenService:Create(lblStroke, fadeInfo, {
+				Transparency = 1,
+			}):Play()
+		end
 		tw:Play()
 		tw.Completed:Connect(function()
 			if banner.Parent then
