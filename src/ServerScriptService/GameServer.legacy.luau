@@ -893,8 +893,21 @@ do
 	end
 end
 
-Players.PlayerAdded:Connect(function(player: Player)
+local joiningUsers: { [number]: boolean } = {}
+
+local function onPlayerAdded(player: Player)
+	local userId = player.UserId
+	if joiningUsers[userId] or DataService.getProfile(player) then
+		return
+	end
+	joiningUsers[userId] = true
+
 	local profile = DataService.loadProfile(player)
+	if not player.Parent then
+		DataService.releaseProfile(player)
+		joiningUsers[userId] = nil
+		return
+	end
 	syncPasses(player, profile)
 	local plotIndex = claimOpenPlot(player)
 	player:SetAttribute("EquippedBitId", profile.equippedBitId)
@@ -966,9 +979,16 @@ Players.PlayerAdded:Connect(function(player: Player)
 			offlineSeconds = math.min(elapsed, GameConfig.OFFLINE_CAP_SEC),
 		})
 	end)
-end)
+	joiningUsers[userId] = nil
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+for _, existingPlayer in ipairs(Players:GetPlayers()) do
+	task.spawn(onPlayerAdded, existingPlayer)
+end
 
 Players.PlayerRemoving:Connect(function(player: Player)
+	joiningUsers[player.UserId] = nil
 	player:SetAttribute("IsTraining", false)
 	local plotIndex = playerPlots[player.UserId]
 	DataService.releaseProfile(player)

@@ -49,9 +49,19 @@ local DataService = {}
 local STORE_NAME = "DropADrill_Profiles_v1"
 local profiles: { [number]: PlayerProfile } = {}
 local memoryFallbackStore: { [string]: PlayerProfile } = {}
+local loadFailed: { [number]: boolean } = {}
+local savingUsers: { [number]: boolean } = {}
+local activeSaves = 0
+local apiAccessBlockedWarned = false
 
 local dataStore: GlobalDataStore? = nil
 local storeAvailable = false
+
+local function isStudioApiBlockedError(err: any): boolean
+	local s = tostring(err)
+	return string.find(s, "StudioAccessToApisNotAllowed", 1, true) ~= nil
+		or string.find(s, "Studio access to APIs is not allowed", 1, true) ~= nil
+end
 
 do
 	local ok, store = pcall(function()
@@ -182,17 +192,39 @@ function DataService.newUid(): string
 end
 
 function DataService.loadProfile(player: Player): PlayerProfile
-	local key = "Player_" .. tostring(player.UserId)
+	local userId = player.UserId
+	loadFailed[userId] = nil
+	local key = "Player_" .. tostring(userId)
 	local loaded: any = nil
 
 	if storeAvailable and dataStore then
-		local ok, res = pcall(function()
-			return (dataStore :: GlobalDataStore):GetAsync(key)
-		end)
-		if ok then
-			loaded = res
-		else
-			storeAvailable = false
+		local loadOk = false
+		local lastErr: any = nil
+		for attempt = 1, 3 do
+			local ok, res = pcall(function()
+				return (dataStore :: GlobalDataStore):GetAsync(key)
+			end)
+			if ok then
+				loaded = res
+				loadOk = true
+				break
+			elseif isStudioApiBlockedError(res) then
+				storeAvailable = false
+				if not apiAccessBlockedWarned then
+					apiAccessBlockedWarned = true
+					warn("[DataService] Studio DataStore API access is disabled. Enable Home -> Game Settings -> Security -> Enable Studio Access to API Services to persist saves in Studio.")
+				end
+				break
+			else
+				lastErr = res
+				if attempt < 3 then
+					task.wait(0.5 * attempt)
+				end
+			end
+		end
+		if not loadOk and storeAvailable then
+			loadFailed[userId] = true
+			warn(string.format("[DataService] Failed to load profile for %s (%d): %s. Cloud saves will be skipped for this session to protect existing data.", player.Name, userId, tostring(lastErr)))
 		end
 	end
 
@@ -201,7 +233,7 @@ function DataService.loadProfile(player: Player): PlayerProfile
 	end
 
 	local profile = DataService.reconcile(loaded)
-	profiles[player.UserId] = profile
+	profiles[userId] = profile
 	return profile
 end
 
@@ -209,32 +241,99 @@ function DataService.getProfile(player: Player): PlayerProfile?
 	return profiles[player.UserId]
 end
 
-function DataService.saveProfile(player: Player): boolean
-	local profile = profiles[player.UserId]
+local function saveProfileByUserId(userId: number): boolean
+	if savingUsers[userId] then
+		local deadline = os.clock() + 15
+		while savingUsers[userId] and os.clock() < deadline do
+			task.wait(0.05)
+		end
+		if not profiles[userId] then
+			return true
+		end
+	end
+
+	local profile = profiles[userId]
 	if not profile then
 		return false
 	end
+
 	profile.lastLogoutUtc = os.time()
-	local key = "Player_" .. tostring(player.UserId)
+	local key = "Player_" .. tostring(userId)
 	memoryFallbackStore[key] = deepCopy(profile)
 
-	if storeAvailable and dataStore then
-		local ok = pcall(function()
-			(dataStore :: GlobalDataStore):SetAsync(key, profile)
-		end)
-		return ok
+	if loadFailed[userId] then
+		warn(string.format("[DataService] Skipping DataStore SetAsync for userId %d because initial load failed.", userId))
+		return false
 	end
-	return true
+
+	if not (storeAvailable and dataStore) then
+		return true
+	end
+
+	activeSaves += 1
+	savingUsers[userId] = true
+	local payload = deepCopy(profile)
+	local saved = false
+	local lastErr: any = nil
+
+	for attempt = 1, 3 do
+		local ok, err = pcall(function()
+			(dataStore :: GlobalDataStore):SetAsync(key, payload)
+		end)
+		if ok then
+			saved = true
+			break
+		elseif isStudioApiBlockedError(err) then
+			storeAvailable = false
+			if not apiAccessBlockedWarned then
+				apiAccessBlockedWarned = true
+				warn("[DataService] Studio DataStore API access is disabled. Enable Home -> Game Settings -> Security -> Enable Studio Access to API Services to persist saves in Studio.")
+			end
+			saved = true
+			break
+		else
+			lastErr = err
+			if attempt < 3 then
+				task.wait(0.5 * attempt)
+			end
+		end
+	end
+
+	savingUsers[userId] = nil
+	activeSaves -= 1
+
+	if not saved then
+		warn(string.format("[DataService] Failed to save profile for userId %d: %s", userId, tostring(lastErr)))
+	end
+
+	return saved
+end
+
+function DataService.saveProfile(player: Player): boolean
+	return saveProfileByUserId(player.UserId)
 end
 
 function DataService.releaseProfile(player: Player)
-	DataService.saveProfile(player)
+	saveProfileByUserId(player.UserId)
 	profiles[player.UserId] = nil
+	loadFailed[player.UserId] = nil
 end
 
 function DataService.saveAll()
-	for _, player in ipairs(game:GetService("Players"):GetPlayers()) do
-		DataService.saveProfile(player)
+	local userIds: { number } = {}
+	for uid, _ in pairs(profiles) do
+		table.insert(userIds, uid)
+	end
+	local pending = #userIds
+	for _, uid in ipairs(userIds) do
+		task.spawn(function()
+			saveProfileByUserId(uid)
+			pending -= 1
+		end)
+	end
+	local deadline = os.clock() + 25
+	while (pending > 0 or activeSaves > 0) and os.clock() < deadline do
+		task.wait(0.05)
 	end
 end
 

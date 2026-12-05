@@ -119,10 +119,10 @@ quickLayout.SortOrder = Enum.SortOrder.LayoutOrder
 quickLayout.Padding = UDim.new(0, 10)
 quickLayout.Parent = quickNav
 
--- 2. Left-Edge 2x4 Square Stud Icon Grid (Rebirth/Museum, Index/Invite, Shop/VIP, Rewards)
+-- 2. Left-Edge Square Stud Icon Grid (Rebirth/Museum, Index/Invite, Shop — VIP & Codes live inside Shop)
 local sideRail = Instance.new("Frame")
 sideRail.Name = "SideRail"
-sideRail.Size = UDim2.fromOffset(158, 324)
+sideRail.Size = UDim2.fromOffset(158, 244)
 sideRail.Position = UDim2.new(0, 14, 0.5, -18)
 sideRail.AnchorPoint = Vector2.new(0, 0.5)
 sideRail.BackgroundTransparency = 1
@@ -1055,7 +1055,7 @@ inviteTile.Activated:Connect(function()
 	end
 end)
 
--- Row 3, Col 1: Shop (Magenta)
+-- Row 3, Col 1: Shop (Magenta — contains Shop, VIP, and Codes tabs at the top)
 local shopTile = UiKit.makeIconTile({
 	name = "ShopTile",
 	label = "Shop",
@@ -1067,36 +1067,6 @@ shopTile.LayoutOrder = 5
 shopTile.Activated:Connect(function()
 	if clientState.profile then
 		modalCtrl.open("Store", clientState)
-	end
-end)
-
--- Row 3, Col 2: VIP (Gold)
-local vipTile = UiKit.makeIconTile({
-	name = "VipTile",
-	label = "VIP",
-	gradient = UiKit.Gradients.Gold,
-	iconBuilder = UiKit.Icons.buildVip,
-	parent = sideRail,
-})
-vipTile.LayoutOrder = 6
-vipTile.Activated:Connect(function()
-	if clientState.profile then
-		modalCtrl.open("Store", clientState)
-	end
-end)
-
--- Row 4, Col 1: Codes & Milestones (Gold)
-local rewardsTile = UiKit.makeIconTile({
-	name = "RewardsTile",
-	label = "Codes",
-	gradient = UiKit.Gradients.Gold,
-	iconBuilder = UiKit.Icons.buildVip,
-	parent = sideRail,
-})
-rewardsTile.LayoutOrder = 7
-rewardsTile.Activated:Connect(function()
-	if clientState.profile then
-		modalCtrl.open("Rewards", clientState)
 	end
 end)
 

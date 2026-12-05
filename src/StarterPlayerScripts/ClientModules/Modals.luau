@@ -236,7 +236,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 	-- Outer shell holds ModalWindow + optional right-side RaritySidebar for Index
 	local shell = Instance.new("Frame")
 	shell.Name = "ModalShell"
-	shell.Size = UDim2.new(0.70, 0, 0.78, 0)
+	shell.Size = UDim2.new(0.54, 0, 0.76, 0)
 	shell.Position = UDim2.new(0.5, 0, 0.5, 0)
 	shell.AnchorPoint = Vector2.new(0.5, 0.5)
 	shell.BackgroundTransparency = 1
@@ -246,7 +246,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 	shell.Parent = backdrop
 
 	local sizeConstraint = Instance.new("UISizeConstraint")
-	sizeConstraint.MaxSize = Vector2.new(720, 500)
+	sizeConstraint.MaxSize = Vector2.new(540, 495)
 	sizeConstraint.MinSize = Vector2.new(340, 320)
 	sizeConstraint.Parent = shell
 
@@ -298,15 +298,15 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 	local titleLbl = UiKit.makeLabel({
 		name = "Title",
-		size = UDim2.new(1, -240, 1, -4),
-		position = UDim2.fromOffset(64, 0),
+		size = UDim2.new(1, -210, 1, -4),
+		position = UDim2.fromOffset(62, 0),
 		text = "Shop",
 		color = UiKit.Colors.TextOnColor,
 		font = Enum.Font.GothamBlack,
-		textSize = 30,
+		textSize = 26,
 		alignX = Enum.TextXAlignment.Left,
 		textStroke = true,
-		textStrokeThickness = 3,
+		textStrokeThickness = 2.8,
 		truncate = true,
 		parent = header,
 	})
@@ -366,12 +366,12 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = body
 
-	-- Right-side floating Rarity Filter Sidebar (shown ONLY on Index, mimicking Screenshot #3!)
+	-- Right-side floating Rarity Filter Sidebar (shown ONLY on Index)
 	local raritySidebar = Instance.new("Frame")
 	raritySidebar.Name = "RaritySidebar"
-	raritySidebar.Size = UDim2.fromOffset(146, 0)
+	raritySidebar.Size = UDim2.fromOffset(124, 0)
 	raritySidebar.AutomaticSize = Enum.AutomaticSize.Y
-	raritySidebar.Position = UDim2.new(1, 14, 0, 8)
+	raritySidebar.Position = UDim2.new(1, 10, 0, 8)
 	raritySidebar.BackgroundTransparency = 1
 	raritySidebar.Visible = false
 	raritySidebar.ZIndex = 8
@@ -379,11 +379,12 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 	local rarityLayout = Instance.new("UIListLayout")
 	rarityLayout.FillDirection = Enum.FillDirection.Vertical
-	rarityLayout.Padding = UDim.new(0, 10)
+	rarityLayout.Padding = UDim.new(0, 8)
 	rarityLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	rarityLayout.Parent = raritySidebar
 
 	local activeTab: string? = nil
+	local activeShopSubTab: string = "Shop"
 	local selectedSlot: number = 1
 	local selectedIndexRarity: string = "Common"
 	local lastState: { [string]: any }? = nil
@@ -894,12 +895,12 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 	for idx, entry in ipairs(RARITY_SIDEBAR_ORDER) do
 		local rBtn = UiKit.makeButton({
 			name = "Filter_" .. entry.id,
-			size = UDim2.fromOffset(144, 46),
+			size = UDim2.fromOffset(122, 44),
 			text = entry.label,
 			gradient = entry.gradient,
-			textSize = 20,
+			textSize = 17,
 			radius = 3,
-			strokeThickness = 3,
+			strokeThickness = 2.8,
 			parent = raritySidebar,
 		})
 		rBtn.LayoutOrder = idx
@@ -963,14 +964,13 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		local showIndexRail = (tabId == "Index")
 		local isBitShop = (tabId == "BitShop")
 		raritySidebar.Visible = showIndexRail
-		sizeConstraint.MaxSize = if isBitShop then Vector2.new(900, 560) else Vector2.new(720, 500)
-		layout.Padding = if isBitShop then UDim.new(0, 6) else UDim.new(0, 10)
-		-- Keep Index window + Right Rarity Sidebar centered together, and expand BitShop to show all 11 bits at once
+		sizeConstraint.MaxSize = if showIndexRail then Vector2.new(470, 490) else Vector2.new(540, 495)
+		layout.Padding = if isBitShop then UDim.new(0, 7) else UDim.new(0, 9)
+		-- Compact near-square modal with generous left & right breathing space
 		shell.Size = if showIndexRail
-			then UDim2.new(0.64, 0, 0.78, 0)
-			elseif isBitShop then UDim2.new(0.86, 0, 0.86, 0)
-			else UDim2.new(0.72, 0, 0.78, 0)
-		shell.Position = if showIndexRail then UDim2.new(0.42, 0, 0.5, 0) else UDim2.new(0.5, 0, 0.5, 0)
+			then UDim2.new(0.47, 0, 0.76, 0)
+			else UDim2.new(0.54, 0, 0.76, 0)
+		shell.Position = if showIndexRail then UDim2.new(0.43, 0, 0.5, 0) else UDim2.new(0.5, 0, 0.5, 0)
 	end
 
 	-- =========================================================================
@@ -1007,14 +1007,14 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		})
 		topRow.LayoutOrder = 1
 		UiKit.makeLabel({
-			size = UDim2.new(1, -292, 1, 0),
-			position = UDim2.fromOffset(10, 0),
+			size = UDim2.new(1, -234, 1, 0),
+			position = UDim2.fromOffset(8, 0),
 			text = if hasHighTierStock
-				then string.format("%d/%d In Stock • High-Tier Restocked!", inStockCount, totalLimited)
-				else string.format("%d/%d In Stock • Restocks every 4:00", inStockCount, totalLimited),
+				then string.format("%d/%d In Stock • High-Tier!", inStockCount, totalLimited)
+				else string.format("%d/%d In Stock • Restocks 4:00", inStockCount, totalLimited),
 			color = if hasHighTierStock then UiKit.Colors.Gold else UiKit.Colors.TextMuted,
 			font = Enum.Font.GothamBlack,
-			textSize = 12,
+			textSize = 11,
 			alignX = Enum.TextXAlignment.Left,
 			textStroke = hasHighTierStock,
 			textStrokeThickness = 1.6,
@@ -1023,12 +1023,12 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		})
 		local autoBestBtn = UiKit.makeButton({
 			name = "AutoBestBtn",
-			size = UDim2.fromOffset(134, 28),
-			position = UDim2.new(1, -144, 0.5, 0),
+			size = UDim2.fromOffset(112, 28),
+			position = UDim2.new(1, -118, 0.5, 0),
 			anchorPoint = Vector2.new(1, 0.5),
 			text = if autoBestOn then "Auto-Best: ON" else "Auto-Best: OFF",
 			gradient = if autoBestOn then UiKit.Gradients.Green else UiKit.Gradients.Grey,
-			textSize = 11,
+			textSize = 10,
 			radius = 3,
 			strokeThickness = 2.2,
 			parent = topRow,
@@ -1037,12 +1037,12 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			actions.meta({ action = "ToggleAutoEquipBestBit" })
 		end)
 		local restockBtn = UiKit.makeButton({
-			size = UDim2.fromOffset(128, 28),
-			position = UDim2.new(1, -8, 0.5, 0),
+			size = UDim2.fromOffset(106, 28),
+			position = UDim2.new(1, -6, 0.5, 0),
 			anchorPoint = Vector2.new(1, 0.5),
 			text = "Restock Now",
 			gradient = UiKit.Gradients.Purple,
-			textSize = 12,
+			textSize = 11,
 			radius = 3,
 			strokeThickness = 2.2,
 			parent = topRow,
@@ -1051,20 +1051,20 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			actions.meta({ action = "PromptProduct", key = "ForceRestock" })
 		end)
 
-		-- Compact 3-column grid so all drill bits & high-tier stock are visible without scrolling
-		local bitGrid = Instance.new("Frame")
-		bitGrid.Name = "BitGrid"
-		bitGrid.Size = UDim2.new(1, 0, 0, 0)
-		bitGrid.AutomaticSize = Enum.AutomaticSize.Y
-		bitGrid.BackgroundTransparency = 1
-		bitGrid.LayoutOrder = 2
-		bitGrid.Parent = body
+		-- Clean 1x1 vertical row layout (one wide showcase card per drill bit)
+		local bitList = Instance.new("Frame")
+		bitList.Name = "BitList"
+		bitList.Size = UDim2.new(1, 0, 0, 0)
+		bitList.AutomaticSize = Enum.AutomaticSize.Y
+		bitList.BackgroundTransparency = 1
+		bitList.LayoutOrder = 2
+		bitList.Parent = body
 
-		local bitGridLayout = Instance.new("UIGridLayout")
-		bitGridLayout.CellSize = UDim2.new(1 / 3, -5, 0, 101)
-		bitGridLayout.CellPadding = UDim2.fromOffset(7, 7)
-		bitGridLayout.SortOrder = Enum.SortOrder.LayoutOrder
-		bitGridLayout.Parent = bitGrid
+		local bitListLayout = Instance.new("UIListLayout")
+		bitListLayout.FillDirection = Enum.FillDirection.Vertical
+		bitListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		bitListLayout.Padding = UDim.new(0, 8)
+		bitListLayout.Parent = bitList
 
 		for _, bitDef in ipairs(GameConfig.DRILL_BITS) do
 			local stockCount = (shop.stock and shop.stock[bitDef.id]) or 0
@@ -1073,54 +1073,73 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			local isSoldOut = (not bitDef.infinite) and stockCount == 0
 			local isInStockLimited = (not bitDef.infinite) and stockCount > 0
 			local isHighTier = bitDef.order >= 5 or bitDef.isSpecial == true
+			local isMythicTier = bitDef.order >= 8 or bitDef.isSpecial == true
+
+			local tierTintAlpha = if isSoldOut and owned == 0
+				then 0.05
+				elseif isMythicTier then 0.22
+				elseif isHighTier then 0.16
+				elseif bitDef.order >= 3 then 0.10
+				else 0.04
 
 			local cardBg = if isEquipped
-				then Color3.fromRGB(50, 86, 56)
-				elseif isSoldOut then Color3.fromRGB(44, 46, 52)
-				elseif isInStockLimited and isHighTier then Color3.fromRGB(56, 54, 70):Lerp(bitDef.color, 0.14)
-				elseif isInStockLimited then Color3.fromRGB(48, 56, 68)
-				else UiKit.Colors.CardBg
+				then Color3.fromRGB(46, 84, 54):Lerp(bitDef.color, tierTintAlpha * 0.5)
+				elseif isSoldOut then Color3.fromRGB(42, 44, 50):Lerp(bitDef.color, tierTintAlpha)
+				else Color3.fromRGB(46, 50, 60):Lerp(bitDef.color, tierTintAlpha)
 
 			local cardStroke = if isEquipped
 				then UiKit.Colors.Cash
-				elseif isInStockLimited and bitDef.isSpecial then bitDef.accentColor
+				elseif bitDef.isSpecial then bitDef.accentColor
+				elseif isMythicTier then bitDef.color
 				elseif isInStockLimited and isHighTier then UiKit.Colors.Gold
 				elseif isInStockLimited then UiKit.Colors.Cash
-				elseif isSoldOut then Color3.fromRGB(28, 30, 34)
+				elseif isSoldOut then Color3.fromRGB(30, 32, 38)
 				else UiKit.Colors.Stroke
+
+			local rowStrokeW = if isEquipped
+				then 3.2
+				elseif isMythicTier then 3.2
+				elseif isHighTier then 2.8
+				elseif isInStockLimited then 2.6
+				else 2.2
 
 			local row = UiKit.makeFrame({
 				name = "BitRow_" .. bitDef.id,
-				size = UDim2.fromOffset(270, 101),
+				size = UDim2.new(1, 0, 0, 90),
 				color = cardBg,
-				radius = 3,
+				radius = 4,
 				strokeColor = cardStroke,
-				strokeThickness = if isEquipped or isInStockLimited then 2.6 else 2.0,
-				parent = bitGrid,
+				strokeThickness = rowStrokeW,
+				parent = bitList,
 			})
 			row.LayoutOrder = bitDef.order
 
-			-- Top-left compact 3D ViewportFrame preview of the drill bit
+			-- Left: Generous 74x74 3D ViewportFrame using a shared camera distance so higher tiers visibly dwarf lower tiers
 			local vp = Instance.new("ViewportFrame")
 			vp.Name = "BitViewport"
-			vp.Size = UDim2.fromOffset(50, 50)
-			vp.Position = UDim2.fromOffset(6, 6)
-			vp.BackgroundColor3 = Color3.fromRGB(36, 40, 48):Lerp(bitDef.color, if isSoldOut and owned == 0 then 0.06 else 0.16)
-			vp.Ambient = Color3.fromRGB(195, 200, 212)
+			vp.Size = UDim2.fromOffset(74, 74)
+			vp.Position = UDim2.new(0, 8, 0.5, 0)
+			vp.AnchorPoint = Vector2.new(0, 0.5)
+			vp.BackgroundColor3 = Color3.fromRGB(28, 32, 40):Lerp(bitDef.color, if isSoldOut and owned == 0 then 0.10 else (0.14 + math.min(bitDef.order, 10) * 0.018))
+			vp.Ambient = Color3.fromRGB(205, 210, 222)
 			vp.LightColor = Color3.fromRGB(255, 250, 240)
 			vp.LightDirection = Vector3.new(-1, -1.2, -1)
-			vp.ImageTransparency = if isSoldOut and owned == 0 then 0.35 else 0
+			vp.ImageTransparency = if isSoldOut and owned == 0 then 0.30 else 0
 			vp.Parent = row
-			UiKit.addCorner(vp, 3)
-			UiKit.addStroke(vp, 2.0, if isEquipped then UiKit.Colors.Cash else UiKit.Colors.Stroke)
+			UiKit.addCorner(vp, 4)
+			UiKit.addStroke(
+				vp,
+				if isMythicTier or isEquipped then 2.6 else 2.0,
+				if isEquipped then UiKit.Colors.Cash elseif isHighTier then bitDef.color else UiKit.Colors.Stroke
+			)
 
 			local vpCam = Instance.new("Camera")
 			vpCam.FieldOfView = 42
-			vpCam.CFrame = CFrame.lookAt(Vector3.new(0, 0.15, 9.8), Vector3.new(0, -0.25, 0))
+			vpCam.CFrame = CFrame.lookAt(Vector3.new(0, -0.35, 13.4), Vector3.new(0, -0.55, 0))
 			vpCam.Parent = vp
 			vp.CurrentCamera = vpCam
 
-			local baseTilt = CFrame.Angles(math.rad(14), 0, math.rad(-22))
+			local baseTilt = CFrame.Angles(math.rad(14), 0, math.rad(-20))
 			local bitModel = ModelFactory.buildDrillBitModel(bitDef.id, CFrame.new(), {
 				previewMode = true,
 				includeVfx = false,
@@ -1133,129 +1152,157 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				phase = bitDef.order * 0.7,
 			})
 
-			-- Bottom-left status label (EQUIP / Inf / xOwned) — boxless text
-			local statusBadge = Instance.new("Frame")
-			statusBadge.Name = "StatusBadge"
-			statusBadge.Size = UDim2.fromOffset(50, 28)
-			statusBadge.Position = UDim2.new(0, 6, 1, -6)
-			statusBadge.AnchorPoint = Vector2.new(0, 1)
-			statusBadge.BackgroundTransparency = 1
-			statusBadge.BorderSizePixel = 0
-			statusBadge.Parent = row
-			UiKit.makeLabel({
-				size = UDim2.new(1, -2, 1, 0),
-				position = UDim2.fromOffset(1, 0),
-				text = if isEquipped then "EQUIP" elseif bitDef.infinite then "Inf" else ("x" .. owned),
-				color = if isEquipped then UiKit.Colors.Cash elseif owned > 0 and not bitDef.infinite then UiKit.Colors.Luck else UiKit.Colors.TextMuted,
-				font = Enum.Font.GothamBlack,
-				textSize = 12,
-				textStroke = true,
-				textStrokeThickness = 1.8,
-				truncate = true,
-				parent = statusBadge,
-			})
+			-- Middle info block (balanced for compact square modal width)
+			local infoX = 90
+			local rightReserve = 162
 
-			-- Top-right: Bit Name + Stock badge
 			local headerRow = Instance.new("Frame")
 			headerRow.Name = "HeaderRow"
-			headerRow.Size = UDim2.new(1, -68, 0, 20)
-			headerRow.Position = UDim2.fromOffset(62, 6)
+			headerRow.Size = UDim2.new(1, -(infoX + rightReserve), 0, 24)
+			headerRow.Position = UDim2.fromOffset(infoX, 7)
 			headerRow.BackgroundTransparency = 1
+			headerRow.ClipsDescendants = true
 			headerRow.Parent = row
 
-			UiKit.makeLabel({
+			local headerLayout = Instance.new("UIListLayout")
+			headerLayout.FillDirection = Enum.FillDirection.Horizontal
+			headerLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+			headerLayout.SortOrder = Enum.SortOrder.LayoutOrder
+			headerLayout.Padding = UDim.new(0, 6)
+			headerLayout.Parent = headerRow
+
+			local tierLabelText = if bitDef.isSpecial
+				then "SPC"
+				else ("T" .. bitDef.order)
+			local tierLabelColor = if bitDef.isSpecial
+				then bitDef.accentColor
+				elseif bitDef.order >= 8 then Color3.fromRGB(228, 140, 255)
+				elseif bitDef.order >= 6 then UiKit.Colors.Gold
+				elseif bitDef.order >= 4 then Color3.fromRGB(110, 232, 255)
+				else Color3.fromRGB(190, 198, 212)
+
+			local tierTag = UiKit.makeLabel({
+				name = "TierTag",
+				size = UDim2.fromOffset(0, 22),
+				text = tierLabelText,
+				color = tierLabelColor,
+				font = Enum.Font.GothamBlack,
+				textSize = 12,
+				alignX = Enum.TextXAlignment.Left,
+				textStroke = true,
+				textStrokeThickness = 1.8,
+				parent = headerRow,
+			})
+			tierTag.AutomaticSize = Enum.AutomaticSize.X
+			tierTag.LayoutOrder = 1
+
+			local nameLbl = UiKit.makeLabel({
 				name = "BitName",
-				size = UDim2.new(1, -66, 1, 0),
-				position = UDim2.fromOffset(0, 0),
+				size = UDim2.fromOffset(0, 22),
 				text = bitDef.name,
 				color = if isSoldOut and owned == 0 then UiKit.Colors.TextMuted else UiKit.Colors.TextOnColor,
 				font = Enum.Font.GothamBlack,
-				textSize = 13,
+				textSize = 15,
 				alignX = Enum.TextXAlignment.Left,
 				textStroke = true,
-				textStrokeThickness = 1.8,
-				truncate = true,
+				textStrokeThickness = 2.0,
 				parent = headerRow,
 			})
+			nameLbl.AutomaticSize = Enum.AutomaticSize.X
+			nameLbl.LayoutOrder = 2
 
 			local stockPillText = if bitDef.infinite
 				then "Inf"
-				elseif stockCount > 0 then ("Stock: " .. stockCount)
-				else "Sold Out"
+				elseif stockCount > 0 then ("Stock:" .. stockCount)
+				else "Out"
 			local stockPillBg = if bitDef.infinite
-				then Color3.fromRGB(64, 68, 76)
-				elseif stockCount > 0 then UiKit.Colors.CashDark
+				then Color3.fromRGB(145, 220, 165)
+				elseif stockCount > 0 then UiKit.Colors.Cash
 				else UiKit.Colors.Danger
 
-			UiKit.makePill({
+			local stockPill = UiKit.makePill({
 				name = "StockPill",
-				height = 19,
-				position = UDim2.new(1, 0, 0.5, 0),
-				anchorPoint = Vector2.new(1, 0.5),
+				height = 20,
 				text = stockPillText,
 				color = stockPillBg,
 				textColor = UiKit.Colors.TextOnColor,
-				strokeColor = UiKit.Colors.Stroke,
-				strokeThickness = 1.6,
-				textSize = 10,
-				paddingX = 6,
-				radius = 2,
+				textSize = 11,
 				parent = headerRow,
 			})
+			stockPill.LayoutOrder = 3
 
-			-- Compact stats line
+			local ownedText = if isEquipped
+				then "EQUIP"
+				elseif bitDef.infinite then ""
+				elseif owned > 0 then ("x" .. owned)
+				else ""
+			if ownedText ~= "" then
+				local ownedLbl = UiKit.makeLabel({
+					name = "OwnedTag",
+					size = UDim2.fromOffset(0, 20),
+					text = ownedText,
+					color = if isEquipped then UiKit.Colors.Cash else UiKit.Colors.Luck,
+					font = Enum.Font.GothamBlack,
+					textSize = 11,
+					alignX = Enum.TextXAlignment.Left,
+					textStroke = true,
+					textStrokeThickness = 1.8,
+					parent = headerRow,
+				})
+				ownedLbl.AutomaticSize = Enum.AutomaticSize.X
+				ownedLbl.LayoutOrder = 4
+			end
+
+			-- Stats line
 			local statsText = string.format("x%.1f Luck • x%.2f Depth", bitDef.luckMult, bitDef.depthMult)
 			if bitDef.mutationBonus > 0 then
-				statsText = statsText .. string.format(" • +%d%%", math.floor(bitDef.mutationBonus * 100))
+				statsText = statsText .. string.format(" • +%d%% Mut", math.floor(bitDef.mutationBonus * 100))
 			end
 			UiKit.makeLabel({
 				name = "StatsLine",
-				size = UDim2.new(1, -68, 0, 16),
-				position = UDim2.fromOffset(62, 27),
+				size = UDim2.new(1, -(infoX + rightReserve), 0, 18),
+				position = UDim2.fromOffset(infoX, 34),
 				text = statsText,
-				color = if isSoldOut and owned == 0 then Color3.fromRGB(145, 152, 165) else Color3.fromRGB(175, 232, 255),
-				font = Enum.Font.GothamBold,
+				color = if isSoldOut and owned == 0 then Color3.fromRGB(150, 158, 172) else Color3.fromRGB(165, 232, 255),
+				font = Enum.Font.GothamBlack,
+				textSize = 12,
+				alignX = Enum.TextXAlignment.Left,
+				textStroke = true,
+				textStrokeThickness = 1.6,
+				truncate = true,
+				parent = row,
+			})
+
+			-- Description / Special ability line
+			local descText = if bitDef.specialTag
+				then (bitDef.specialTag .. " • " .. bitDef.description)
+				else bitDef.description
+			local descColor = if bitDef.specialTag
+				then bitDef.accentColor
+				elseif isEquipped then Color3.fromRGB(205, 255, 212)
+				else Color3.fromRGB(215, 220, 232)
+
+			UiKit.makeLabel({
+				name = "DescLine",
+				size = UDim2.new(1, -(infoX + rightReserve), 0, 22),
+				position = UDim2.fromOffset(infoX, 56),
+				text = descText,
+				color = descColor,
+				font = if bitDef.specialTag then Enum.Font.GothamBlack else Enum.Font.GothamBold,
 				textSize = 11,
 				alignX = Enum.TextXAlignment.Left,
 				textStroke = true,
-				textStrokeThickness = 1.4,
+				textStrokeThickness = 1.5,
 				truncate = true,
 				parent = row,
 			})
 
-			-- Tag / Subtitle line
-			local tagText = if bitDef.specialTag
-				then bitDef.specialTag
-				elseif bitDef.infinite then "Starter Bit • Unlimited"
-				elseif isEquipped then "ACTIVE DRILL BIT"
-				elseif bitDef.mutationBonus > 0 then string.format("Tier %d • +%d%% Mutation", bitDef.order, math.floor(bitDef.mutationBonus * 100))
-				else ("Tier " .. bitDef.order)
-			local tagColor = if bitDef.specialTag
-				then bitDef.accentColor
-				elseif isEquipped then UiKit.Colors.Cash
-				else UiKit.Colors.TextMuted
-
-			UiKit.makeLabel({
-				name = "TagLine",
-				size = UDim2.new(1, -68, 0, 16),
-				position = UDim2.fromOffset(62, 44),
-				text = tagText,
-				color = tagColor,
-				font = if bitDef.specialTag or isEquipped then Enum.Font.GothamBlack else Enum.Font.GothamBold,
-				textSize = 10,
-				alignX = Enum.TextXAlignment.Left,
-				textStroke = bitDef.specialTag ~= nil or isEquipped,
-				textStrokeThickness = 1.4,
-				truncate = true,
-				parent = row,
-			})
-
-			-- Bottom-right action bar
+			-- Right action column (clickable Equip & Buy buttons)
 			local actionBox = Instance.new("Frame")
 			actionBox.Name = "ActionBox"
-			actionBox.Size = UDim2.new(1, -68, 0, 28)
-			actionBox.Position = UDim2.new(0, 62, 1, -6)
-			actionBox.AnchorPoint = Vector2.new(0, 1)
+			actionBox.Size = UDim2.fromOffset(148, 40)
+			actionBox.Position = UDim2.new(1, -8, 0.5, 0)
+			actionBox.AnchorPoint = Vector2.new(1, 0.5)
 			actionBox.BackgroundTransparency = 1
 			actionBox.Parent = row
 
@@ -1266,7 +1313,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 						text = "ACTIVE BIT",
 						color = UiKit.Colors.Cash,
 						font = Enum.Font.GothamBlack,
-						textSize = 13,
+						textSize = 14,
 						textStroke = true,
 						textStrokeThickness = 2.0,
 						parent = actionBox,
@@ -1276,7 +1323,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 						size = UDim2.fromScale(1, 1),
 						text = "Equip",
 						gradient = UiKit.Gradients.Cyan,
-						textSize = 13,
+						textSize = 14,
 						radius = 3,
 						strokeThickness = 2.2,
 						parent = actionBox,
@@ -1289,7 +1336,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				local hasEquipBtn = owned > 0 and not isEquipped
 				if hasEquipBtn then
 					local eqBtn = UiKit.makeButton({
-						size = UDim2.new(0.42, -3, 1, 0),
+						size = UDim2.new(0.44, -2, 1, 0),
 						position = UDim2.fromScale(0, 0),
 						text = "Equip",
 						gradient = UiKit.Gradients.Cyan,
@@ -1305,12 +1352,12 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 				local canBuy = stockCount > 0 and profile.cash >= bitDef.cost
 				local buyBtn = UiKit.makeButton({
-					size = if hasEquipBtn then UDim2.new(0.58, -2, 1, 0) else UDim2.fromScale(1, 1),
+					size = if hasEquipBtn then UDim2.new(0.56, -2, 1, 0) else UDim2.fromScale(1, 1),
 					position = UDim2.fromScale(1, 0),
 					anchorPoint = Vector2.new(1, 0),
-					text = if stockCount == 0 then "Sold Out" else ("$" .. DrillMath.formatNumber(bitDef.cost)),
+					text = if stockCount == 0 then "Sold Out" elseif hasEquipBtn then ("$" .. DrillMath.formatNumber(bitDef.cost)) else ("Buy $" .. DrillMath.formatNumber(bitDef.cost)),
 					gradient = if canBuy then UiKit.Gradients.Green else UiKit.Gradients.Grey,
-					textSize = 13,
+					textSize = if hasEquipBtn then 12 else 14,
 					radius = 3,
 					strokeThickness = 2.2,
 					parent = actionBox,
@@ -1351,13 +1398,13 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		})
 
 		local placeBestBtn = UiKit.makeButton({
-			size = UDim2.fromOffset(132, 38),
-			position = UDim2.fromOffset(10, 9),
+			size = UDim2.new(0.30, -8, 0, 38),
+			position = UDim2.new(0, 8, 0, 9),
 			text = "Place Best",
 			gradient = UiKit.Gradients.Green,
-			textSize = 15,
+			textSize = 13,
 			radius = 3,
-			strokeThickness = 2.5,
+			strokeThickness = 2.4,
 			parent = controls,
 		})
 		placeBestBtn.Activated:Connect(function()
@@ -1365,13 +1412,13 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		end)
 
 		local sellDupsBtn = UiKit.makeButton({
-			size = UDim2.fromOffset(132, 38),
-			position = UDim2.fromOffset(150, 9),
+			size = UDim2.new(0.30, -8, 0, 38),
+			position = UDim2.new(0.30, 4, 0, 9),
 			text = "Sell Dupes",
 			gradient = UiKit.Gradients.Danger,
-			textSize = 15,
+			textSize = 13,
 			radius = 3,
-			strokeThickness = 2.5,
+			strokeThickness = 2.4,
 			parent = controls,
 		})
 		sellDupsBtn.Activated:Connect(function()
@@ -1381,14 +1428,14 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		local nextSlot = profile.unlockedSlots + 1
 		local unlockCost = GameConfig.SLOT_UNLOCK_COSTS[nextSlot]
 		local unlockBtn = UiKit.makeButton({
-			size = UDim2.fromOffset(214, 38),
-			position = UDim2.new(1, -10, 0, 9),
+			size = UDim2.new(0.40, -10, 0, 38),
+			position = UDim2.new(1, -8, 0, 9),
 			anchorPoint = Vector2.new(1, 0),
 			text = if unlockCost then ("Unlock #" .. nextSlot .. " ($" .. DrillMath.formatNumber(unlockCost) .. ")") else "All 12 Slots Open!",
 			gradient = if unlockCost then UiKit.Gradients.Purple else UiKit.Gradients.Grey,
-			textSize = 14,
+			textSize = 12,
 			radius = 3,
-			strokeThickness = 2.5,
+			strokeThickness = 2.4,
 			parent = controls,
 		})
 		unlockBtn.Activated:Connect(function()
@@ -1540,7 +1587,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 			local infoTitle = (if findDef then findDef.name else item.findId)
 				.. (if placedSlot then ("  [Slot #" .. placedSlot .. "]") elseif hotbarSlot then ("  [Hotbar #" .. hotbarSlot .. "]") else "")
-			local rightInset = if placedSlot then -130 else -284
+			local rightInset = if placedSlot then -118 else -236
 			UiKit.makeLabel({
 				size = UDim2.new(1, rightInset, 0, 24),
 				position = UDim2.fromOffset(26, 8),
@@ -1626,14 +1673,14 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 			if not placedSlot then
 				local hbBtn = UiKit.makeButton({
-					size = UDim2.fromOffset(86, 38),
-					position = UDim2.new(1, -182, 0.5, 0),
+					size = UDim2.fromOffset(72, 36),
+					position = UDim2.new(1, -150, 0.5, 0),
 					anchorPoint = Vector2.new(1, 0.5),
-					text = if hotbarSlot then "To Bag" else "To Hotbar",
+					text = if hotbarSlot then "Bag" else "Hotbar",
 					gradient = if hotbarSlot then UiKit.Gradients.Orange else UiKit.Gradients.Purple,
-					textSize = 12,
+					textSize = 11,
 					radius = 3,
-					strokeThickness = 2.4,
+					strokeThickness = 2.2,
 					parent = row,
 				})
 				hbBtn.Activated:Connect(function()
@@ -1645,14 +1692,14 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				end)
 
 				local pBtn = UiKit.makeButton({
-					size = UDim2.fromOffset(84, 38),
-					position = UDim2.new(1, -92, 0.5, 0),
+					size = UDim2.fromOffset(68, 36),
+					position = UDim2.new(1, -78, 0.5, 0),
 					anchorPoint = Vector2.new(1, 0.5),
 					text = "Place #" .. selectedSlot,
 					gradient = UiKit.Gradients.Green,
-					textSize = 13,
+					textSize = 11,
 					radius = 3,
-					strokeThickness = 2.4,
+					strokeThickness = 2.2,
 					parent = row,
 				})
 				pBtn.Activated:Connect(function()
@@ -1660,14 +1707,14 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				end)
 
 				local sBtn = UiKit.makeButton({
-					size = UDim2.fromOffset(76, 38),
-					position = UDim2.new(1, -10, 0.5, 0),
+					size = UDim2.fromOffset(64, 36),
+					position = UDim2.new(1, -8, 0.5, 0),
 					anchorPoint = Vector2.new(1, 0.5),
 					text = "$" .. DrillMath.formatNumber(sellVal),
 					gradient = UiKit.Gradients.Danger,
-					textSize = 13,
+					textSize = 11,
 					radius = 3,
-					strokeThickness = 2.4,
+					strokeThickness = 2.2,
 					parent = row,
 				})
 				sBtn.Activated:Connect(function()
@@ -1675,14 +1722,14 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				end)
 			else
 				local remBtn = UiKit.makeButton({
-					size = UDim2.fromOffset(108, 38),
-					position = UDim2.new(1, -10, 0.5, 0),
+					size = UDim2.fromOffset(96, 36),
+					position = UDim2.new(1, -8, 0.5, 0),
 					anchorPoint = Vector2.new(1, 0.5),
 					text = "Remove",
 					gradient = UiKit.Gradients.Cyan,
-					textSize = 14,
+					textSize = 13,
 					radius = 3,
-					strokeThickness = 2.4,
+					strokeThickness = 2.2,
 					parent = row,
 				})
 				remBtn.Activated:Connect(function()
@@ -2163,9 +2210,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 	end
 
 	-- =========================================================================
-	-- 6. SHOP / STORE (Mimics Screenshot #2: Magenta header, vivid stacked
-	--    gradient banner cards with uppercase title, bright green price button,
-	--    and crisp white square bordered icon box on the right!)
+	-- 6. SHOP / STORE (Unified top tabs: Shop | VIP | Codes)
 	-- =========================================================================
 	local function makeShopBanner(props: {
 		title: string,
@@ -2179,37 +2224,37 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 	})
 		local banner = UiKit.makeFrame({
 			name = "ShopBanner_" .. props.order,
-			size = UDim2.new(1, 0, 0, 150),
+			size = UDim2.new(1, 0, 0, 128),
 			gradient = props.bannerGradient,
-			radius = 2,
-			strokeThickness = 3,
+			radius = 3,
+			strokeThickness = 2.8,
 			parent = body,
 		})
 		banner.LayoutOrder = props.order
 
 		UiKit.makeLabel({
 			name = "BannerTitle",
-			size = UDim2.new(1, -152, 0, 38),
-			position = UDim2.fromOffset(16, 12),
+			size = UDim2.new(1, -124, 0, 32),
+			position = UDim2.fromOffset(14, 10),
 			text = string.upper(props.title),
 			color = UiKit.Colors.TextOnColor,
 			font = Enum.Font.GothamBlack,
-			textSize = 26,
+			textSize = 21,
 			alignX = Enum.TextXAlignment.Left,
 			textStroke = true,
-			textStrokeThickness = 2.8,
+			textStrokeThickness = 2.6,
 			truncate = true,
 			parent = banner,
 		})
 
 		UiKit.makeLabel({
 			name = "BannerDesc",
-			size = UDim2.new(1, -156, 0, 30),
-			position = UDim2.fromOffset(16, 50),
+			size = UDim2.new(1, -128, 0, 26),
+			position = UDim2.fromOffset(14, 42),
 			text = props.description,
 			color = UiKit.Colors.TextOnColor,
 			font = Enum.Font.GothamBold,
-			textSize = 12,
+			textSize = 11,
 			alignX = Enum.TextXAlignment.Left,
 			textStroke = true,
 			textStrokeThickness = 1.5,
@@ -2219,27 +2264,26 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 		local buyBtn = UiKit.makeButton({
 			name = "PriceBtn",
-			size = UDim2.fromOffset(216, 48),
-			position = UDim2.new(0, 16, 1, -14),
+			size = UDim2.fromOffset(176, 42),
+			position = UDim2.new(0, 14, 1, -12),
 			anchorPoint = Vector2.new(0, 1),
 			text = props.priceText,
 			gradient = props.btnGradient,
-			textSize = 20,
-			radius = 2,
-			strokeThickness = 2.8,
+			textSize = 18,
+			radius = 3,
+			strokeThickness = 2.6,
 			parent = banner,
 		})
 		buyBtn.Activated:Connect(props.onClick)
 
-		-- White square icon box on right (exact mimic of Screenshot #2!)
 		local previewBox = UiKit.makeFrame({
 			name = "PreviewBox",
-			size = UDim2.fromOffset(108, 108),
-			position = UDim2.new(1, -20, 0.5, 0),
+			size = UDim2.fromOffset(88, 88),
+			position = UDim2.new(1, -14, 0.5, 0),
 			anchorPoint = Vector2.new(1, 0.5),
 			color = Color3.new(1, 1, 1),
-			radius = 2,
-			strokeThickness = 3,
+			radius = 3,
+			strokeThickness = 2.8,
 			parent = banner,
 		})
 		local iconScaleHolder = Instance.new("Frame")
@@ -2250,18 +2294,339 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		iconScaleHolder.ZIndex = previewBox.ZIndex + 1
 		iconScaleHolder.Parent = previewBox
 		local sc = Instance.new("UIScale")
-		sc.Scale = 1.65
+		sc.Scale = 1.38
 		sc.Parent = iconScaleHolder
 		props.iconBuilder(iconScaleHolder)
 	end
 
+	local function renderCodesContent(state: { [string]: any }, startOrder: number)
+		local profile = state.profile
+		local uniqueCount = state.uniqueIndexCount or 0
+		local ord = startOrder
+
+		-- Promo Code Box
+		local codeCard = UiKit.makeFrame({
+			size = UDim2.new(1, 0, 0, 88),
+			color = UiKit.Colors.CardBg,
+			radius = 3,
+			strokeColor = UiKit.Colors.Gold,
+			strokeThickness = 2.6,
+			parent = body,
+		})
+		codeCard.LayoutOrder = ord
+		ord += 1
+		UiKit.makeLabel({
+			size = UDim2.new(1, -20, 0, 22),
+			position = UDim2.fromOffset(10, 8),
+			text = "REDEEM CODE  (DRILL2026, BARNEY, TITAN, DEEPDROP)",
+			color = UiKit.Colors.Gold,
+			font = Enum.Font.GothamBlack,
+			textSize = 11,
+			alignX = Enum.TextXAlignment.Left,
+			textStroke = true,
+			textStrokeThickness = 1.8,
+			truncate = true,
+			parent = codeCard,
+		})
+
+		local codeBox = Instance.new("TextBox")
+		codeBox.Name = "PromoCodeInput"
+		codeBox.Size = UDim2.new(1, -138, 0, 38)
+		codeBox.Position = UDim2.fromOffset(10, 38)
+		codeBox.BackgroundColor3 = Color3.fromRGB(28, 30, 38)
+		codeBox.TextColor3 = UiKit.Colors.TextOnColor
+		codeBox.PlaceholderText = "Type code here..."
+		codeBox.PlaceholderColor3 = UiKit.Colors.TextMuted
+		codeBox.Text = ""
+		codeBox.Font = Enum.Font.GothamBlack
+		codeBox.TextSize = 15
+		codeBox.ClearTextOnFocus = false
+		codeBox.Parent = codeCard
+		UiKit.addCorner(codeBox, 4)
+		UiKit.addStroke(codeBox, 2.2, UiKit.Colors.Stroke)
+
+		local redeemBtn = UiKit.makeButton({
+			size = UDim2.fromOffset(112, 38),
+			position = UDim2.new(1, -10, 0, 38),
+			anchorPoint = Vector2.new(1, 0),
+			text = "REDEEM",
+			gradient = UiKit.Gradients.Green,
+			textSize = 15,
+			radius = 3,
+			strokeThickness = 2.4,
+			parent = codeCard,
+		})
+		redeemBtn.Activated:Connect(function()
+			actions.meta({ action = "RedeemCode", code = codeBox.Text })
+		end)
+
+		if state.isAdmin == true then
+			local admHdr = makeSectionHeader(body, "Admin Live Events (Server-Wide)", UiKit.Colors.Coral)
+			admHdr.LayoutOrder = ord
+			ord += 1
+			local adminRow = UiKit.makeFrame({
+				size = UDim2.new(1, 0, 0, 54),
+				color = Color3.fromRGB(54, 42, 68),
+				radius = 3,
+				strokeColor = UiKit.Colors.Purple,
+				strokeThickness = 2.4,
+				parent = body,
+			})
+			adminRow.LayoutOrder = ord
+			ord += 1
+			local evButtons = {
+				{ id = "GoldenVein", text = "Golden Vein", grad = UiKit.Gradients.Gold },
+				{ id = "SeismicFracture", text = "Seismic", grad = UiKit.Gradients.Orange },
+				{ id = "VoidRift", text = "Void Rift", grad = UiKit.Gradients.Purple },
+				{ id = "ForceRestock", text = "Restock", grad = UiKit.Gradients.Green },
+			}
+			local bw = 0.25
+			for idx, evBtnSpec in ipairs(evButtons) do
+				local b = UiKit.makeButton({
+					size = UDim2.new(bw, -8, 0, 36),
+					position = UDim2.new((idx - 1) * bw, 4, 0.5, 0),
+					anchorPoint = Vector2.new(0, 0.5),
+					text = evBtnSpec.text,
+					gradient = evBtnSpec.grad,
+					textSize = 11,
+					radius = 3,
+					strokeThickness = 2.0,
+					parent = adminRow,
+				})
+				b.Activated:Connect(function()
+					actions.meta({ action = "TriggerAdminEvent", eventId = evBtnSpec.id })
+				end)
+			end
+		end
+
+		local depthHdr = makeSectionHeader(body, "Depth Milestones (Auto-Claimed on Plunge)", UiKit.Colors.Luck)
+		depthHdr.LayoutOrder = ord
+		ord += 1
+		local claimedDepth = profile.claimedDepthMilestones or {}
+		for _, m in ipairs(GameConfig.DEPTH_MILESTONES) do
+			local done = claimedDepth[m.id] == true
+			local bitDef = if m.rewardBitId then GameConfig.BitsById[m.rewardBitId] else nil
+			local rewStr = string.format(
+				"+$%s%s +%d%% Luck",
+				DrillMath.formatNumber(m.rewardCash),
+				if bitDef then string.format(" + %dx %s", m.rewardBitQty or 1, bitDef.name) else "",
+				math.floor(m.luckBonus * 100 + 0.5)
+			)
+			local row = UiKit.makeFrame({
+				size = UDim2.new(1, 0, 0, 60),
+				color = if done then Color3.fromRGB(48, 80, 54) else UiKit.Colors.CardBg,
+				radius = 3,
+				strokeColor = if done then UiKit.Colors.Cash else UiKit.Colors.Stroke,
+				strokeThickness = 2.4,
+				parent = body,
+			})
+			row.LayoutOrder = ord
+			ord += 1
+			UiKit.makeLabel({
+				size = UDim2.new(1, -120, 0, 22),
+				position = UDim2.fromOffset(10, 8),
+				text = string.format("%s (%s)", m.label, DrillMath.formatMeters(m.depth)),
+				color = UiKit.Colors.TextOnColor,
+				textSize = 14,
+				alignX = Enum.TextXAlignment.Left,
+				textStroke = true,
+				textStrokeThickness = 2,
+				truncate = true,
+				parent = row,
+			})
+			UiKit.makeLabel({
+				size = UDim2.new(1, -120, 0, 20),
+				position = UDim2.fromOffset(10, 32),
+				text = rewStr,
+				color = UiKit.Colors.Luck,
+				font = Enum.Font.GothamBold,
+				textSize = 11,
+				alignX = Enum.TextXAlignment.Left,
+				truncate = true,
+				parent = row,
+			})
+			UiKit.makePill({
+				height = 28,
+				position = UDim2.new(1, -10, 0.5, 0),
+				anchorPoint = Vector2.new(1, 0.5),
+				text = if done then "CLAIMED" else string.format("%dm/%dm", math.min(m.depth, profile.bestDepth or 0), m.depth),
+				color = if done then UiKit.Colors.Cash else Color3.fromRGB(58, 60, 68),
+				textColor = UiKit.Colors.TextOnColor,
+				strokeThickness = 2,
+				textSize = 11,
+				paddingX = 8,
+				radius = 3,
+				parent = row,
+			})
+		end
+
+		local idxHdr = makeSectionHeader(body, "Index Discovery Perks (Every 10 Unique Finds)", UiKit.Colors.Luck)
+		idxHdr.LayoutOrder = ord
+		ord += 1
+		local claimedIdx = profile.claimedIndexRewards or {}
+		for _, tierRew in ipairs(GameConfig.INDEX_TIER_REWARDS) do
+			local done = claimedIdx[tierRew.id] == true
+			local bitDef = GameConfig.BitsById[tierRew.rewardBitId]
+			local row = UiKit.makeFrame({
+				size = UDim2.new(1, 0, 0, 56),
+				color = if done then Color3.fromRGB(48, 80, 54) else UiKit.Colors.CardBg,
+				radius = 3,
+				strokeColor = if done then UiKit.Colors.Cash else UiKit.Colors.Stroke,
+				strokeThickness = 2.4,
+				parent = body,
+			})
+			row.LayoutOrder = ord
+			ord += 1
+			UiKit.makeLabel({
+				size = UDim2.new(1, -110, 0, 22),
+				position = UDim2.fromOffset(10, 8),
+				text = tierRew.label,
+				color = UiKit.Colors.TextOnColor,
+				textSize = 14,
+				alignX = Enum.TextXAlignment.Left,
+				textStroke = true,
+				textStrokeThickness = 2,
+				truncate = true,
+				parent = row,
+			})
+			UiKit.makeLabel({
+				size = UDim2.new(1, -110, 0, 20),
+				position = UDim2.fromOffset(10, 30),
+				text = string.format("+$%s + %dx %s", DrillMath.formatNumber(tierRew.rewardCash), tierRew.rewardBitQty, if bitDef then bitDef.name else tierRew.rewardBitId),
+				color = UiKit.Colors.Gold,
+				font = Enum.Font.GothamBold,
+				textSize = 11,
+				alignX = Enum.TextXAlignment.Left,
+				truncate = true,
+				parent = row,
+			})
+			UiKit.makePill({
+				height = 26,
+				position = UDim2.new(1, -10, 0.5, 0),
+				anchorPoint = Vector2.new(1, 0.5),
+				text = if done then "CLAIMED" else string.format("%d/%d", math.min(tierRew.count, uniqueCount), tierRew.count),
+				color = if done then UiKit.Colors.Cash else Color3.fromRGB(58, 60, 68),
+				textColor = UiKit.Colors.TextOnColor,
+				strokeThickness = 2,
+				textSize = 11,
+				paddingX = 8,
+				radius = 3,
+				parent = row,
+			})
+		end
+	end
+
 	local function renderStore(state: { [string]: any })
 		local profile = state.profile
-		setHeader("Store", "Shop", "")
+		local subTitle = if activeShopSubTab == "Codes"
+			then string.format("Best %dm", profile.bestDepth or 0)
+			elseif activeShopSubTab == "VIP" then "2x Luck Pass"
+			else ""
+		setHeader("Store", "Shop", subTitle)
+
+		-- Top tab bar inside Shop: [ Shop ] [ VIP ] [ Codes ]
+		local tabBar = Instance.new("Frame")
+		tabBar.Name = "ShopTopTabs"
+		tabBar.Size = UDim2.new(1, 0, 0, 42)
+		tabBar.BackgroundTransparency = 1
+		tabBar.LayoutOrder = 0
+		tabBar.Parent = body
+
+		local tabSpecs = {
+			{ id = "Shop", label = "Shop", activeGrad = UiKit.Gradients.Magenta },
+			{ id = "VIP", label = "VIP", activeGrad = UiKit.Gradients.Gold },
+			{ id = "Codes", label = "Codes", activeGrad = UiKit.Gradients.Green },
+		}
+		for idx, tSpec in ipairs(tabSpecs) do
+			local isSelected = (activeShopSubTab == tSpec.id)
+			local tBtn = UiKit.makeButton({
+				name = "ShopTab_" .. tSpec.id,
+				size = UDim2.new(1 / 3, -6, 1, 0),
+				position = UDim2.new((idx - 1) / 3, if idx == 1 then 0 elseif idx == 2 then 3 else 6, 0, 0),
+				text = tSpec.label,
+				gradient = if isSelected then tSpec.activeGrad else UiKit.Gradients.Dark,
+				textSize = 16,
+				radius = 3,
+				strokeThickness = if isSelected then 3.0 else 2.2,
+				parent = tabBar,
+			})
+			tBtn.Activated:Connect(function()
+				if activeShopSubTab ~= tSpec.id then
+					activeShopSubTab = tSpec.id
+					body.CanvasPosition = Vector2.zero
+					if lastState then
+						refresh(lastState)
+					end
+				end
+			end)
+		end
+
+		if activeShopSubTab == "Codes" then
+			renderCodesContent(state, 1)
+			return
+		end
+
+		if activeShopSubTab == "VIP" then
+			local vipInfo = (GameConfig.MONETIZATION.GamePasses :: any).DoubleLuck
+			if vipInfo then
+				local owned = (profile.passes :: any).DoubleLuck == true
+				local priceLabel = if vipInfo.id == 0
+					then (if owned then "ACTIVE (DEV)" else (tostring(vipInfo.priceRobux) .. " R$"))
+					elseif owned then "OWNED"
+					else (tostring(vipInfo.priceRobux) .. " R$")
+				makeShopBanner({
+					title = "VIP • 2X LUCK",
+					description = vipInfo.description,
+					priceText = priceLabel,
+					bannerGradient = UiKit.Gradients.Gold,
+					btnGradient = if owned then UiKit.Gradients.Cyan else UiKit.Gradients.Green,
+					iconBuilder = UiKit.Icons.buildVip,
+					onClick = function()
+						actions.meta({ action = "PromptPass", key = "DoubleLuck" })
+					end,
+					order = 1,
+				})
+			end
+			local perkCard = UiKit.makeFrame({
+				size = UDim2.new(1, 0, 0, 128),
+				color = UiKit.Colors.CardBg,
+				radius = 3,
+				strokeColor = UiKit.Colors.Gold,
+				strokeThickness = 2.6,
+				parent = body,
+			})
+			perkCard.LayoutOrder = 2
+			UiKit.makeLabel({
+				size = UDim2.new(1, -24, 0, 26),
+				position = UDim2.fromOffset(12, 10),
+				text = "VIP PASS PERKS",
+				color = UiKit.Colors.Gold,
+				font = Enum.Font.GothamBlack,
+				textSize = 16,
+				alignX = Enum.TextXAlignment.Left,
+				textStroke = true,
+				textStrokeThickness = 2.2,
+				parent = perkCard,
+			})
+			UiKit.makeLabel({
+				size = UDim2.new(1, -24, 0, 80),
+				position = UDim2.fromOffset(12, 38),
+				text = "• Permanently 2x Luck on every single drill plunge\n• Stacks with Drill Bits, Strata, Events & Index Luck\n• Unlocked forever across all Rebirths",
+				color = UiKit.Colors.TextOnColor,
+				font = Enum.Font.GothamBold,
+				textSize = 13,
+				alignX = Enum.TextXAlignment.Left,
+				alignY = Enum.TextYAlignment.Top,
+				textStroke = true,
+				textStrokeThickness = 1.6,
+				parent = perkCard,
+			})
+			return
+		end
 
 		local orderedPasses: { { key: string, titleOverride: string?, gradient: UiKit.GradientPreset, icon: (Frame) -> () } } = {
-			{ key = "DoublePower", titleOverride = "STARTER 2X POWER", gradient = UiKit.Gradients.Red, icon = UiKit.Icons.buildPowerBolt },
 			{ key = "DoubleLuck", titleOverride = "VIP • 2X LUCK", gradient = UiKit.Gradients.Gold, icon = UiKit.Icons.buildVip },
+			{ key = "DoublePower", titleOverride = "STARTER 2X POWER", gradient = UiKit.Gradients.Red, icon = UiKit.Icons.buildPowerBolt },
 			{ key = "AutoDrill", titleOverride = "AUTO-DRILL RIG", gradient = UiKit.Gradients.Cyan, icon = UiKit.Icons.buildDrillBit },
 		}
 
@@ -2309,205 +2674,6 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		end
 	end
 
-	local function renderRewards(state: { [string]: any })
-		local profile = state.profile
-		local uniqueCount = state.uniqueIndexCount or 0
-		setHeader("Rewards", "Codes & Milestones", string.format("Best %dm", profile.bestDepth or 0))
-
-		-- Promo Code Box
-		local codeCard = UiKit.makeFrame({
-			size = UDim2.new(1, 0, 0, 88),
-			color = UiKit.Colors.CardBg,
-			radius = 3,
-			strokeColor = UiKit.Colors.Gold,
-			strokeThickness = 2.8,
-			parent = body,
-		})
-		UiKit.makeLabel({
-			size = UDim2.new(1, -24, 0, 22),
-			position = UDim2.fromOffset(12, 8),
-			text = "REDEEM PROMO CODE  (Starter codes: DRILL2026, BARNEY, TITAN, DEEPDROP)",
-			color = UiKit.Colors.Gold,
-			font = Enum.Font.GothamBlack,
-			textSize = 12,
-			alignX = Enum.TextXAlignment.Left,
-			textStroke = true,
-			textStrokeThickness = 1.8,
-			parent = codeCard,
-		})
-
-		local codeBox = Instance.new("TextBox")
-		codeBox.Name = "PromoCodeInput"
-		codeBox.Size = UDim2.new(1, -168, 0, 38)
-		codeBox.Position = UDim2.fromOffset(12, 38)
-		codeBox.BackgroundColor3 = Color3.fromRGB(28, 30, 38)
-		codeBox.TextColor3 = UiKit.Colors.TextOnColor
-		codeBox.PlaceholderText = "Type code here..."
-		codeBox.PlaceholderColor3 = UiKit.Colors.TextMuted
-		codeBox.Text = ""
-		codeBox.Font = Enum.Font.GothamBlack
-		codeBox.TextSize = 16
-		codeBox.ClearTextOnFocus = false
-		codeBox.Parent = codeCard
-		UiKit.addCorner(codeBox, 4)
-		UiKit.addStroke(codeBox, 2.2, UiKit.Colors.Stroke)
-
-		local redeemBtn = UiKit.makeButton({
-			size = UDim2.fromOffset(136, 38),
-			position = UDim2.new(1, -12, 0, 38),
-			anchorPoint = Vector2.new(1, 0),
-			text = "REDEEM",
-			gradient = UiKit.Gradients.Green,
-			textSize = 16,
-			radius = 3,
-			strokeThickness = 2.6,
-			parent = codeCard,
-		})
-		redeemBtn.Activated:Connect(function()
-			actions.meta({ action = "RedeemCode", code = codeBox.Text })
-		end)
-
-		if state.isAdmin == true then
-			makeSectionHeader(body, "Admin Live Events (Server-Wide)", UiKit.Colors.Orange)
-			local adminRow = UiKit.makeFrame({
-				size = UDim2.new(1, 0, 0, 58),
-				color = Color3.fromRGB(54, 42, 68),
-				radius = 3,
-				strokeColor = UiKit.Colors.Purple,
-				strokeThickness = 2.6,
-				parent = body,
-			})
-			local evButtons = {
-				{ id = "GoldenVein", text = "Golden Vein", grad = UiKit.Gradients.Gold },
-				{ id = "SeismicFracture", text = "Seismic Fracture", grad = UiKit.Gradients.Orange },
-				{ id = "VoidRift", text = "Void Rift", grad = UiKit.Gradients.Purple },
-				{ id = "ForceRestock", text = "Restock Shop", grad = UiKit.Gradients.Green },
-			}
-			local bw = 0.25
-			for idx, evBtnSpec in ipairs(evButtons) do
-				local b = UiKit.makeButton({
-					size = UDim2.new(bw, -10, 0, 38),
-					position = UDim2.new((idx - 1) * bw, 6, 0.5, 0),
-					anchorPoint = Vector2.new(0, 0.5),
-					text = evBtnSpec.text,
-					gradient = evBtnSpec.grad,
-					textSize = 12,
-					radius = 3,
-					strokeThickness = 2.2,
-					parent = adminRow,
-				})
-				b.Activated:Connect(function()
-					actions.meta({ action = "TriggerAdminEvent", eventId = evBtnSpec.id })
-				end)
-			end
-		end
-
-		makeSectionHeader(body, "Depth Milestones (Auto-Claimed on Plunge)", UiKit.Colors.Cyan)
-		local claimedDepth = profile.claimedDepthMilestones or {}
-		for _, m in ipairs(GameConfig.DEPTH_MILESTONES) do
-			local done = claimedDepth[m.id] == true
-			local bitDef = if m.rewardBitId then GameConfig.BitsById[m.rewardBitId] else nil
-			local rewStr = string.format(
-				"+$%s%s +%d%% Luck",
-				DrillMath.formatNumber(m.rewardCash),
-				if bitDef then string.format(" + %dx %s", m.rewardBitQty or 1, bitDef.name) else "",
-				math.floor(m.luckBonus * 100 + 0.5)
-			)
-			local row = UiKit.makeFrame({
-				size = UDim2.new(1, 0, 0, 62),
-				color = if done then Color3.fromRGB(48, 80, 54) else UiKit.Colors.CardBg,
-				radius = 3,
-				strokeColor = if done then UiKit.Colors.Cash else UiKit.Colors.Stroke,
-				strokeThickness = 2.4,
-				parent = body,
-			})
-			UiKit.makeLabel({
-				size = UDim2.new(1, -135, 0, 24),
-				position = UDim2.fromOffset(12, 8),
-				text = string.format("%s (%s)", m.label, DrillMath.formatMeters(m.depth)),
-				color = UiKit.Colors.TextOnColor,
-				textSize = 15,
-				alignX = Enum.TextXAlignment.Left,
-				textStroke = true,
-				textStrokeThickness = 2,
-				parent = row,
-			})
-			UiKit.makeLabel({
-				size = UDim2.new(1, -135, 0, 20),
-				position = UDim2.fromOffset(12, 34),
-				text = rewStr,
-				color = UiKit.Colors.Luck,
-				font = Enum.Font.GothamBold,
-				textSize = 12,
-				alignX = Enum.TextXAlignment.Left,
-				truncate = true,
-				parent = row,
-			})
-			UiKit.makePill({
-				height = 30,
-				position = UDim2.new(1, -12, 0.5, 0),
-				anchorPoint = Vector2.new(1, 0.5),
-				text = if done then "CLAIMED" else string.format("%dm/%dm", math.min(m.depth, profile.bestDepth or 0), m.depth),
-				color = if done then UiKit.Colors.Cash else Color3.fromRGB(58, 60, 68),
-				textColor = UiKit.Colors.TextOnColor,
-				strokeThickness = 2,
-				textSize = 12,
-				paddingX = 10,
-				radius = 3,
-				parent = row,
-			})
-		end
-
-		makeSectionHeader(body, "Index Discovery Perks (Every 10 Unique Finds)", UiKit.Colors.Luck)
-		local claimedIdx = profile.claimedIndexRewards or {}
-		for _, tierRew in ipairs(GameConfig.INDEX_TIER_REWARDS) do
-			local done = claimedIdx[tierRew.id] == true
-			local bitDef = GameConfig.BitsById[tierRew.rewardBitId]
-			local row = UiKit.makeFrame({
-				size = UDim2.new(1, 0, 0, 58),
-				color = if done then Color3.fromRGB(48, 80, 54) else UiKit.Colors.CardBg,
-				radius = 3,
-				strokeColor = if done then UiKit.Colors.Cash else UiKit.Colors.Stroke,
-				strokeThickness = 2.4,
-				parent = body,
-			})
-			UiKit.makeLabel({
-				size = UDim2.new(1, -125, 0, 22),
-				position = UDim2.fromOffset(12, 8),
-				text = tierRew.label,
-				color = UiKit.Colors.TextOnColor,
-				textSize = 15,
-				alignX = Enum.TextXAlignment.Left,
-				textStroke = true,
-				textStrokeThickness = 2,
-				parent = row,
-			})
-			UiKit.makeLabel({
-				size = UDim2.new(1, -125, 0, 20),
-				position = UDim2.fromOffset(12, 32),
-				text = string.format("+$%s + %dx %s", DrillMath.formatNumber(tierRew.rewardCash), tierRew.rewardBitQty, if bitDef then bitDef.name else tierRew.rewardBitId),
-				color = UiKit.Colors.Gold,
-				font = Enum.Font.GothamBold,
-				textSize = 12,
-				alignX = Enum.TextXAlignment.Left,
-				parent = row,
-			})
-			UiKit.makePill({
-				height = 28,
-				position = UDim2.new(1, -12, 0.5, 0),
-				anchorPoint = Vector2.new(1, 0.5),
-				text = if done then "CLAIMED" else string.format("%d/%d", math.min(tierRew.count, uniqueCount), tierRew.count),
-				color = if done then UiKit.Colors.Cash else Color3.fromRGB(58, 60, 68),
-				textColor = UiKit.Colors.TextOnColor,
-				strokeThickness = 2,
-				textSize = 12,
-				paddingX = 10,
-				radius = 3,
-				parent = row,
-			})
-		end
-	end
-
 	refresh = function(state: { [string]: any })
 		lastState = state
 		if not activeTab or not backdrop.Visible then
@@ -2527,8 +2693,6 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			renderRebirth(state)
 		elseif activeTab == "Store" then
 			renderStore(state)
-		elseif activeTab == "Rewards" then
-			renderRewards(state)
 		end
 	end
 
@@ -2551,7 +2715,18 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		if tabName == "Index" then
 			selectedIndexRarity = "Common"
 		end
-		activeTab = tabName
+		if tabName == "Rewards" or tabName == "Codes" then
+			activeTab = "Store"
+			activeShopSubTab = "Codes"
+		elseif tabName == "VIP" then
+			activeTab = "Store"
+			activeShopSubTab = "VIP"
+		elseif tabName == "Store" then
+			activeTab = "Store"
+			activeShopSubTab = "Shop"
+		else
+			activeTab = tabName
+		end
 		backdrop.Visible = true
 		if actions.onModalVisibilityChanged then
 			actions.onModalVisibilityChanged(true)
