@@ -440,6 +440,81 @@ leaveTrainBtn.Activated:Connect(function()
 	TrainingAnimator.requestUnlock(false)
 end)
 
+-- Responsive HUD Scaling & Safe-Area Positioning (Phones, Tablets, Laptops & Desktops)
+local quickNavScale = Instance.new("UIScale")
+quickNavScale.Parent = quickNav
+local eventBannerScale = Instance.new("UIScale")
+eventBannerScale.Parent = eventBanner
+local toastHolderScale = Instance.new("UIScale")
+toastHolderScale.Parent = toastHolder
+local sideRailScale = Instance.new("UIScale")
+sideRailScale.Parent = sideRail
+local statStackScale = Instance.new("UIScale")
+statStackScale.Parent = statStack
+local bottomTrayScale = Instance.new("UIScale")
+bottomTrayScale.Parent = bottomTray
+local trainBarScale = Instance.new("UIScale")
+trainBarScale.Parent = trainBar
+
+UiKit.bindResponsive(screenGui, function(vp: Vector2)
+	local isPortrait = vp.Y > vp.X
+	local minDim = math.min(vp.X, vp.Y)
+	local topInset = UiKit.getSafeTopInset()
+	local hudScale = UiKit.getHudScale(vp)
+	local hotbarScale = UiKit.getHotbarScale(vp)
+	local isPhoneTouch = UserInputService.TouchEnabled and minDim <= 540
+	local edgePad = if minDim <= 460 then 8 else 14
+	local bottomPad = if minDim <= 460 then 6 else 10
+
+	-- 1. Top-Center QuickNav: drops cleanly below Roblox TopBar on narrow screens
+	local topNavY = if vp.X < 760 then (topInset + 6) else 10
+	local qMaxFrac = if isPortrait then 0.94 elseif vp.X < 880 then 0.56 else 0.58
+	local qScale = math.clamp(math.min(hudScale, (vp.X * qMaxFrac) / 490), 0.50, 1.08)
+	quickNavScale.Scale = qScale
+	quickNav.Position = UDim2.new(0.5, 0, 0, topNavY)
+
+	-- 2. EventBanner & ToastHolder stacked directly below QuickNav
+	local eScale = math.clamp(math.min(hudScale, (vp.X * 0.92) / 480), 0.54, 1.05)
+	eventBannerScale.Scale = eScale
+	toastHolderScale.Scale = eScale
+	local navBottomY = topNavY + math.floor(56 * qScale)
+	eventBanner.Position = UDim2.new(0.5, 0, 0, navBottomY + 6)
+	toastHolder.Position = UDim2.new(0.5, 0, 0, navBottomY + math.floor(30 * eScale) + 10)
+
+	-- 3. Left SideRail (2x3 icon grid): compact on phones, stays clear of thumbstick & bottom stats
+	local sScale = math.clamp(math.min(hudScale, (vp.Y * 0.48) / 244, (vp.X * 0.34) / 158), 0.50, 1.05)
+	sideRailScale.Scale = sScale
+	local sideYFrac = if isPhoneTouch or minDim <= 460 then 0.43 else 0.48
+	sideRail.Position = UDim2.new(0, edgePad, sideYFrac, 0)
+
+	-- 4. Currency StatStack: top-right on touch phones (avoids virtual thumbstick), bottom-left on tablets/laptops
+	local stScale = math.clamp(math.min(hudScale, (vp.X * 0.42) / 240), 0.56, 1.08)
+	statStackScale.Scale = stScale
+	if isPhoneTouch then
+		statStack.AnchorPoint = Vector2.new(1, 0)
+		statStack.Position = UDim2.new(1, -edgePad, 0, topInset + 6)
+		statLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+		statLayout.VerticalAlignment = Enum.VerticalAlignment.Top
+	else
+		statStack.AnchorPoint = Vector2.new(0, 1)
+		statStack.Position = UDim2.new(0, edgePad, 1, -bottomPad)
+		statLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+		statLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	end
+
+	-- 5. BottomTray & TrainBar stacked dynamically right above the scaled Hotbar
+	local hotbarH = math.floor(74 * hotbarScale)
+	local tScale = math.clamp(math.min(hudScale, (vp.X * (if isPortrait then 0.94 else 0.60)) / 360), 0.54, 1.05)
+	bottomTrayScale.Scale = tScale
+	local trayBottomY = bottomPad + hotbarH + 8
+	bottomTray.Position = UDim2.new(0.5, 0, 1, -trayBottomY)
+
+	local trScale = math.clamp(math.min(hudScale, (vp.X * (if isPortrait then 0.95 else 0.72)) / 536), 0.50, 1.05)
+	trainBarScale.Scale = trScale
+	local trainBottomY = trayBottomY + math.floor(44 * tScale) + 8
+	trainBar.Position = UDim2.new(0.5, 0, 1, -trainBottomY)
+end)
+
 local clientState: { [string]: any } = {
 	profile = nil,
 	plotIndex = 1,
@@ -1223,6 +1298,14 @@ StateSync.OnClientEvent:Connect(function(payload: any)
 			parent = screenGui,
 		})
 		popup.ZIndex = 30
+		local popupScale = Instance.new("UIScale")
+		popupScale.Parent = popup
+		UiKit.bindResponsive(popup, function(vp: Vector2)
+			popupScale.Scale = UiKit.fitScale(390, 126, 0.90, 0.34, 0.58, 1.05, vp)
+			local hbH = math.floor(74 * UiKit.getHotbarScale(vp))
+			local trH = math.floor(44 * UiKit.getHudScale(vp))
+			popup.Position = UDim2.new(0.5, 0, 1, -(hbH + trH + 26))
+		end)
 		local sizeTxt = if g.sizeId and g.sizeId ~= "Normal" then (tostring(g.sizeName) .. " ") else ""
 		local mutTxt = if g.mutationId and g.mutationId ~= "Normal" then (tostring(g.mutationName) .. " ") else ""
 		UiKit.makeLabel({

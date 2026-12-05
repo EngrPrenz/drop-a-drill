@@ -825,7 +825,7 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, _bitId: string, cur
 	clickLayer.ZIndex = 16
 	clickLayer.Parent = screenGui
 
-	-- Right-side frameless meter container (ONLY the vertical meter + "Tap to Drill!")
+	-- Right-side frameless meter container (auto-scales to fit phones, tablets & laptops)
 	local meterGroup = Instance.new("Frame")
 	meterGroup.Name = "RightMeterGroup"
 	meterGroup.Size = UDim2.fromOffset(170, 410)
@@ -836,9 +836,17 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, _bitId: string, cur
 	meterGroup.Parent = clickLayer
 
 	local meterScale = Instance.new("UIScale")
-	meterScale.Scale = 0.88
 	meterScale.Parent = meterGroup
-	TweenService:Create(meterScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	local targetMeterScale = 1
+	UiKit.bindResponsive(meterGroup, function(vp: Vector2)
+		local s = UiKit.fitScale(195, 435, 0.46, 0.84, 0.52, 1.12, vp)
+		targetMeterScale = s
+		meterScale.Scale = s
+		local rightPad = if vp.X < 620 then 10 else 24
+		meterGroup.Position = UDim2.new(1, -rightPad, 0.5, 0)
+	end)
+	meterScale.Scale = targetMeterScale * 0.88
+	TweenService:Create(meterScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetMeterScale }):Play()
 
 	-- Small X cancel button cleanly above the meter bar
 	local cancelBtn = UiKit.makeButton({
@@ -1259,7 +1267,7 @@ function CutawayDirector.playPlunge(
 		critBurst = ce
 	end
 
-	-- Floating boxless HUD banner during plunge
+	-- Floating boxless HUD banner during plunge (auto-scales to fit narrow phones & tablets)
 	local banner = Instance.new("Frame")
 	banner.Name = "PlungeBanner"
 	banner.Size = UDim2.fromOffset(480, 96)
@@ -1268,6 +1276,14 @@ function CutawayDirector.playPlunge(
 	banner.BackgroundTransparency = 1
 	banner.BorderSizePixel = 0
 	banner.Parent = screenGui
+
+	local bannerScale = Instance.new("UIScale")
+	bannerScale.Parent = banner
+	UiKit.bindResponsive(banner, function(vp: Vector2)
+		local topY = if vp.X < 720 then (UiKit.getSafeTopInset() + 6) else 16
+		banner.Position = UDim2.new(0.5, 0, 0, topY)
+		bannerScale.Scale = UiKit.fitScale(480, 96, 0.90, 0.24, 0.56, 1.08, vp)
+	end)
 
 	if isSupercharged then
 		local critPill = UiKit.makePill({
@@ -1327,7 +1343,7 @@ function CutawayDirector.playPlunge(
 		parent = banner,
 	})
 
-	-- Compact proportional vertical Depth Rail on the right edge
+	-- Compact proportional vertical Depth Rail on the right edge (responsive scale for phones)
 	local depthRail = UiKit.makeFrame({
 		name = "DepthRail",
 		size = UDim2.fromOffset(28, 320),
@@ -1338,6 +1354,13 @@ function CutawayDirector.playPlunge(
 		strokeThickness = 2.8,
 		parent = screenGui,
 	})
+	local railScale = Instance.new("UIScale")
+	railScale.Parent = depthRail
+	UiKit.bindResponsive(depthRail, function(vp: Vector2)
+		railScale.Scale = UiKit.fitScale(44, 320, 0.14, 0.68, 0.54, 1.08, vp)
+		local rightPad = if vp.X < 620 then 10 else 20
+		depthRail.Position = UDim2.new(1, -rightPad, 0.5, 0)
+	end)
 	local railTrack = UiKit.makeFrame({
 		name = "RailTrack",
 		size = UDim2.new(1, -8, 1, -8),
@@ -1796,8 +1819,11 @@ function CutawayDirector.playPlunge(
 	stage.Parent = modal
 
 	local stageFitScale = Instance.new("UIScale")
-	stageFitScale.Scale = math.clamp((screenGui.AbsoluteSize.Y - 24) / 520, 0.62, 1.0)
 	stageFitScale.Parent = stage
+	UiKit.bindResponsive(stage, function(vp: Vector2)
+		-- Fit full width (including the 614px bottom ActionButtons row) AND height across phones, tablets & desktops
+		stageFitScale.Scale = UiKit.fitScale(628, 520, 0.94, 0.90, 0.50, 1.08, vp)
+	end)
 
 	local stageLayout = Instance.new("UIListLayout")
 	stageLayout.FillDirection = Enum.FillDirection.Vertical

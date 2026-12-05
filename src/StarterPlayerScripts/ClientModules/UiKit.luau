@@ -2,7 +2,10 @@
 -- Classic Roblox Stud-Simulator UI kit with thick black outlines, vertical gradients,
 -- procedural stud overlays, chunky GothamBlack typography, and crisp vector icons.
 
+local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local UiKit = {}
 
@@ -830,6 +833,113 @@ end
 function UiKit.Icons.buildUpgrades(holder: Frame)
 	iconPart(holder, UDim2.fromOffset(12, 16), UDim2.new(0.5, 0, 0.5, 6), Color3.fromRGB(255, 232, 62), 2, 0, 2.2, 1)
 	iconPart(holder, UDim2.fromOffset(18, 18), UDim2.new(0.5, 0, 0.5, -5), Color3.fromRGB(255, 232, 62), 2, 45, 2.2, 2)
+end
+
+-- ============================================================================
+-- Responsive Viewport Utilities (Phones, Tablets, Laptops & Desktops)
+-- ============================================================================
+function UiKit.getViewportSize(): Vector2
+	local cam = Workspace.CurrentCamera
+	if cam then
+		local sz = cam.ViewportSize
+		if sz.X > 1 and sz.Y > 1 then
+			return sz
+		end
+	end
+	return Vector2.new(1280, 720)
+end
+
+function UiKit.getSafeTopInset(): number
+	local ok, topLeft = pcall(function()
+		local tl, _ = GuiService:GetGuiInset()
+		return tl
+	end)
+	if ok and typeof(topLeft) == "Vector2" then
+		return math.max(0, topLeft.Y)
+	end
+	return 36
+end
+
+function UiKit.isCompactTouch(vp: Vector2?): boolean
+	local size = vp or UiKit.getViewportSize()
+	local minDim = math.min(size.X, size.Y)
+	if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
+		return minDim <= 640
+	end
+	return minDim <= 460
+end
+
+function UiKit.getHudScale(vp: Vector2?): number
+	local size = vp or UiKit.getViewportSize()
+	local raw = math.min(size.X / 1180, size.Y / 680)
+	return math.clamp(raw, 0.56, 1.08)
+end
+
+function UiKit.getHotbarScale(vp: Vector2?): number
+	local size = vp or UiKit.getViewportSize()
+	local isPortrait = size.Y > size.X
+	local maxFracX = if isPortrait then 0.94 elseif size.X <= 860 then 0.54 else 0.62
+	local hud = UiKit.getHudScale(size)
+	local widthFit = (size.X * maxFracX) / 436
+	return math.clamp(math.min(hud, widthFit), 0.50, 1.05)
+end
+
+function UiKit.fitScale(
+	contentW: number,
+	contentH: number,
+	maxFracX: number?,
+	maxFracY: number?,
+	minScale: number?,
+	maxScale: number?,
+	vp: Vector2?
+): number
+	local size = vp or UiKit.getViewportSize()
+	local fx = maxFracX or 0.90
+	local fy = maxFracY or 0.86
+	local sX = (size.X * fx) / math.max(1, contentW)
+	local sY = (size.Y * fy) / math.max(1, contentH)
+	return math.clamp(math.min(sX, sY), minScale or 0.45, maxScale or 1.12)
+end
+
+function UiKit.bindResponsive(target: Instance, onUpdate: (vp: Vector2) -> ())
+	local vpConn: RBXScriptConnection? = nil
+	local camConn: RBXScriptConnection? = nil
+	local alive = true
+
+	local function invoke()
+		if not alive or not target.Parent then
+			return
+		end
+		onUpdate(UiKit.getViewportSize())
+	end
+
+	local function hookCamera(cam: Camera?)
+		if vpConn then
+			vpConn:Disconnect()
+			vpConn = nil
+		end
+		if cam then
+			vpConn = cam:GetPropertyChangedSignal("ViewportSize"):Connect(invoke)
+		end
+		invoke()
+	end
+
+	hookCamera(Workspace.CurrentCamera)
+	camConn = Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+		hookCamera(Workspace.CurrentCamera)
+	end)
+
+	target.Destroying:Connect(function()
+		alive = false
+		if vpConn then
+			vpConn:Disconnect()
+			vpConn = nil
+		end
+		if camConn then
+			camConn:Disconnect()
+			camConn = nil
+		end
+	end)
 end
 
 return UiKit

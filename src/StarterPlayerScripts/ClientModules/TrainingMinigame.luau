@@ -455,10 +455,17 @@ local function showChainCallout(tierName: string, multiplier: number, powerAward
 	bannerToken += 1
 	local myToken = bannerToken
 
+	local vp = UiKit.getViewportSize()
+	local hotbarScale = UiKit.getHotbarScale(vp)
+	local hudScale = UiKit.getHudScale(vp)
+	local bottomPad = if math.min(vp.X, vp.Y) <= 460 then 6 else 10
+	local stackY = bottomPad + math.floor(74 * hotbarScale) + math.floor(44 * hudScale) + math.floor(42 * hudScale) + 26
+	local targetScale = UiKit.fitScale(380, 40, 0.90, 0.14, 0.58, 1.05, vp)
+
 	local banner = Instance.new("Frame")
 	banner.Name = "TrainingBonusBanner"
 	banner.Size = UDim2.fromOffset(380, 40)
-	banner.Position = UDim2.new(0.5, 0, 1, -196)
+	banner.Position = UDim2.new(0.5, 0, 1, -stackY)
 	banner.AnchorPoint = Vector2.new(0.5, 1)
 	banner.BackgroundTransparency = 1
 	banner.BorderSizePixel = 0
@@ -481,10 +488,10 @@ local function showChainCallout(tierName: string, multiplier: number, powerAward
 	lbl.ZIndex = 17
 
 	local scale = Instance.new("UIScale")
-	scale.Scale = 0.72
+	scale.Scale = targetScale * 0.72
 	scale.Parent = banner
 	TweenService:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-		Scale = 1.0,
+		Scale = targetScale,
 	}):Play()
 
 	task.delay(2.0, function()

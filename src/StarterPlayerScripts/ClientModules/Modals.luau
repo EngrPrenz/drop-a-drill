@@ -139,9 +139,15 @@ function Modals.showOfflineWelcome(screenGui: ScreenGui, earned: number, seconds
 	card.Active = true
 
 	local cardScale = Instance.new("UIScale")
-	cardScale.Scale = 0.88
 	cardScale.Parent = card
-	TweenService:Create(cardScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	local targetOfflineScale = 1
+	UiKit.bindResponsive(card, function(vp: Vector2)
+		local s = UiKit.fitScale(420, 280, 0.90, 0.82, 0.54, 1.08, vp)
+		targetOfflineScale = s
+		cardScale.Scale = s
+	end)
+	cardScale.Scale = targetOfflineScale * 0.88
+	TweenService:Create(cardScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetOfflineScale }):Play()
 
 	local banner = UiKit.makeFrame({
 		name = "Header",
@@ -234,9 +240,10 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 	backdrop.Parent = screenGui
 
 	-- Outer shell holds ModalWindow + optional right-side RaritySidebar for Index
+	-- Fixed reference design size scaled uniformly by shellScale for consistent proportions on phones, tablets & laptops
 	local shell = Instance.new("Frame")
 	shell.Name = "ModalShell"
-	shell.Size = UDim2.new(0.54, 0, 0.76, 0)
+	shell.Size = UDim2.fromOffset(540, 495)
 	shell.Position = UDim2.new(0.5, 0, 0.5, 0)
 	shell.AnchorPoint = Vector2.new(0.5, 0.5)
 	shell.BackgroundTransparency = 1
@@ -245,14 +252,10 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 	shell.ZIndex = 13
 	shell.Parent = backdrop
 
-	local sizeConstraint = Instance.new("UISizeConstraint")
-	sizeConstraint.MaxSize = Vector2.new(540, 495)
-	sizeConstraint.MinSize = Vector2.new(340, 320)
-	sizeConstraint.Parent = shell
-
 	local shellScale = Instance.new("UIScale")
 	shellScale.Scale = 1
 	shellScale.Parent = shell
+	local targetModalScale = 1
 
 	local window = UiKit.makeFrame({
 		name = "ModalWindow",
@@ -449,14 +452,16 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		card.Active = true
 		card.ZIndex = 25
 
-		local cardConstraint = Instance.new("UISizeConstraint")
-		cardConstraint.MaxSize = Vector2.new(460, 520)
-		cardConstraint.Parent = card
-
 		local cardScale = Instance.new("UIScale")
-		cardScale.Scale = 0.78
 		cardScale.Parent = card
-		TweenService:Create(cardScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		local targetScScale = 1
+		UiKit.bindResponsive(card, function(vp: Vector2)
+			local s = UiKit.fitScale(440, 506, 0.90, 0.86, 0.48, 1.08, vp)
+			targetScScale = s
+			cardScale.Scale = s
+		end)
+		cardScale.Scale = targetScScale * 0.82
+		TweenService:Create(cardScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetScScale }):Play()
 
 		-- Header
 		local scHeader = UiKit.makeFrame({
@@ -949,6 +954,34 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 	closeBtn.Activated:Connect(close)
 	backdrop.Activated:Connect(close)
 
+	local function applyModalResponsiveLayout(vp: Vector2?)
+		local size = vp or UiKit.getViewportSize()
+		local topInset = UiKit.getSafeTopInset()
+		local showIndexRail = (activeTab == "Index")
+		local isNarrow = size.X < 640
+		local availH = math.max(220, (size.Y - topInset - 18) * 0.88)
+
+		if showIndexRail then
+			shell.Size = UDim2.fromOffset(470, 490)
+			local combinedW = 470 + 10 + 124
+			local availW = size.X * (if isNarrow then 0.94 else 0.76)
+			local s = math.clamp(math.min(availW / combinedW, availH / 490), 0.46, 1.08)
+			targetModalScale = s
+			shellScale.Scale = s
+			-- Center [Index Window + right RaritySidebar] mathematically dead-center on any aspect ratio
+			shell.Position = UDim2.new(0.5, -math.floor(67 * s), 0.5, math.floor(topInset * 0.2))
+		else
+			shell.Size = UDim2.fromOffset(540, 495)
+			local availW = size.X * (if isNarrow then 0.90 else 0.70)
+			local s = math.clamp(math.min(availW / 540, availH / 495), 0.48, 1.12)
+			targetModalScale = s
+			shellScale.Scale = s
+			shell.Position = UDim2.new(0.5, 0, 0.5, math.floor(topInset * 0.2))
+		end
+	end
+
+	UiKit.bindResponsive(shell, applyModalResponsiveLayout)
+
 	local function setHeader(tabId: string, titleText: string, subtitleText: string)
 		local cfg = TAB_CONFIGS[tabId] or TAB_CONFIGS.Store
 		UiKit.applyPreset(header, cfg.gradient)
@@ -964,13 +997,8 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		local showIndexRail = (tabId == "Index")
 		local isBitShop = (tabId == "BitShop")
 		raritySidebar.Visible = showIndexRail
-		sizeConstraint.MaxSize = if showIndexRail then Vector2.new(470, 490) else Vector2.new(540, 495)
 		layout.Padding = if isBitShop then UDim.new(0, 7) else UDim.new(0, 9)
-		-- Compact near-square modal with generous left & right breathing space
-		shell.Size = if showIndexRail
-			then UDim2.new(0.47, 0, 0.76, 0)
-			else UDim2.new(0.54, 0, 0.76, 0)
-		shell.Position = if showIndexRail then UDim2.new(0.43, 0, 0.5, 0) else UDim2.new(0.5, 0, 0.5, 0)
+		applyModalResponsiveLayout()
 	end
 
 	-- =========================================================================
@@ -1213,8 +1241,8 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 			local stockPillText = if bitDef.infinite
 				then "Inf"
-				elseif stockCount > 0 then ("Stock:" .. stockCount)
-				else "Out"
+				elseif stockCount > 0 then ("Stock: " .. stockCount)
+				else "Sold Out"
 			local stockPillBg = if bitDef.infinite
 				then Color3.fromRGB(145, 220, 165)
 				elseif stockCount > 0 then UiKit.Colors.Cash
@@ -1633,10 +1661,10 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 					height = 22,
 					text = wtTxt,
 					color = sizeDef.color,
-					textColor = if sizeId == "Normal" then UiKit.Colors.TextDark else UiKit.Colors.TextOnColor,
+					textColor = UiKit.Colors.TextOnColor,
 					strokeThickness = 1.8,
 					textSize = 11,
-					textStroke = sizeId ~= "Normal",
+					textStroke = true,
 					paddingX = 8,
 					radius = 2,
 					parent = badgeRow,
@@ -2733,8 +2761,8 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		end
 		body.CanvasPosition = Vector2.zero
 		refresh(state)
-		shellScale.Scale = 0.90
-		TweenService:Create(shellScale, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		shellScale.Scale = targetModalScale * 0.90
+		TweenService:Create(shellScale, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetModalScale }):Play()
 	end
 
 	return {

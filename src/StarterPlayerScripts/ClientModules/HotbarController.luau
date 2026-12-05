@@ -30,11 +30,21 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 	container.Name = "HotbarContainer"
 	container.Size = UDim2.fromOffset(0, 74)
 	container.AutomaticSize = Enum.AutomaticSize.X
-	container.Position = UDim2.new(0.5, 0, 1, -12)
+	container.Position = UDim2.new(0.5, 0, 1, -10)
 	container.AnchorPoint = Vector2.new(0.5, 1)
 	container.BackgroundTransparency = 1
 	container.ZIndex = 10
 	container.Parent = screenGui
+
+	local containerScale = Instance.new("UIScale")
+	containerScale.Scale = 1
+	containerScale.Parent = container
+	UiKit.bindResponsive(container, function(vp: Vector2)
+		local s = UiKit.getHotbarScale(vp)
+		containerScale.Scale = s
+		local bottomPad = if math.min(vp.X, vp.Y) <= 460 then 6 else 10
+		container.Position = UDim2.new(0.5, 0, 1, -bottomPad)
+	end)
 
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
