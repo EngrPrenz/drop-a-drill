@@ -54,6 +54,58 @@ function ShopService.getSnapshot(): ShopSnapshot
 	}
 end
 
+function ShopService.getBestOwnedStandardBitId(profile: DataService.PlayerProfile): string
+	local bestDef: GameConfig.DrillBitDef? = nil
+	for _, bitDef in ipairs(GameConfig.DRILL_BITS) do
+		if not bitDef.infinite and bitDef.isSpecial ~= true then
+			local owned = profile.bits[bitDef.id] or 0
+			if owned > 0 then
+				if not bestDef or bitDef.order > bestDef.order or (bitDef.order == bestDef.order and bitDef.cost > bestDef.cost) then
+					bestDef = bitDef
+				end
+			end
+		end
+	end
+	if bestDef then
+		return bestDef.id
+	end
+	return "rust_auger"
+end
+
+function ShopService.resolvePostDepletionBit(profile: DataService.PlayerProfile, depletedBitId: string): (string, string?)
+	local depletedDef = GameConfig.BitsById[depletedBitId]
+	local depletedName = if depletedDef then depletedDef.name else depletedBitId
+	if profile.autoEquipBestBit ~= false then
+		local nextBitId = ShopService.getBestOwnedStandardBitId(profile)
+		profile.equippedBitId = nextBitId
+		local nextDef = GameConfig.BitsById[nextBitId] or GameConfig.DRILL_BITS[1]
+		if nextBitId ~= "rust_auger" then
+			return nextBitId, string.format("Out of %s! Auto-equipped %s (x%d)", depletedName, nextDef.name, profile.bits[nextBitId] or 0)
+		else
+			return nextBitId, string.format("Out of %s! Reverted to %s", depletedName, nextDef.name)
+		end
+	end
+	profile.equippedBitId = "rust_auger"
+	return "rust_auger", string.format("Out of %s! Reverted to Rust Auger", depletedName)
+end
+
+function ShopService.toggleAutoEquipBestBit(profile: DataService.PlayerProfile): (boolean, string)
+	local nextState = not (profile.autoEquipBestBit ~= false)
+	profile.autoEquipBestBit = nextState
+	if nextState then
+		if profile.equippedBitId == "rust_auger" or not GameConfig.BitsById[profile.equippedBitId] then
+			local bestId = ShopService.getBestOwnedStandardBitId(profile)
+			if bestId ~= profile.equippedBitId then
+				profile.equippedBitId = bestId
+				local bestDef = GameConfig.BitsById[bestId]
+				return true, "Auto-Best ON • Equipped " .. (if bestDef then bestDef.name else bestId)
+			end
+		end
+		return true, "Auto-Best Bit ON"
+	end
+	return false, "Auto-Best Bit OFF"
+end
+
 function ShopService.tryBuyBit(profile: DataService.PlayerProfile, bitId: string, qty: number): (boolean, string)
 	local bitDef = GameConfig.BitsById[bitId]
 	if not bitDef then
@@ -82,10 +134,12 @@ function ShopService.tryBuyBit(profile: DataService.PlayerProfile, bitId: string
 	currentStock[bitId] = available - count
 	profile.bits[bitId] = (profile.bits[bitId] or 0) + count
 
-	-- Auto-equip newly purchased higher-order bit for smooth UX
-	local currentDef = GameConfig.BitsById[profile.equippedBitId]
-	if not currentDef or bitDef.order >= currentDef.order then
-		profile.equippedBitId = bitDef.id
+	-- Auto-equip newly purchased higher-order standard bit when Auto-Best is enabled
+	if profile.autoEquipBestBit ~= false and bitDef.isSpecial ~= true then
+		local currentDef = GameConfig.BitsById[profile.equippedBitId]
+		if not currentDef or (currentDef.isSpecial ~= true and bitDef.order >= currentDef.order) then
+			profile.equippedBitId = bitDef.id
+		end
 	end
 
 	return true, string.format("Purchased %dx %s!", count, bitDef.name)

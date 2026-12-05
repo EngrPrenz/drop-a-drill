@@ -22,6 +22,7 @@ local CutawayDirector = {}
 local DECK_Y = GameConfig.TOTAL_COLUMN_HEIGHT
 local savedPreDrillCamType: Enum.CameraType? = nil
 local savedPreDrillCamCF: CFrame? = nil
+local savedPreDrillCamFov: number? = nil
 
 function CutawayDirector.restoreCamera()
 	local cam = Workspace.CurrentCamera
@@ -36,8 +37,14 @@ function CutawayDirector.restoreCamera()
 	elseif cam.CameraType == Enum.CameraType.Scriptable then
 		cam.CameraType = Enum.CameraType.Custom
 	end
+	if savedPreDrillCamFov ~= nil then
+		cam.FieldOfView = savedPreDrillCamFov
+	else
+		cam.FieldOfView = 70
+	end
 	savedPreDrillCamType = nil
 	savedPreDrillCamCF = nil
+	savedPreDrillCamFov = nil
 end
 
 local function depthToWorldY(depthMeters: number): number
@@ -101,8 +108,28 @@ local AUDIO_REVEAL_CHIME = "rbxassetid://85343009717356"
 local AUDIO_REVEAL_JACKPOT = "rbxassetid://126452360116772"
 local AUDIO_REVEAL_FANFARE = "rbxassetid://124020670395643"
 local AUDIO_REVEAL_MUTATION = "rbxassetid://135385970610304"
-local AUDIO_GAUGE_PERFECT = "rbxassetid://78053644133942"
+local AUDIO_GAUGE_PERFECT = "rbxassetid://9126073001"
 local AUDIO_RECORD_CHIME = "rbxassetid://85343009717356"
+
+local function playOneShotSfx(name: string, soundId: string, volume: number, speed: number, maxLifeSec: number?)
+	local s = Instance.new("Sound")
+	s.Name = name
+	s.SoundId = soundId
+	s.Volume = volume
+	s.PlaybackSpeed = speed
+	s.Parent = SoundService
+	s:Play()
+	s.Ended:Connect(function()
+		if s.Parent then
+			s:Destroy()
+		end
+	end)
+	task.delay(maxLifeSec or 5.0, function()
+		if s.Parent then
+			s:Destroy()
+		end
+	end)
+end
 
 local function playRevealTick(progress: number, autoMode: boolean)
 	local s = Instance.new("Sound")
@@ -270,13 +297,67 @@ local function createDrillAudioController(autoMode: boolean)
 			rockSound:Play()
 			rumbleSound:Play()
 		end,
-		update = function(dt: number, stratumOrder: number, alpha: number)
+		startWindup = function()
+			if not folder.Parent then
+				return
+			end
+			motorSound.Volume = 0.06 * gainScale
+			motorSound.PlaybackSpeed = 0.50
+			eq.HighGain = -18
+			eq.MidGain = -6
+			eq.LowGain = 2
+			dist.Level = 0
+			rumbleSound.Volume = 0.03 * gainScale
+			rumbleSound.PlaybackSpeed = 0.72
+			soilSound.Volume = 0
+			rockSound.Volume = 0
+			motorSound:Play()
+			rumbleSound:Play()
+		end,
+		updateWindup = function(progress: number, intensity: number)
+			if fadingOut or not folder.Parent then
+				return
+			end
+			local p = math.clamp(progress, 0, 1)
+			local easedP = p ^ 1.35
+			motorSound.Volume = (0.06 + (0.28 + 0.14 * intensity) * easedP) * gainScale
+			motorSound.PlaybackSpeed = 0.50 + (0.58 + 0.26 * intensity) * easedP
+			rumbleSound.Volume = (0.03 + (0.13 + 0.18 * intensity) * easedP) * gainScale
+			rumbleSound.PlaybackSpeed = 0.72 + 0.24 * easedP
+			eq.HighGain = -18 + (14 + 6 * intensity) * easedP
+			dist.Level = 0.12 * intensity * easedP
+		end,
+		onImpactSlam = function(intensity: number)
+			if not folder.Parent then
+				return
+			end
+			if not motorSound.IsPlaying then
+				motorSound:Play()
+			end
+			if not rumbleSound.IsPlaying then
+				rumbleSound:Play()
+			end
+			soilSound.Volume = 0.55 * gainScale
+			soilSound:Play()
+			rockSound.Volume = 0.08 * gainScale
+			rockSound:Play()
+			entryDirtSound.Volume = (0.74 + 0.20 * intensity) * gainScale
+			entryDirtSound.PlaybackSpeed = 0.94 + math.random() * 0.14
+			entryDirtSound:Play()
+			if intensity >= 0.35 then
+				rockBreakSound.Volume = (0.42 + 0.40 * intensity) * gainScale
+				rockBreakSound.PlaybackSpeed = 1.12 - 0.25 * intensity
+				rockBreakSound:Play()
+			end
+		end,
+		update = function(dt: number, stratumOrder: number, alpha: number, speedNorm: number?)
 			if fadingOut or not folder.Parent then
 				return
 			end
 			local prof = STRATUM_AUDIO[math.clamp(stratumOrder, 1, #STRATUM_AUDIO)]
 			local lerpAlpha = math.clamp(dt * 8.5, 0, 1)
-			local speedFactor = 1 - alpha * 0.30
+			local spd = math.clamp(speedNorm or 0, 0, 1)
+			local speedFactor = (1 - alpha * 0.24) + spd * 0.12
 
 			motorSound.Volume += (prof.motorVol * gainScale - motorSound.Volume) * lerpAlpha
 			motorSound.PlaybackSpeed += (prof.motorPitch * speedFactor - motorSound.PlaybackSpeed) * lerpAlpha
@@ -291,7 +372,8 @@ local function createDrillAudioController(autoMode: boolean)
 			rockSound.Volume += (prof.rockVol * gainScale - rockSound.Volume) * lerpAlpha
 			rockSound.PlaybackSpeed += (prof.rockPitch * speedFactor - rockSound.PlaybackSpeed) * lerpAlpha
 
-			rumbleSound.Volume += (prof.rumbleVol * gainScale - rumbleSound.Volume) * lerpAlpha
+			local targetRumble = (prof.rumbleVol + spd * 0.08) * gainScale
+			rumbleSound.Volume += (targetRumble - rumbleSound.Volume) * lerpAlpha
 		end,
 		onSurfaceEntry = function()
 			if not folder.Parent then
@@ -495,6 +577,40 @@ local function createBoreEffectController(colX: number, wallFaceZ: number, deckY
 				spawnFlyingChunk(Vector3.new(colX + (math.random() - 0.5) * boreWidth * 0.6, deckY + 0.4, wallFaceZ + 0.8), dirtCol, stratum.material, 1.15, 1.1)
 			end
 		end,
+		triggerImpactShockwave = function(stratum: GameConfig.StratumDef, intensity: number)
+			local ringOrigin = Vector3.new(colX, deckY + 0.6, wallFaceZ + 0.75)
+			local isHigh = intensity >= 0.5
+			local shardParts: { Part } = {}
+			local shardMat = if isHigh then Enum.Material.Neon else stratum.material
+			local shardColor = if isHigh then Color3.fromRGB(255, 212, 65) else stratum.color:Lerp(Color3.new(1, 1, 1), 0.2)
+			for i = 1, 4 do
+				local p = makeVfxPart(
+					"ImpactShard_" .. i,
+					Vector3.new((1.6 + intensity * 0.8) * bitScale, 0.45 * bitScale, 0.45 * bitScale),
+					CFrame.new(ringOrigin),
+					shardColor,
+					shardMat
+				)
+				table.insert(shardParts, p)
+			end
+			table.insert(rings, {
+				parts = shardParts,
+				origin = ringOrigin,
+				age = 0,
+				life = 0.46,
+			})
+			local extraChunks = math.floor(6 + intensity * 10)
+			local speedMult = 1.15 + intensity * 0.45
+			for _ = 1, extraChunks do
+				spawnFlyingChunk(
+					Vector3.new(colX + (math.random() - 0.5) * boreWidth * 0.75, deckY + 0.5, wallFaceZ + 0.85),
+					stratum.color,
+					stratum.material,
+					1.2 + intensity * 0.25,
+					speedMult
+				)
+			end
+		end,
 		triggerStratumBreach = function(stratum: GameConfig.StratumDef, curY: number)
 			local curTipY = math.min(deckY, curY - tipOffset)
 			local ringOrigin = Vector3.new(colX, curTipY + 0.5, wallFaceZ + 0.58)
@@ -681,6 +797,7 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, _bitId: string, cur
 		if savedPreDrillCamType == nil then
 			savedPreDrillCamType = cam.CameraType
 			savedPreDrillCamCF = cam.CFrame
+			savedPreDrillCamFov = cam.FieldOfView
 		end
 		local player = Players.LocalPlayer
 		local char = player and player.Character
@@ -924,34 +1041,18 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, _bitId: string, cur
 
 		if isPerfect then
 			trackBezel.BackgroundColor3 = Color3.fromRGB(255, 238, 120)
-			local s1 = Instance.new("Sound")
-			s1.SoundId = AUDIO_GAUGE_PERFECT
-			s1.Volume = 0.48
-			s1.PlaybackSpeed = 1.08
-			s1.Parent = SoundService
-			s1:Play()
-			task.delay(0.48, function()
-				if s1.Parent then s1:Stop(); s1:Destroy() end
+			local isOverdriveHit = (streakCount + 1) >= 3
+			playOneShotSfx("GaugePerfectDing", AUDIO_GAUGE_PERFECT, 0.62, if isOverdriveHit then 1.14 else 1.04, 3.0)
+			task.delay(0.045, function()
+				playOneShotSfx("GaugePerfectBling", AUDIO_REVEAL_BLING, 0.48, if isOverdriveHit then 1.32 else 1.22, 3.0)
 			end)
-			local s2 = Instance.new("Sound")
-			s2.SoundId = AUDIO_REVEAL_BLING
-			s2.Volume = 0.42
-			s2.PlaybackSpeed = 1.15
-			s2.Parent = SoundService
-			s2:Play()
-			task.delay(1.6, function()
-				if s2.Parent then s2:Destroy() end
-			end)
+			if isOverdriveHit then
+				task.delay(0.09, function()
+					playOneShotSfx("GaugeOverdriveChime", AUDIO_REVEAL_CHIME, 0.42, 1.30, 3.0)
+				end)
+			end
 		else
-			local s = Instance.new("Sound")
-			s.SoundId = AUDIO_REVEAL_TICK
-			s.Volume = 0.42
-			s.PlaybackSpeed = if isGreat then 1.2 else 0.82
-			s.Parent = SoundService
-			s:Play()
-			task.delay(0.6, function()
-				if s.Parent then s:Destroy() end
-			end)
+			playOneShotSfx("GaugeHitTick", AUDIO_REVEAL_TICK, 0.42, if isGreat then 1.2 else 0.82, 2.0)
 		end
 
 		local popLbl = UiKit.makeLabel({
@@ -987,8 +1088,13 @@ function CutawayDirector.runPowerGauge(screenGui: ScreenGui, _bitId: string, cur
 			connInput:Disconnect()
 		end
 		if chargeHum.Parent then
-			chargeHum:Stop()
-			chargeHum:Destroy()
+			TweenService:Create(chargeHum, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Volume = 0 }):Play()
+			task.delay(0.14, function()
+				if chargeHum.Parent then
+					chargeHum:Stop()
+					chargeHum:Destroy()
+				end
+			end)
 		end
 		if score ~= nil then
 			playGaugeFeedback(score)
@@ -1070,12 +1176,29 @@ function CutawayDirector.playPlunge(
 	if savedPreDrillCamType == nil then
 		savedPreDrillCamType = cam.CameraType
 		savedPreDrillCamCF = cam.CFrame
+		savedPreDrillCamFov = cam.FieldOfView
 	end
 	cam.CameraType = Enum.CameraType.Scriptable
+	local baseFov = savedPreDrillCamFov or cam.FieldOfView
 
-	-- Spawn visual spinning drill biting into the front cutaway face
+	local targetDepth = plungeData.depth :: number
+	local targetY = depthToWorldY(targetDepth)
+	local startY = DECK_Y + 2
+	local visualFrac = math.clamp((startY - targetY) / math.max(1, GameConfig.TOTAL_COLUMN_HEIGHT), 0, 1)
+	local targetStratum = DrillMath.getDeepestStratum(targetDepth)
+	local isSupercharged = plungeData.isSupercharged == true
+	local depthOrderFrac = math.clamp((targetStratum.order - 1) / 7, 0, 1)
+	local dramaIntensity = math.clamp(
+		depthOrderFrac * 0.68 + visualFrac * 0.32 + (if plungeData.isOverdrive == true then 0.22 else 0) + (if isSupercharged then 0.35 else 0),
+		0,
+		1
+	)
+	local bitDef = GameConfig.BitsById[plungeData.bitId]
+	local hoverBaseY = DECK_Y + 8.5
+
+	-- Spawn visual spinning drill hovering above surface for ignition build-up
 	local bitScale = ModelFactory.getDrillBitScale(plungeData.bitId)
-	local drillModel = ModelFactory.buildDrillBitModel(plungeData.bitId, CFrame.new(colX, DECK_Y + 4, frontZ))
+	local drillModel = ModelFactory.buildDrillBitModel(plungeData.bitId, CFrame.new(colX, hoverBaseY, frontZ))
 	drillModel:ScaleTo(1.65 * bitScale)
 	drillModel.Parent = Workspace
 
@@ -1084,7 +1207,7 @@ function CutawayDirector.playPlunge(
 
 	local sparkHost = (drillModel:FindFirstChild("TipAnchor") :: BasePart?) or (drillModel.PrimaryPart :: BasePart)
 	local sparks = Instance.new("ParticleEmitter")
-	sparks.Rate = 45
+	sparks.Rate = 12
 	sparks.Speed = NumberRange.new(12, 26)
 	sparks.Lifetime = NumberRange.new(0.30, 0.70)
 	sparks.Size = NumberSequence.new({
@@ -1097,7 +1220,7 @@ function CutawayDirector.playPlunge(
 
 	local dustEmitter = Instance.new("ParticleEmitter")
 	dustEmitter.Name = "BoreDust"
-	dustEmitter.Rate = 42
+	dustEmitter.Rate = 0
 	dustEmitter.Speed = NumberRange.new(5, 14)
 	dustEmitter.Lifetime = NumberRange.new(0.45, 0.95)
 	dustEmitter.Size = NumberSequence.new({
@@ -1114,7 +1237,6 @@ function CutawayDirector.playPlunge(
 	dustEmitter.Color = ColorSequence.new(GameConfig.STRATA[1].color)
 	dustEmitter.Parent = sparkHost
 
-	local isSupercharged = plungeData.isSupercharged == true
 	local critFire: Fire? = nil
 	local critBurst: ParticleEmitter? = nil
 	if isSupercharged and drillModel.PrimaryPart then
@@ -1264,18 +1386,128 @@ function CutawayDirector.playPlunge(
 	})
 	railPointer.ZIndex = 4
 
-	-- Move camera to dramatic cutaway angle framing the outward +Z face and responsive stratum descriptions
+	-- Phase 1 & 2: Surface Ignition Wind-up -> Ground-Slam Impact
 	local camOffsetX = if colX > 110 then -18 else 18
 	StratumSignController.setPlungeFocus(colX, DECK_Y)
+	local camStartCF = cam.CFrame
+	local windupTargetCamCF = CFrame.lookAt(
+		Vector3.new(colX + camOffsetX * 0.85, DECK_Y + 4, frontZ + 62 - dramaIntensity * 8),
+		Vector3.new(colX, DECK_Y + 1, frontZ - 2)
+	)
 	local startCamCF = CFrame.lookAt(Vector3.new(colX + camOffsetX, DECK_Y - 12, frontZ + 72), Vector3.new(colX, DECK_Y - 22, frontZ - 2))
-	TweenService:Create(cam, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = startCamCF }):Play()
-	task.wait(0.35)
 
-	local targetDepth = plungeData.depth :: number
-	local targetY = depthToWorldY(targetDepth)
-	local startY = DECK_Y + 2
-	local visualFrac = math.clamp((startY - targetY) / math.max(1, GameConfig.TOTAL_COLUMN_HEIGHT), 0, 1)
-	local duration = if autoMode then 1.2 else math.clamp(1.7 + visualFrac * 5.3, 1.7, 7.0)
+	if not autoMode then
+		depthLbl.Text = if isSupercharged then "SUPERCHARGED!" elseif plungeData.isOverdrive == true then "OVERDRIVE!" else "IGNITING..."
+		stratumLbl.Text = (if bitDef then bitDef.name else "Drill") .. "  •  Spinning Up"
+	end
+
+	local chargeRing = Instance.new("Part")
+	chargeRing.Name = "ChargeRing"
+	chargeRing.Shape = Enum.PartType.Cylinder
+	local ringStartDiam = (7.2 + dramaIntensity * 2.4) * bitScale
+	chargeRing.Size = Vector3.new(0.42, ringStartDiam, ringStartDiam)
+	chargeRing.Color = if dramaIntensity >= 0.45 or isSupercharged
+		then Color3.fromRGB(255, 195, 55)
+		elseif bitDef then bitDef.accentColor
+		else Color3.fromRGB(255, 210, 95)
+	chargeRing.Material = Enum.Material.Neon
+	chargeRing.Transparency = 0.55
+	chargeRing.Anchored = true
+	chargeRing.CanCollide = false
+	chargeRing.CanTouch = false
+	chargeRing.CanQuery = false
+	chargeRing.CastShadow = false
+	chargeRing.CFrame = CFrame.new(colX, hoverBaseY - 3.6 * bitScale, frontZ) * CFrame.Angles(0, 0, math.rad(90))
+	chargeRing.Parent = boreCtrl.getFolder()
+
+	local spinAngle = 0
+	local windupDuration = if autoMode then 0.25 else (0.76 + dramaIntensity * 0.22)
+	local windupElapsed = 0
+	local peakHoverY = hoverBaseY
+	audioCtrl.startWindup()
+
+	while windupElapsed < windupDuration do
+		local dt = RunService.RenderStepped:Wait()
+		windupElapsed += dt
+		local u = math.clamp(windupElapsed / windupDuration, 0, 1)
+
+		local spinSpeed = 4 + (34 + 18 * dramaIntensity) * (u ^ 1.7)
+		spinAngle += dt * spinSpeed
+
+		local lift = 1.5 * math.sin(u * math.pi * 0.5)
+		local microShake = (0.05 + dramaIntensity * 0.26) * (u ^ 2)
+		local jitterX = (math.random() - 0.5) * microShake * 0.8
+		local jitterY = (math.random() - 0.5) * microShake * 0.5
+		peakHoverY = hoverBaseY + lift
+
+		local drillBaseCF = CFrame.new(colX + jitterX, peakHoverY + jitterY, frontZ)
+		drillModel:PivotTo(drillBaseCF * CFrame.Angles(0, spinAngle, 0))
+		ModelFactory.updateDrillBitAnimation(drillModel, drillBaseCF, spinAngle, windupElapsed)
+
+		sparks.Rate = 12 + (53 + dramaIntensity * 95) * (u ^ 1.4)
+		audioCtrl.updateWindup(u, dramaIntensity)
+
+		local ringDiam = ringStartDiam * (1 - 0.62 * (u ^ 1.25)) + math.sin(u * 26) * 0.35 * bitScale
+		chargeRing.Size = Vector3.new(0.42, math.max(1.2 * bitScale, ringDiam), math.max(1.2 * bitScale, ringDiam))
+		chargeRing.Transparency = 0.55 - 0.35 * u
+		chargeRing.CFrame = CFrame.new(colX + jitterX, peakHoverY + jitterY - 3.6 * bitScale, frontZ) * CFrame.Angles(0, 0, math.rad(90))
+
+		local camEase = 1 - (1 - u) ^ 2
+		local shakeVec = Vector3.new(math.sin(windupElapsed * 56) * microShake, math.cos(windupElapsed * 49) * microShake * 0.6, 0)
+		cam.CFrame = camStartCF:Lerp(windupTargetCamCF, camEase) * CFrame.new(shakeVec)
+		cam.FieldOfView = baseFov - (3.5 + dramaIntensity * 5.0) * (u ^ 1.4)
+	end
+
+	if chargeRing.Parent then
+		chargeRing:Destroy()
+	end
+
+	-- Phase 2: Ground-Slam Impact
+	local slamDuration = if autoMode then 0.05 else 0.11
+	local slamElapsed = 0
+	local slamStartCamCF = cam.CFrame
+	while slamElapsed < slamDuration do
+		local dt = RunService.RenderStepped:Wait()
+		slamElapsed += dt
+		local u = math.clamp(slamElapsed / slamDuration, 0, 1)
+		local slamEase = u * u
+		local curSlamY = peakHoverY + (startY - peakHoverY) * slamEase
+		spinAngle += dt * (38 + 18 * dramaIntensity)
+		local drillBaseCF = CFrame.new(colX, curSlamY, frontZ)
+		drillModel:PivotTo(drillBaseCF * CFrame.Angles(0, spinAngle, 0))
+		ModelFactory.updateDrillBitAnimation(drillModel, drillBaseCF, spinAngle, windupElapsed + slamElapsed)
+		cam.CFrame = slamStartCamCF:Lerp(startCamCF, slamEase)
+	end
+
+	boreCtrl.triggerSurfaceEntry(GameConfig.STRATA[1])
+	boreCtrl.triggerImpactShockwave(GameConfig.STRATA[1], dramaIntensity)
+	audioCtrl.onImpactSlam(dramaIntensity)
+	dustEmitter.Rate = 42
+
+	local enteredSurface = true
+	local breachPunch = 0.34 + dramaIntensity * 0.34
+	cam.FieldOfView = baseFov + 5 + dramaIntensity * 5
+
+	if not autoMode and (dramaIntensity >= 0.45 or isSupercharged) then
+		local slamFlash = UiKit.makeFrame({
+			name = "SlamImpactFlash",
+			size = UDim2.fromScale(1, 1),
+			color = if isSupercharged then Color3.fromRGB(255, 224, 110) else Color3.fromRGB(255, 248, 220),
+			transparency = 0.74,
+			stroke = false,
+			parent = screenGui,
+		})
+		slamFlash.ZIndex = 26
+		local ft = TweenService:Create(slamFlash, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 })
+		ft:Play()
+		ft.Completed:Connect(function()
+			if slamFlash.Parent then
+				slamFlash:Destroy()
+			end
+		end)
+	end
+
+	local duration = if autoMode then 1.2 else math.clamp(1.75 + visualFrac * 5.35, 1.75, 7.1)
 
 	-- Temporary Depth Milestone Flags on the cutaway face (Personal Best & Server Record)
 	local prevBestDepth = if type(plungeData.prevBestDepth) == "number" then plungeData.prevBestDepth else 0
@@ -1325,22 +1557,21 @@ function CutawayDirector.playPlunge(
 	end
 
 	local elapsed = 0
-	local spinAngle = 0
 	local tipOffset = 5.2 * bitScale
-	local enteredSurface = false
 	local lastStratumOrder = 1
-	local breachPunch = 0
-	audioCtrl.start()
 	while elapsed < duration do
 		local dt = RunService.RenderStepped:Wait()
 		elapsed += dt
 		local alpha = math.clamp(elapsed / duration, 0, 1)
-		-- Ease out cubic for heavy drilling slowdown at final depth
-		local eased = 1 - (1 - alpha) ^ 3
+		-- Accelerating bite-in out of slam, peak velocity mid-plunge, weighty slowdown at final depth
+		local w = alpha ^ 0.82
+		local eased = w * w * (3 - 2 * w)
+		local speedNorm = math.clamp((alpha ^ 0.64) * (1 - w) * 3.8, 0, 1)
 
 		local curY = startY + (targetY - startY) * eased
 		local curDepth = math.min(targetDepth, worldYToDepth(curY))
 		local stratum = DrillMath.getDeepestStratum(curDepth)
+		local hardness = math.clamp((stratum.order - 1) / 7, 0, 1)
 
 		StratumSignController.setPlungeFocus(colX, curY)
 
@@ -1353,7 +1584,26 @@ function CutawayDirector.playPlunge(
 			lastStratumOrder = stratum.order
 			boreCtrl.triggerStratumBreach(stratum, curY)
 			audioCtrl.onStratumBreach(stratum.order)
-			breachPunch = 0.28
+			breachPunch = 0.26 + hardness * 0.34
+
+			if stratum.order >= 5 and not autoMode then
+				local breachPulse = UiKit.makeFrame({
+					name = "DeepBreachPulse",
+					size = UDim2.fromScale(1, 1),
+					color = stratum.color,
+					transparency = 0.84,
+					stroke = false,
+					parent = screenGui,
+				})
+				breachPulse.ZIndex = 26
+				local pt = TweenService:Create(breachPulse, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 })
+				pt:Play()
+				pt.Completed:Connect(function()
+					if breachPulse.Parent then
+						breachPulse:Destroy()
+					end
+				end)
+			end
 
 			local breachPopup = UiKit.makePill({
 				name = "BreachLuckPopup",
@@ -1401,14 +1651,13 @@ function CutawayDirector.playPlunge(
 			end)
 		end
 
-		spinAngle += dt * (28 - 14 * alpha)
+		spinAngle += dt * (12 + 24 * speedNorm + 8 * hardness)
 		local drillBaseCF = CFrame.new(colX, curY, frontZ)
 		drillModel:PivotTo(drillBaseCF * CFrame.Angles(0, spinAngle, 0))
 		ModelFactory.updateDrillBitAnimation(drillModel, drillBaseCF, spinAngle, elapsed)
 		boreCtrl.update(dt, curY, stratum, true)
-		audioCtrl.update(dt, stratum.order, alpha)
+		audioCtrl.update(dt, stratum.order, alpha, speedNorm)
 
-		local hardness = math.clamp((stratum.order - 1) / 7, 0, 1)
 		sparks.Rate = 32 + hardness * 105
 		sparks.Color = ColorSequence.new(if stratum.order >= 3 then Color3.fromRGB(255, 195, 95) else stratum.color, stratum.color)
 		dustEmitter.Rate = 55 - hardness * 20
@@ -1465,8 +1714,10 @@ function CutawayDirector.playPlunge(
 		local critShakeMult = if isSupercharged then 1.45 else 1.0
 		local baseShake = (0.18 + hardness * 0.24 + breachPunch) * critShakeMult * (1 - alpha * 0.55)
 		local shake = math.sin(elapsed * 48) * baseShake
+		local targetFov = math.clamp(baseFov + speedNorm * (4.5 + dramaIntensity * 6.5) + hardness * 5.5 + breachPunch * 7.0, baseFov - 6, baseFov + 22)
+		cam.FieldOfView += (targetFov - cam.FieldOfView) * math.clamp(dt * 9, 0, 1)
 		cam.CFrame = CFrame.lookAt(
-			Vector3.new(colX + camOffsetX + shake, curY + 10, frontZ + 72),
+			Vector3.new(colX + camOffsetX + shake, curY + 10, frontZ + 72 + hardness * 8 - breachPunch * 5),
 			Vector3.new(colX, curY - 6, frontZ - 2)
 		)
 	end
@@ -1498,7 +1749,9 @@ function CutawayDirector.playPlunge(
 		drillModel:PivotTo(drillBaseCF * CFrame.Angles(0, spinAngle, 0))
 		ModelFactory.updateDrillBitAnimation(drillModel, drillBaseCF, spinAngle, elapsed + windElapsed)
 		boreCtrl.update(dt, targetY, finalStratum, false)
+		cam.FieldOfView += (baseFov - cam.FieldOfView) * math.clamp(dt * 10, 0, 1)
 	end
+	cam.FieldOfView = baseFov
 
 	StratumSignController.clearPlungeFocus()
 	banner:Destroy()

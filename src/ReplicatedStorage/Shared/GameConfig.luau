@@ -128,6 +128,23 @@ export type TrainingBonusTierDef = {
 	color: Color3,
 }
 
+export type DailyBitGrant = {
+	bitId: string,
+	qty: number,
+}
+
+export type DailyRewardDef = {
+	day: number,
+	title: string,
+	baseCash: number,
+	cashSecMult: number,
+	basePower: number,
+	powerSecMult: number,
+	bits: { DailyBitGrant },
+	featuredBitId: string,
+	isGrandPrize: boolean,
+}
+
 local GameConfig = {}
 
 GameConfig.MAX_DEPTH = 100000
@@ -138,6 +155,7 @@ GameConfig.DEFAULT_UNLOCKED_SLOTS = 4
 GameConfig.MAX_PEDESTAL_SLOTS = 12
 GameConfig.MAX_INVENTORY_FINDS = 200
 GameConfig.HOTBAR_SLOTS = 5
+GameConfig.DAILY_CYCLE_DAYS = 6
 
 GameConfig.STRATA = {
 	{
@@ -1381,6 +1399,78 @@ GameConfig.REBIRTH = {
 	cashMultPerRebirth = 0.5,
 	powerMultPerRebirth = 0.5,
 }
+
+GameConfig.DAILY_REWARDS = {
+	{
+		day = 1,
+		title = "Starter Boost",
+		baseCash = 250,
+		cashSecMult = 30,
+		basePower = 0,
+		powerSecMult = 0,
+		bits = { { bitId = "iron_spiral", qty = 2 } },
+		featuredBitId = "iron_spiral",
+		isGrandPrize = false,
+	},
+	{
+		day = 2,
+		title = "Power Surge",
+		baseCash = 0,
+		cashSecMult = 0,
+		basePower = 150,
+		powerSecMult = 45,
+		bits = { { bitId = "tungsten_bore", qty = 2 } },
+		featuredBitId = "tungsten_bore",
+		isGrandPrize = false,
+	},
+	{
+		day = 3,
+		title = "Treasure Haul",
+		baseCash = 1500,
+		cashSecMult = 90,
+		basePower = 0,
+		powerSecMult = 0,
+		bits = { { bitId = "diamond_crown", qty = 2 } },
+		featuredBitId = "diamond_crown",
+		isGrandPrize = false,
+	},
+	{
+		day = 4,
+		title = "Quarry Overdrive",
+		baseCash = 0,
+		cashSecMult = 0,
+		basePower = 750,
+		powerSecMult = 120,
+		bits = { { bitId = "laser_cone", qty = 2 } },
+		featuredBitId = "laser_cone",
+		isGrandPrize = false,
+	},
+	{
+		day = 5,
+		title = "Seismic Drop",
+		baseCash = 12000,
+		cashSecMult = 180,
+		basePower = 0,
+		powerSecMult = 0,
+		bits = { { bitId = "seismic_lance", qty = 2 } },
+		featuredBitId = "seismic_lance",
+		isGrandPrize = false,
+	},
+	{
+		day = 6,
+		title = "Grand Prize",
+		baseCash = 50000,
+		cashSecMult = 360,
+		basePower = 2500,
+		powerSecMult = 240,
+		bits = {
+			{ bitId = "chrono_drill", qty = 2 },
+			{ bitId = "void_core", qty = 1 },
+		},
+		featuredBitId = "void_core",
+		isGrandPrize = true,
+	},
+} :: { DailyRewardDef }
 
 GameConfig.TRAINING_MINIGAME = {
 	chainLength = 3,

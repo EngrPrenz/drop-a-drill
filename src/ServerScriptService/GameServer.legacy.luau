@@ -1007,6 +1007,10 @@ LaunchDrill.OnServerInvoke = function(player: Player, arg1: any)
 		return { ok = false, message = "Drill rig cooling down!" }
 	end
 
+	if #profile.finds >= GameConfig.MAX_INVENTORY_FINDS then
+		return { ok = false, message = string.format("Inventory full (%d)! Sell duplicates in Museum.", GameConfig.MAX_INVENTORY_FINDS) }
+	end
+
 	local req = if type(arg1) == "table" then arg1 else {}
 	local requestedBitId = if type(req.bitId) == "string" then req.bitId else profile.equippedBitId
 	local bitDef = GameConfig.BitsById[requestedBitId]
@@ -1014,26 +1018,37 @@ LaunchDrill.OnServerInvoke = function(player: Player, arg1: any)
 		bitDef = GameConfig.BitsById[profile.equippedBitId] or GameConfig.DRILL_BITS[1]
 	end
 
+	local autoEquipToast: string? = nil
 	if not bitDef.infinite then
 		local ownedCount = profile.bits[bitDef.id] or 0
 		if ownedCount < 1 then
-			bitDef = GameConfig.DRILL_BITS[1]
-			profile.equippedBitId = bitDef.id
+			local fallbackId = if profile.autoEquipBestBit ~= false
+				then ShopService.getBestOwnedStandardBitId(profile)
+				else "rust_auger"
+			bitDef = GameConfig.BitsById[fallbackId] or GameConfig.DRILL_BITS[1]
+			if not bitDef.infinite then
+				local fallbackOwned = profile.bits[bitDef.id] or 0
+				profile.bits[bitDef.id] = fallbackOwned - 1
+				if (profile.bits[bitDef.id] or 0) <= 0 then
+					profile.bits[bitDef.id] = nil
+					_, autoEquipToast = ShopService.resolvePostDepletionBit(profile, bitDef.id)
+				else
+					profile.equippedBitId = bitDef.id
+				end
+			else
+				profile.equippedBitId = bitDef.id
+			end
 		else
 			profile.bits[bitDef.id] = ownedCount - 1
 			if profile.bits[bitDef.id] <= 0 then
 				profile.bits[bitDef.id] = nil
-				profile.equippedBitId = "rust_auger"
+				_, autoEquipToast = ShopService.resolvePostDepletionBit(profile, bitDef.id)
 			else
 				profile.equippedBitId = bitDef.id
 			end
 		end
 	else
 		profile.equippedBitId = bitDef.id
-	end
-
-	if #profile.finds >= GameConfig.MAX_INVENTORY_FINDS then
-		return { ok = false, message = string.format("Inventory full (%d)! Sell duplicates in Museum.", GameConfig.MAX_INVENTORY_FINDS) }
 	end
 
 	lastDrillAt[player.UserId] = now
@@ -1163,6 +1178,7 @@ LaunchDrill.OnServerInvoke = function(player: Player, arg1: any)
 	return {
 		ok = true,
 		bitId = bitDef.id,
+		autoEquipToast = autoEquipToast,
 		depth = depthMeters,
 		prevBestDepth = prevBestDepth,
 		serverBestDepth = prevServerBest,
@@ -1487,6 +1503,12 @@ MetaAction.OnServerInvoke = function(player: Player, req: any)
 		profile.autoDrill = not profile.autoDrill
 		pushState(player)
 		return { ok = true, autoDrill = profile.autoDrill }
+
+	elseif req.action == "ToggleAutoEquipBestBit" then
+		local enabled, msg = ShopService.toggleAutoEquipBestBit(profile)
+		player:SetAttribute("EquippedBitId", profile.equippedBitId)
+		pushState(player, { toast = msg })
+		return { ok = true, autoEquipBestBit = enabled, message = msg }
 
 	elseif req.action == "PromptPass" and type(req.key) == "string" then
 		local passInfo = (GameConfig.MONETIZATION.GamePasses :: any)[req.key]

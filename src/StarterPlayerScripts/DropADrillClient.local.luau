@@ -705,6 +705,8 @@ local function triggerDrillFlow(autoMode: boolean)
 		hum.JumpHeight = 0
 	end
 
+	local postDrillToast: string? = nil
+
 	local function restoreMovement()
 		if hum and hum.Parent and savedWalkSpeed ~= nil then
 			hum.WalkSpeed = savedWalkSpeed
@@ -715,6 +717,10 @@ local function triggerDrillFlow(autoMode: boolean)
 		lastDrillFinishedAt = os.clock()
 		isDrilling = false
 		syncHudVisibility()
+		if postDrillToast then
+			UiKit.popToast(toastHolder, postDrillToast, UiKit.Colors.Luck)
+			postDrillToast = nil
+		end
 	end
 
 	local bitId = clientState.profile.equippedBitId or "rust_auger"
@@ -740,6 +746,8 @@ local function triggerDrillFlow(autoMode: boolean)
 		restoreMovement()
 		return
 	end
+
+	postDrillToast = if type(res.autoEquipToast) == "string" and res.autoEquipToast ~= "" then res.autoEquipToast else nil
 
 	if autoMode then
 		task.spawn(function()
