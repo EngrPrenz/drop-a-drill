@@ -204,4 +204,65 @@ return function(t)
 		local mLuck = DrillMath.getDepthMilestoneLuckBonus({ depth_250 = true, depth_750 = true })
 		expect.near(mLuck, 0.10, 1e-6)
 	end)
+
+	-- rollSize optional extraSizeShift shifts odds toward larger sizes while preserving 3-arg calls.
+	t.test("rollSize applies extraSizeShift when provided", function()
+		local baseSz = DrillMath.rollSize(1, nil, function()
+			return 0.90
+		end)
+		local boostedSz = DrillMath.rollSize(1, nil, function()
+			return 0.90
+		end, 1.0)
+		expect.truthy(boostedSz.order >= baseSz.order)
+	end)
+
+	-- Secret tier & progressive per-item 1-in-X odds across all 7 tiers.
+	t.test("72 finds have strictly escalating base 1-in-X odds and Secret endgame balance", function()
+		local SeasonConfig = require(ReplicatedStorage.Shared.SeasonConfig)
+		expect.equal(#GameConfig.FINDS, 72)
+		expect.truthy(SeasonConfig.RareTiers.Secret == true)
+
+		local tierOrder = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret" }
+		local byTier: { [string]: { GameConfig.FindDef } } = {}
+		for _, tId in ipairs(tierOrder) do
+			byTier[tId] = {}
+		end
+		for _, f in ipairs(GameConfig.FINDS) do
+			table.insert(byTier[f.rarity], f)
+		end
+		expect.equal(#byTier.Secret, 8)
+		local secretStrata: { [string]: boolean } = {}
+		for _, f in ipairs(byTier.Secret) do
+			expect.falsy(secretStrata[f.stratumId])
+			secretStrata[f.stratumId] = true
+		end
+
+		local prevMax = 0
+		for _, tId in ipairs(tierOrder) do
+			local list = byTier[tId]
+			table.sort(list, function(a, b)
+				return DrillMath.computeBaseOneIn(a.id, "Normal") < DrillMath.computeBaseOneIn(b.id, "Normal")
+			end)
+			local seenOneIn: { [number]: boolean } = {}
+			for _, f in ipairs(list) do
+				local oneIn = DrillMath.computeBaseOneIn(f.id, "Normal")
+				expect.truthy(oneIn > prevMax)
+				expect.falsy(seenOneIn[oneIn])
+				seenOneIn[oneIn] = true
+				prevMax = oneIn
+			end
+		end
+
+		-- Endgame Void Core + Earth's Core Secret drop probability stays between 1% and 10%.
+		local breached = DrillMath.getBreachedStrata(GameConfig.MAX_DEPTH)
+		local voidBit = GameConfig.BitsById.void_core
+		local effLuck = DrillMath.computeEffectiveLuck(breached, voidBit, 72, false)
+		local secretProb = 0
+		for _, f in ipairs(byTier.Secret) do
+			local oneIn = DrillMath.computeRollOneIn(f.id, "Normal", breached, effLuck, voidBit.mutationBonus)
+			expect.truthy(oneIn > 1 and oneIn < 1e7)
+			secretProb += 1 / oneIn
+		end
+		expect.truthy(secretProb >= 0.01 and secretProb <= 0.10)
+	end)
 end

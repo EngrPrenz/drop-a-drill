@@ -5,9 +5,9 @@ return function(t)
 	local ModelFactory = require(ReplicatedStorage.Shared.ModelFactory)
 	local expect = t.expect
 
-	-- Catalog contains exactly 64 unique finds (8 per stratum).
-	t.test("catalog has 64 unique finds balanced across strata", function()
-		expect.equal(#GameConfig.FINDS, 64)
+	-- Catalog contains exactly 72 unique finds (9 per stratum).
+	t.test("catalog has 72 unique finds balanced across strata", function()
+		expect.equal(#GameConfig.FINDS, 72)
 		local seenIds: { [string]: boolean } = {}
 		local countsByStratum: { [string]: number } = {}
 		for _, f in ipairs(GameConfig.FINDS) do
@@ -20,12 +20,12 @@ return function(t)
 			countsByStratum[f.stratumId] = (countsByStratum[f.stratumId] or 0) + 1
 		end
 		for _, s in ipairs(GameConfig.STRATA) do
-			expect.equal(countsByStratum[s.id], 8)
+			expect.equal(countsByStratum[s.id], 9)
 		end
 	end)
 
-	-- All 64 finds build valid models that fit inside the museum glass vitrine.
-	t.test("buildFindModel succeeds and fits vitrine for all 64 finds", function()
+	-- All 72 finds build valid models that fit inside the museum glass vitrine.
+	t.test("buildFindModel succeeds and fits vitrine for all 72 finds", function()
 		for _, f in ipairs(GameConfig.FINDS) do
 			local model = ModelFactory.buildFindModel(f.id, "Normal", CFrame.new(0, 10, 0))
 			expect.truthy(model.PrimaryPart ~= nil)
@@ -43,7 +43,7 @@ return function(t)
 	-- and still fit inside the museum glass vitrine.
 	t.test("mutations transform models cleanly with hybrid PBR and 3D prestige", function()
 		local muts = { "Golden", "Crystalline", "Molten", "Void" }
-		local sampleIds = { "clay_pottery", "mossy_coin", "amber_beetle", "flint_arrowhead", "acorn_fossil", "shadow_blade", "genesis_prism" }
+		local sampleIds = { "clay_pottery", "mossy_coin", "amber_beetle", "flint_arrowhead", "acorn_fossil", "shadow_blade", "genesis_prism", "aether_seed_crystal", "origin_singularity" }
 		for _, findId in ipairs(sampleIds) do
 			for _, mutId in ipairs(muts) do
 				local model = ModelFactory.buildFindModel(findId, mutId, CFrame.new())
@@ -81,14 +81,31 @@ return function(t)
 		end
 	end)
 
-	-- Studio AI mesh folder contains all 42 generated templates.
-	t.test("FindModels folder contains 42 AI mesh templates", function()
+	-- Studio AI mesh folder contains all 50 generated templates (42 + 8 Secrets).
+	t.test("FindModels folder contains 50 AI mesh templates", function()
 		local folder = ReplicatedStorage:FindFirstChild("FindModels")
 		expect.truthy(folder ~= nil)
-		expect.equal(#folder:GetChildren(), 42)
+		expect.equal(#folder:GetChildren(), 50)
 		expect.truthy(folder:FindFirstChild("amber_beetle") ~= nil)
 		expect.truthy(folder:FindFirstChild("flint_arrowhead") ~= nil)
 		expect.truthy(folder:FindFirstChild("acorn_fossil") ~= nil)
+		local secretIds = {
+			"aether_seed_crystal",
+			"abyssal_trilobite",
+			"mirage_diadem",
+			"null_tesseract",
+			"hollow_echo_skull",
+			"hadal_riftblade",
+			"coldfire_core",
+			"origin_singularity",
+		}
+		for _, sId in ipairs(secretIds) do
+			expect.truthy(folder:FindFirstChild(sId) ~= nil)
+			local vp = Instance.new("ViewportFrame")
+			local m = ModelFactory.frameModelInViewport(vp, sId, "Normal", 0)
+			expect.truthy(m ~= nil)
+			vp:Destroy()
+		end
 	end)
 
 	local function hasFiniteCFrame(cf: CFrame): boolean

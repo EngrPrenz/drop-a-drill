@@ -61,10 +61,10 @@ function DrillMath.getSizeDef(sizeId: string?): GameConfig.SizeDef
 	return GameConfig.SizesById.Normal or GameConfig.SIZES[2]
 end
 
-function DrillMath.rollSize(effectiveLuck: number, minSizeId: string?, rng: RngFn?): (GameConfig.SizeDef, number)
+function DrillMath.rollSize(effectiveLuck: number, minSizeId: string?, rng: RngFn?, extraSizeShift: number?): (GameConfig.SizeDef, number)
 	local rand = rng or defaultRng
 	local minOrder = if minSizeId and GameConfig.SizesById[minSizeId] then GameConfig.SizesById[minSizeId].order else 1
-	local luckShift = math.log10(math.max(1, effectiveLuck) + 1) * 0.45
+	local luckShift = math.log10(math.max(1, effectiveLuck) + 1) * 0.45 + math.max(0, extraSizeShift or 0)
 
 	local candidates: { { def: GameConfig.SizeDef, weight: number } } = {}
 	local totalWeight = 0

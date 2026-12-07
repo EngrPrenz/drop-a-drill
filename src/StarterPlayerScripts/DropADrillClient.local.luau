@@ -751,7 +751,8 @@ local function updateHud()
 
 	trainBar.Visible = (not isAnyWindowOpen()) and (clientState.isTraining == true)
 	if clientState.isTraining then
-		local rigDef = GameConfig.RigsByTier[profile.rigTier] or GameConfig.RIG_TIERS[1]
+		local activeTier = profile.equippedRigTier or profile.rigTier or 1
+		local rigDef = GameConfig.RigsByTier[activeTier] or GameConfig.RIG_TIERS[1]
 		local mult = DrillMath.getRebirthPowerMultiplier(profile.rebirths) * (if profile.passes.DoublePower then 2 else 1)
 		trainPillLbl.Text = string.format("QUARRY TRAINING  +%s Power/s", DrillMath.formatNumber(rigDef.powerPerSec * mult))
 	end
@@ -861,6 +862,7 @@ local function triggerDrillFlow(autoMode: boolean)
 	local res = LaunchDrill:InvokeServer({
 		bitId = bitId,
 		timingScore = timingScore,
+		launchX = launchX,
 	})
 
 	if type(res) ~= "table" or not res.ok then
@@ -913,6 +915,10 @@ modalCtrl = Modals.createController(screenGui, {
 	end,
 	buyRig = function()
 		TrainAction:FireServer({ action = "BuyRig" })
+	end,
+	equipRig = function(tier: number)
+		playUiSfx("rbxassetid://9126029394", 0.36, 1.15)
+		TrainAction:FireServer({ action = "EquipRig", tier = tier })
 	end,
 	museum = function(payload)
 		local res = MuseumAction:InvokeServer(payload)
@@ -1472,47 +1478,92 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 
--- Gently spin & hover the 3 showcase drill bits at the BitShopStall when nearby
+-- Gently spin & hover the 3 showcase drill bits at the BitShopStall and high-tier Quarry boulder crowns when nearby
 local showcaseElapsed = 0
 local cachedBitShop: Model? = nil
 local nextBitShopSearchAt = 0
+local cachedPlotsFolder: Folder? = nil
+local nextPlotsSearchAt = 0
 RunService.RenderStepped:Connect(function(dt: number)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not hrp then
 		return
 	end
-	if cachedBitShop == nil or cachedBitShop.Parent == nil then
-		local now = os.clock()
-		if now < nextBitShopSearchAt then
-			return
-		end
-		nextBitShopSearchAt = now + 1.0
-		local world = Workspace:FindFirstChild("DropADrillWorld")
-		local found = (world and world:FindFirstChild("BitShopStall", true)) or Workspace:FindFirstChild("BitShopStall", true)
-		if found and found:IsA("Model") then
-			cachedBitShop = found
-		else
-			return
-		end
-	end
-	local stall = cachedBitShop :: Model
-	local refPart = (stall:FindFirstChild("ShopCounter") or stall:FindFirstChild("ShopDeck")) :: BasePart?
-	if refPart and (hrp.Position - refPart.Position).Magnitude > 120 then
-		return
-	end
+	local now = os.clock()
 	showcaseElapsed += dt
-	for _, child in ipairs(stall:GetChildren()) do
-		if child:IsA("Model") and child:GetAttribute("ShowcaseSpin") == true then
-			local bx = (child:GetAttribute("BaseX") :: number?) or 0
-			local by = (child:GetAttribute("BaseY") :: number?) or 0
-			local bz = (child:GetAttribute("BaseZ") :: number?) or 0
-			local phase = (child:GetAttribute("Phase") :: number?) or 0
-			local hover = math.sin(showcaseElapsed * 2.2 + phase) * 0.25
-			local angle = showcaseElapsed * 1.1 + phase
-			local baseCF = CFrame.new(bx, by + hover, bz)
-			child:PivotTo(baseCF * CFrame.Angles(0, angle, 0))
-			ModelFactory.updateDrillBitAnimation(child, baseCF, angle, showcaseElapsed)
+
+	if cachedBitShop == nil or cachedBitShop.Parent == nil then
+		if now >= nextBitShopSearchAt then
+			nextBitShopSearchAt = now + 1.0
+			local world = Workspace:FindFirstChild("DropADrillWorld")
+			local found = (world and world:FindFirstChild("BitShopStall", true)) or Workspace:FindFirstChild("BitShopStall", true)
+			if found and found:IsA("Model") then
+				cachedBitShop = found
+			end
+		end
+	end
+	local stall = cachedBitShop
+	if stall and stall.Parent then
+		local refPart = (stall:FindFirstChild("ShopCounter") or stall:FindFirstChild("ShopDeck")) :: BasePart?
+		if not refPart or (hrp.Position - refPart.Position).Magnitude <= 120 then
+			for _, child in ipairs(stall:GetChildren()) do
+				if child:IsA("Model") and child:GetAttribute("ShowcaseSpin") == true then
+					local bx = (child:GetAttribute("BaseX") :: number?) or 0
+					local by = (child:GetAttribute("BaseY") :: number?) or 0
+					local bz = (child:GetAttribute("BaseZ") :: number?) or 0
+					local phase = (child:GetAttribute("Phase") :: number?) or 0
+					local hover = math.sin(showcaseElapsed * 2.2 + phase) * 0.25
+					local angle = showcaseElapsed * 1.1 + phase
+					local baseCF = CFrame.new(bx, by + hover, bz)
+					child:PivotTo(baseCF * CFrame.Angles(0, angle, 0))
+					ModelFactory.updateDrillBitAnimation(child, baseCF, angle, showcaseElapsed)
+				end
+			end
+		end
+	end
+
+	if cachedPlotsFolder == nil or cachedPlotsFolder.Parent == nil then
+		if now >= nextPlotsSearchAt then
+			nextPlotsSearchAt = now + 1.0
+			local world = Workspace:FindFirstChild("DropADrillWorld")
+			local plots = world and world:FindFirstChild("Plots")
+			if plots and plots:IsA("Folder") then
+				cachedPlotsFolder = plots
+			end
+		end
+	end
+	local plotsFolder = cachedPlotsFolder
+	if plotsFolder and plotsFolder.Parent then
+		for _, plotModel in ipairs(plotsFolder:GetChildren()) do
+			local quarryPad = plotModel:FindFirstChild("QuarryPad")
+			local holder = quarryPad and quarryPad:FindFirstChild("BoulderHolder")
+			local boulder = holder and holder:FindFirstChild("TestBoulder") :: BasePart?
+			if boulder and (hrp.Position - boulder.Position).Magnitude <= 130 then
+				local accents = holder and holder:FindFirstChild("QuarryRigAccents")
+				if accents then
+					for _, m in ipairs(accents:GetChildren()) do
+						if m:IsA("Model") and m:GetAttribute("RigFloatSpin") == true then
+							local bx = (m:GetAttribute("BaseX") :: number?) or 0
+							local by = (m:GetAttribute("BaseY") :: number?) or 0
+							local bz = (m:GetAttribute("BaseZ") :: number?) or 0
+							local spinSpeed = (m:GetAttribute("SpinSpeed") :: number?) or 0.8
+							local bobAmp = (m:GetAttribute("BobAmp") :: number?) or 0.18
+							local bobSpeed = (m:GetAttribute("BobSpeed") :: number?) or 2.0
+							local tiltX = (m:GetAttribute("TiltX") :: number?) or 0
+							local tiltZ = (m:GetAttribute("TiltZ") :: number?) or 0
+							local phase = (m:GetAttribute("Phase") :: number?) or 0
+							local hover = math.sin(showcaseElapsed * bobSpeed + phase) * bobAmp
+							local angle = showcaseElapsed * spinSpeed + phase
+							m:PivotTo(
+								CFrame.new(bx, by + hover, bz)
+									* CFrame.Angles(tiltX, 0, tiltZ)
+									* CFrame.Angles(0, angle, 0)
+							)
+						end
+					end
+				end
+			end
 		end
 	end
 end)

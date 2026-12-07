@@ -9,6 +9,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local ModelFactory = require(ReplicatedStorage.Shared.ModelFactory)
 
+local CliffDrillRig = require(script.Parent.CliffDrillRig)
+
 local WorldBuilder = {}
 
 WorldBuilder.WORLD_VERSION = 9
@@ -75,7 +77,7 @@ local function makeBillboardLabel(parent: Instance, name: string, offset: Vector
 	lbl.BackgroundTransparency = 1
 	lbl.BorderSizePixel = 0
 	lbl.TextColor3 = color
-	lbl.Font = Enum.Font.GothamBlack
+	lbl.Font = Enum.Font.FredokaOne
 	lbl.TextScaled = true
 	lbl.Text = text
 	lbl.Parent = bb
@@ -90,14 +92,21 @@ local function makeBillboardLabel(parent: Instance, name: string, offset: Vector
 end
 
 local function configureLighting()
-	Lighting.ClockTime = 13.5
-	Lighting.Brightness = 2.2
-	Lighting.Ambient = Color3.fromRGB(115, 122, 138)
-	Lighting.OutdoorAmbient = Color3.fromRGB(145, 152, 165)
+	Lighting.ClockTime = 14
+	Lighting.Brightness = 1.9
+	Lighting.Ambient = Color3.fromRGB(118, 130, 148)
+	Lighting.OutdoorAmbient = Color3.fromRGB(130, 145, 165)
+	Lighting.GlobalShadows = true
+	Lighting.ShadowSoftness = 0.25
 	Lighting.GeographicLatitude = 35
 	local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmo then
-		atmo.Density = 0.16
+		atmo.Density = 0.15
+		atmo.Offset = 0.25
+		atmo.Color = Color3.fromRGB(185, 218, 250)
+		atmo.Decay = Color3.fromRGB(135, 180, 232)
+		atmo.Glare = 0.05
+		atmo.Haze = 0.5
 	end
 end
 
@@ -243,7 +252,7 @@ local function buildPlot(plotIndex: number, plotX: number, parent: Folder)
 	signLabel.Size = UDim2.new(1, -24, 1, -12)
 	signLabel.Position = UDim2.fromOffset(12, 6)
 	signLabel.BackgroundTransparency = 1
-	signLabel.Font = Enum.Font.GothamBlack
+	signLabel.Font = Enum.Font.FredokaOne
 	signLabel.TextColor3 = Color3.fromRGB(255, 224, 108)
 	signLabel.TextScaled = true
 	signLabel.Text = "UNCLAIMED MUSEUM " .. plotIndex
@@ -568,7 +577,7 @@ local function buildSharedDrillSite(parent: Folder)
 			titleLbl.Size = UDim2.new(1, -24, 0, 62)
 			titleLbl.Position = UDim2.fromOffset(12, 12)
 			titleLbl.BackgroundTransparency = 1
-			titleLbl.Font = Enum.Font.GothamBlack
+			titleLbl.Font = Enum.Font.FredokaOne
 			titleLbl.TextColor3 = Color3.new(1, 1, 1)
 			titleLbl.TextSize = 40
 			titleLbl.Text = string.upper(stratum.name)
@@ -584,7 +593,7 @@ local function buildSharedDrillSite(parent: Folder)
 			metaLbl.Size = UDim2.new(1, -24, 0, 42)
 			metaLbl.Position = UDim2.fromOffset(12, 74)
 			metaLbl.BackgroundTransparency = 1
-			metaLbl.Font = Enum.Font.GothamBlack
+			metaLbl.Font = Enum.Font.FredokaOne
 			metaLbl.TextColor3 = Color3.fromRGB(255, 214, 92)
 			metaLbl.TextSize = 28
 			metaLbl.Text = string.format("%dm – %dm  •  x%.1f LUCK", stratum.minDepth, stratum.maxDepth, stratum.luckMult)
@@ -640,15 +649,6 @@ local function buildSharedDrillSite(parent: Folder)
 				parent = columnModel,
 			})
 		else
-			makePart({
-				name = "StratumSeam_" .. stratum.id,
-				size = Vector3.new(440.6, 2, COLUMN_DEPTH_Z + 0.6),
-				cframe = CFrame.new(0, currentTopY - 1, COLUMN_CENTER_Z),
-				color = stratum.color:Lerp(Color3.new(0, 0, 0), 0.35),
-				material = Enum.Material.SmoothPlastic,
-				canCollide = false,
-				parent = columnModel,
-			})
 			local centerY = currentTopY - (h * 0.5)
 			layerPart = makePart({
 				name = "Stratum_" .. stratum.id,
@@ -667,6 +667,8 @@ local function buildSharedDrillSite(parent: Folder)
 
 		currentTopY -= h
 	end
+
+	WorldBuilder.upgradeEarthColumnTransitions(columnModel)
 
 	-- Full-Width Yellow Drilling Launch Strip at the front edge (Z = +3.5..+50)
 	makePart({
@@ -808,11 +810,114 @@ local function populateBitShopDisplay(bitShop: Model, deckY: number)
 	end
 
 	local stallCF, deckW, deckD, counterLocalPos, counterSize, canopyBottomLocalY = getBitShopBasis(bitShop, deckY)
+	local isRemodeled = bitShop:GetAttribute("RemodeledShop") == true
 	local spacingX = math.clamp(deckW * 0.275, 3.6, 6.0)
 	local pedDiam = math.clamp(spacingX * 0.48, 2.0, 3.0)
 	local deckBackZ = -deckD * 0.5
 	local counterBackZ = counterLocalPos.Z - counterSize.Z * 0.5
 	local counterTopY = counterLocalPos.Y + counterSize.Y * 0.5
+
+	if isRemodeled then
+		local counterTopPart = bitShop:FindFirstChild("CounterTop") :: BasePart?
+		local topY = counterTopY
+		local topZ = counterLocalPos.Z
+		if counterTopPart then
+			local localTop = stallCF:PointToObjectSpace(counterTopPart.Position)
+			topY = localTop.Y + counterTopPart.Size.Y * 0.5
+			topZ = localTop.Z
+		end
+
+		local remodeledSpecs = {
+			{ bitId = "iron_spiral", localX = -4.6, bitOffset = 1.85, scale = 0.55, glowColor = Color3.fromRGB(165, 225, 255) },
+			{ bitId = "void_core", localX = 1.5, bitOffset = 2.10, scale = 0.58, glowColor = Color3.fromRGB(220, 75, 255) },
+			{ bitId = "diamond_crown", localX = 4.9, bitOffset = 1.90, scale = 0.55, glowColor = Color3.fromRGB(95, 235, 255) },
+		}
+		for idx, spec in ipairs(remodeledSpecs) do
+			local bitDef = GameConfig.BitsById[spec.bitId]
+			if bitDef then
+				makePart({
+					name = "ShowcasePedestal_" .. spec.bitId,
+					size = Vector3.new(2.3, 0.38, 2.1),
+					cframe = stallCF * CFrame.new(spec.localX, topY + 0.19, topZ),
+					color = Color3.fromRGB(48, 56, 70),
+					material = Enum.Material.Plastic,
+					parent = bitShop,
+				})
+				makePart({
+					name = "ShowcaseTrim_" .. spec.bitId,
+					size = Vector3.new(1.75, 0.12, 1.55),
+					cframe = stallCF * CFrame.new(spec.localX, topY + 0.44, topZ),
+					color = spec.glowColor,
+					material = Enum.Material.Neon,
+					parent = bitShop,
+				})
+				local bitWorldCF = stallCF * CFrame.new(spec.localX, topY + spec.bitOffset, topZ)
+				local bitModel = ModelFactory.buildDrillBitModel(
+					spec.bitId,
+					bitWorldCF * CFrame.Angles(0, math.rad(25), 0),
+					{ previewMode = false, includeVfx = true, vfxContext = "Showcase" }
+				)
+				bitModel.Name = "ShowcaseBit_" .. spec.bitId
+				bitModel:SetAttribute("ShowcaseSpin", true)
+				bitModel:SetAttribute("BaseX", bitWorldCF.Position.X)
+				bitModel:SetAttribute("BaseY", bitWorldCF.Position.Y)
+				bitModel:SetAttribute("BaseZ", bitWorldCF.Position.Z)
+				bitModel:SetAttribute("Phase", idx * 1.4)
+				bitModel:ScaleTo(spec.scale)
+				for _, desc in ipairs(bitModel:GetDescendants()) do
+					if desc:IsA("Trail") then
+						desc.Enabled = false
+					end
+				end
+				bitModel.Parent = bitShop
+			end
+		end
+
+		-- Miner Barney standing clearly visible in the left-center window behind the counter
+		local npc = Instance.new("Model")
+		npc.Name = "ShopkeeperNPC"
+		npc.Parent = bitShop
+		local npcLocalX = -1.6
+		local npcLocalZ = topZ - 2.35
+		local deckPart = bitShop:FindFirstChild("ShopDeck") :: BasePart?
+		local deckTopY = if deckPart then (stallCF:PointToObjectSpace(deckPart.Position).Y + deckPart.Size.Y * 0.5) else 1.15
+		local stoolH = math.max(0.35, topY - deckTopY - 3.35)
+		makePart({
+			name = "StepStool",
+			size = Vector3.new(2.6, stoolH, 1.8),
+			cframe = stallCF * CFrame.new(npcLocalX, deckTopY + stoolH * 0.5, npcLocalZ),
+			color = Color3.fromRGB(122, 84, 52),
+			material = Enum.Material.WoodPlanks,
+			canCollide = false,
+			parent = npc,
+		})
+		local npcCF = stallCF * CFrame.new(npcLocalX, deckTopY + stoolH, npcLocalZ)
+		local headCol = Color3.fromRGB(248, 240, 224)
+		local overallsCol = Color3.fromRGB(255, 198, 36)
+		local shirtCol = Color3.fromRGB(255, 224, 128)
+		local pantsCol = Color3.fromRGB(218, 152, 24)
+		local hatCol = Color3.fromRGB(255, 212, 42)
+
+		makePart({ name = "LegL", size = Vector3.new(0.85, 2.0, 0.9), cframe = npcCF * CFrame.new(-0.5, 1.0, 0), color = pantsCol, canCollide = false, parent = npc })
+		makePart({ name = "LegR", size = Vector3.new(0.85, 2.0, 0.9), cframe = npcCF * CFrame.new(0.5, 1.0, 0), color = pantsCol, canCollide = false, parent = npc })
+		makePart({ name = "Torso", size = Vector3.new(2.0, 2.0, 1.05), cframe = npcCF * CFrame.new(0, 3.0, 0), color = overallsCol, canCollide = false, parent = npc })
+		makePart({ name = "OverallStrapL", size = Vector3.new(0.32, 1.8, 1.12), cframe = npcCF * CFrame.new(-0.55, 3.05, 0), color = pantsCol, canCollide = false, parent = npc })
+		makePart({ name = "OverallStrapR", size = Vector3.new(0.32, 1.8, 1.12), cframe = npcCF * CFrame.new(0.55, 3.05, 0), color = pantsCol, canCollide = false, parent = npc })
+		makePart({ name = "OverallPocket", size = Vector3.new(0.85, 0.65, 0.14), cframe = npcCF * CFrame.new(0, 2.7, 0.56), color = Color3.fromRGB(255, 222, 85), canCollide = false, parent = npc })
+		makePart({ name = "ArmL", size = Vector3.new(0.75, 1.8, 0.85), cframe = npcCF * CFrame.new(-1.42, 3.05, 0.10) * CFrame.Angles(math.rad(-14), 0, math.rad(8)), color = shirtCol, canCollide = false, parent = npc })
+		makePart({ name = "ArmR", size = Vector3.new(0.75, 1.8, 0.85), cframe = npcCF * CFrame.new(1.42, 3.15, 0.35) * CFrame.Angles(math.rad(-42), 0, math.rad(-8)), color = shirtCol, canCollide = false, parent = npc })
+		local head = makePart({ name = "Head", size = Vector3.new(1.35, 1.28, 1.28), cframe = npcCF * CFrame.new(0, 4.66, 0), color = headCol, canCollide = false, parent = npc })
+		makePart({ name = "EyeL", size = Vector3.new(0.18, 0.24, 0.1), cframe = npcCF * CFrame.new(-0.28, 4.74, 0.64), color = Color3.fromRGB(22, 24, 30), canCollide = false, parent = npc })
+		makePart({ name = "EyeR", size = Vector3.new(0.18, 0.24, 0.1), cframe = npcCF * CFrame.new(0.28, 4.74, 0.64), color = Color3.fromRGB(22, 24, 30), canCollide = false, parent = npc })
+		makePart({ name = "HardHatBrim", size = Vector3.new(1.76, 0.18, 1.84), cframe = npcCF * CFrame.new(0, 5.28, 0.12), color = hatCol, canCollide = false, parent = npc })
+		makePart({ name = "HardHatDome", size = Vector3.new(1.46, 0.64, 1.46), cframe = npcCF * CFrame.new(0, 5.58, 0), color = hatCol, canCollide = false, parent = npc })
+		makePart({ name = "Headlamp", size = Vector3.new(0.46, 0.34, 0.26), cframe = npcCF * CFrame.new(0, 5.60, 0.74), color = Color3.fromRGB(255, 248, 175), material = Enum.Material.Neon, canCollide = false, parent = npc })
+		makeBillboardLabel(head, "NpcTag", Vector3.new(0, 2.15, 0), UDim2.fromOffset(135, 26), "MINER BARNEY", Color3.fromRGB(255, 224, 110), 32)
+
+		bitShop:SetAttribute("ShowcaseVersion", WorldBuilder.WORLD_VERSION)
+		return
+	end
+
 	local pedZ = math.clamp(deckBackZ + pedDiam * 0.5 + 0.55, deckBackZ + pedDiam * 0.5 + 0.25, counterBackZ - pedDiam * 0.5 - 1.4)
 	local sidePedH = math.clamp(counterTopY - 1.0, 2.6, 3.8)
 	local midPedH = sidePedH + 0.35
@@ -850,7 +955,7 @@ local function populateBitShopDisplay(bitShop: Model, deckY: number)
 			local bitModel = ModelFactory.buildDrillBitModel(
 				spec.bitId,
 				bitWorldCF * CFrame.Angles(0, math.rad(25), 0),
-				{ previewMode = false, includeVfx = true }
+				{ previewMode = false, includeVfx = true, vfxContext = "Showcase" }
 			)
 			bitModel.Name = "ShowcaseBit_" .. spec.bitId
 			bitModel:SetAttribute("ShowcaseSpin", true)
@@ -912,19 +1017,650 @@ local function populateBitShopDisplay(bitShop: Model, deckY: number)
 	bitShop:SetAttribute("ShowcaseVersion", WorldBuilder.WORLD_VERSION)
 end
 
+function WorldBuilder.buildBitShopStall(parent: Instance, baseCF: CFrame): Model
+	local bitShop = Instance.new("Model")
+	bitShop.Name = "BitShopStall"
+	bitShop.Parent = parent
+
+	local SLATE_DARK = Color3.fromRGB(48, 56, 70)
+	local STEEL_DARK = Color3.fromRGB(40, 44, 54)
+	local GOLD_STUD = Color3.fromRGB(245, 198, 28)
+	local WOOD_AMBER = Color3.fromRGB(218, 122, 42)
+	local WOOD_FRAME = Color3.fromRGB(168, 92, 34)
+	local WOOD_DARK = Color3.fromRGB(110, 62, 28)
+	local PILLAR_WHITE = Color3.fromRGB(245, 246, 250)
+	local AWNING_CORAL = Color3.fromRGB(242, 102, 68)
+	local AWNING_CREAM = Color3.fromRGB(252, 240, 206)
+	local LANTERN_GLOW = Color3.fromRGB(255, 238, 150)
+	local CYAN_NEON = Color3.fromRGB(85, 235, 255)
+
+	local function addStudPart(
+		name: string,
+		size: Vector3,
+		localCF: CFrame,
+		color: Color3,
+		allFacesStuds: boolean,
+		partParent: Instance?,
+		canCollide: boolean?
+	): Part
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.CFrame = baseCF * localCF
+		p.Color = color
+		p.Material = Enum.Material.Plastic
+		p.Anchored = true
+		p.CanCollide = if canCollide ~= nil then canCollide else true
+		p.TopSurface = Enum.SurfaceType.Studs
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		if allFacesStuds then
+			p.FrontSurface = Enum.SurfaceType.Studs
+			p.BackSurface = Enum.SurfaceType.Studs
+			p.LeftSurface = Enum.SurfaceType.Studs
+			p.RightSurface = Enum.SurfaceType.Studs
+		else
+			p.FrontSurface = Enum.SurfaceType.Smooth
+			p.BackSurface = Enum.SurfaceType.Smooth
+			p.LeftSurface = Enum.SurfaceType.Smooth
+			p.RightSurface = Enum.SurfaceType.Smooth
+		end
+		p.Parent = partParent or bitShop
+		return p
+	end
+
+	local function addPart(
+		name: string,
+		size: Vector3,
+		localCF: CFrame,
+		color: Color3,
+		material: Enum.Material,
+		shape: Enum.PartType?,
+		canCollide: boolean?,
+		partParent: Instance?
+	): Part
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.CFrame = baseCF * localCF
+		p.Color = color
+		p.Material = material
+		if shape then
+			p.Shape = shape
+		end
+		p.Anchored = true
+		p.CanCollide = if canCollide ~= nil then canCollide else true
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.FrontSurface = Enum.SurfaceType.Smooth
+		p.BackSurface = Enum.SurfaceType.Smooth
+		p.LeftSurface = Enum.SurfaceType.Smooth
+		p.RightSurface = Enum.SurfaceType.Smooth
+		p.Parent = partParent or bitShop
+		return p
+	end
+
+	-- 1. 2-Tier Studded Deck & Gold Studded Border Trim
+	addStudPart("ShopDeck", Vector3.new(18.4, 1.15, 10.4), CFrame.new(0, 0.575, 0), SLATE_DARK, false)
+	addStudPart("DeckGoldBack", Vector3.new(18.8, 0.58, 0.72), CFrame.new(0, 1.14, -5.04), GOLD_STUD, true)
+	addStudPart("DeckGoldL", Vector3.new(0.72, 0.58, 10.8), CFrame.new(-9.04, 1.14, 0), GOLD_STUD, true)
+	addStudPart("DeckGoldR", Vector3.new(0.72, 0.58, 10.8), CFrame.new(9.04, 1.14, 0), GOLD_STUD, true)
+	addStudPart("DeckGoldFrontL", Vector3.new(5.4, 0.58, 0.72), CFrame.new(-6.70, 1.14, 5.04), GOLD_STUD, true)
+	addStudPart("DeckGoldFrontR", Vector3.new(5.4, 0.58, 0.72), CFrame.new(6.70, 1.14, 5.04), GOLD_STUD, true)
+
+	-- 2. Three Wide Front Studded Steps (+Z facing walkway)
+	local stepSpecs = {
+		{ y = 0.22, z = 6.95 },
+		{ y = 0.66, z = 6.08 },
+		{ y = 1.10, z = 5.21 },
+	}
+	for i, s in ipairs(stepSpecs) do
+		addStudPart("StepTread_" .. i, Vector3.new(6.8, 0.44, 0.95), CFrame.new(0, s.y, s.z), SLATE_DARK, false)
+		addStudPart("StepCapL_" .. i, Vector3.new(0.55, 0.48, 0.98), CFrame.new(-3.675, s.y + 0.02, s.z), GOLD_STUD, true)
+		addStudPart("StepCapR_" .. i, Vector3.new(0.55, 0.48, 0.98), CFrame.new(3.675, s.y + 0.02, s.z), GOLD_STUD, true)
+	end
+
+	-- 3. Left-Front Props: Wooden Crate & Leaning Golden Gear
+	local propsModel = Instance.new("Model")
+	propsModel.Name = "WorkshopProps"
+	propsModel.Parent = bitShop
+	local crateCF = CFrame.new(-7.55, 0.98, 6.45) * CFrame.Angles(0, math.rad(14), 0)
+	addPart("CrateCore", Vector3.new(2.05, 1.95, 2.05), crateCF, WOOD_DARK, Enum.Material.WoodPlanks, nil, true, propsModel)
+	addPart("CrateTopRim", Vector3.new(2.22, 0.22, 2.22), crateCF * CFrame.new(0, 0.90, 0), WOOD_FRAME, Enum.Material.WoodPlanks, nil, false, propsModel)
+	addPart("CrateBotRim", Vector3.new(2.22, 0.22, 2.22), crateCF * CFrame.new(0, -0.88, 0), WOOD_FRAME, Enum.Material.WoodPlanks, nil, false, propsModel)
+	addPart("CrateBraceF", Vector3.new(2.35, 0.22, 0.16), crateCF * CFrame.new(0, 0, 1.05) * CFrame.Angles(0, 0, math.rad(42)), WOOD_FRAME, Enum.Material.WoodPlanks, nil, false, propsModel)
+	addPart("CrateBraceR", Vector3.new(0.16, 0.22, 2.35), crateCF * CFrame.new(1.05, 0, 0) * CFrame.Angles(math.rad(42), 0, 0), WOOD_FRAME, Enum.Material.WoodPlanks, nil, false, propsModel)
+
+	local gearCF = CFrame.new(-5.78, 1.05, 6.65) * CFrame.Angles(math.rad(-14), math.rad(18), 0)
+	addPart("GearHub", Vector3.new(0.34, 1.55, 1.55), gearCF * CFrame.Angles(0, math.rad(90), 0), GOLD_STUD, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false, propsModel)
+	addPart("GearHole", Vector3.new(0.40, 0.55, 0.55), gearCF * CFrame.Angles(0, math.rad(90), 0), WOOD_DARK, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false, propsModel)
+	for t = 1, 8 do
+		local ang = (t - 1) * (math.pi * 2 / 8)
+		addPart(
+			"GearTooth_" .. t,
+			Vector3.new(0.32, 0.34, 0.32),
+			gearCF * CFrame.Angles(0, 0, ang) * CFrame.new(0, 0.88, 0),
+			GOLD_STUD,
+			Enum.Material.SmoothPlastic,
+			nil,
+			false,
+			propsModel
+		)
+	end
+
+	-- 4. Workshop Counter + Emblem Plaque
+	local counter = addPart("ShopCounter", Vector3.new(13.6, 3.30, 2.85), CFrame.new(0, 2.80, 1.75), WOOD_FRAME, Enum.Material.WoodPlanks)
+	makePrompt(counter, "Open Bit Shop", "Drill Bit Shop", 14)
+
+	addPart("CounterPanelL", Vector3.new(4.5, 2.15, 0.18), CFrame.new(-3.85, 2.75, 3.16), WOOD_AMBER, Enum.Material.WoodPlanks, nil, false)
+	addPart("CounterPanelR", Vector3.new(4.5, 2.15, 0.18), CFrame.new(3.85, 2.75, 3.16), WOOD_AMBER, Enum.Material.WoodPlanks, nil, false)
+	addPart("CounterSteelBot", Vector3.new(13.85, 0.34, 3.05), CFrame.new(0, 1.32, 1.75), STEEL_DARK, Enum.Material.Metal, nil, false)
+	addPart("CounterCornerL", Vector3.new(0.45, 3.20, 3.05), CFrame.new(-6.68, 2.80, 1.75), STEEL_DARK, Enum.Material.Metal, nil, false)
+	addPart("CounterCornerR", Vector3.new(0.45, 3.20, 3.05), CFrame.new(6.68, 2.80, 1.75), STEEL_DARK, Enum.Material.Metal, nil, false)
+	addStudPart("CounterGoldApron", Vector3.new(14.0, 0.46, 3.15), CFrame.new(0, 4.35, 1.75), GOLD_STUD, true, nil, false)
+	addStudPart("CounterTop", Vector3.new(14.4, 0.52, 3.40), CFrame.new(0, 4.84, 1.75), SLATE_DARK, false)
+
+	-- Center front Drill-and-Gear Emblem Plaque
+	addPart("EmblemBack", Vector3.new(2.15, 2.05, 0.22), CFrame.new(0, 2.75, 3.24), WOOD_DARK, Enum.Material.SmoothPlastic, nil, false)
+	addPart("EmblemFrameT", Vector3.new(2.32, 0.18, 0.26), CFrame.new(0, 3.74, 3.24), GOLD_STUD, Enum.Material.SmoothPlastic, nil, false)
+	addPart("EmblemFrameB", Vector3.new(2.32, 0.18, 0.26), CFrame.new(0, 1.76, 3.24), GOLD_STUD, Enum.Material.SmoothPlastic, nil, false)
+	addPart("EmblemFrameL", Vector3.new(0.18, 2.10, 0.26), CFrame.new(-1.08, 2.75, 3.24), GOLD_STUD, Enum.Material.SmoothPlastic, nil, false)
+	addPart("EmblemFrameR", Vector3.new(0.18, 2.10, 0.26), CFrame.new(1.08, 2.75, 3.24), GOLD_STUD, Enum.Material.SmoothPlastic, nil, false)
+	for g = 1, 8 do
+		local ang = (g - 1) * (math.pi * 2 / 8)
+		addPart("EmblemGear_" .. g, Vector3.new(0.22, 0.22, 0.14), CFrame.new(0, 2.75, 3.36) * CFrame.Angles(0, 0, ang) * CFrame.new(0, 0.56, 0), GOLD_STUD, Enum.Material.SmoothPlastic, nil, false)
+	end
+	addPart("EmblemDrill", Vector3.new(0.32, 1.25, 0.18), CFrame.new(0, 2.75, 3.40) * CFrame.Angles(0, 0, math.rad(-42)), GOLD_STUD, Enum.Material.SmoothPlastic, nil, false)
+
+	-- 5. Four White-and-Gold Studded Pillars + Steel Brackets + Hanging Mining Lanterns
+	local pillarCoords = {
+		{ tag = "FL", x = -7.45, z = 1.75, front = true },
+		{ tag = "FR", x = 7.45, z = 1.75, front = true },
+		{ tag = "BL", x = -7.45, z = -3.85, front = false },
+		{ tag = "BR", x = 7.45, z = -3.85, front = false },
+	}
+	for _, p in ipairs(pillarCoords) do
+		addStudPart("PillarPlinth_" .. p.tag, Vector3.new(1.95, 1.15, 1.95), CFrame.new(p.x, 1.72, p.z), GOLD_STUD, true)
+		addStudPart("PillarShaft_" .. p.tag, Vector3.new(1.50, 7.20, 1.50), CFrame.new(p.x, 5.88, p.z), PILLAR_WHITE, true)
+		addPart("PillarBand_" .. p.tag, Vector3.new(1.68, 0.65, 1.68), CFrame.new(p.x, 4.55, p.z), STEEL_DARK, Enum.Material.Metal)
+		addStudPart("PillarCap_" .. p.tag, Vector3.new(1.95, 0.85, 1.95), CFrame.new(p.x, 9.72, p.z), GOLD_STUD, true)
+	end
+
+	addPart("BraceFL", Vector3.new(0.42, 2.8, 0.42), CFrame.new(-6.15, 9.0, 1.75) * CFrame.Angles(0, 0, math.rad(-42)), STEEL_DARK, Enum.Material.Metal, nil, false)
+	addPart("BraceFR", Vector3.new(0.42, 2.8, 0.42), CFrame.new(6.15, 9.0, 1.75) * CFrame.Angles(0, 0, math.rad(42)), STEEL_DARK, Enum.Material.Metal, nil, false)
+
+	for _, side in ipairs({ -1, 1 }) do
+		local lx = side * 7.45
+		local lz = 3.05
+		local tag = if side < 0 then "L" else "R"
+		addPart("LanternArm_" .. tag, Vector3.new(0.28, 0.28, 1.35), CFrame.new(lx, 9.25, 2.45), STEEL_DARK, Enum.Material.Metal, nil, false)
+		addPart("LanternChain_" .. tag, Vector3.new(0.16, 0.65, 0.16), CFrame.new(lx, 8.88, lz), STEEL_DARK, Enum.Material.Metal, nil, false)
+		addPart("LanternCap_" .. tag, Vector3.new(0.95, 0.22, 0.95), CFrame.new(lx, 8.50, lz), STEEL_DARK, Enum.Material.Metal, nil, false)
+		local lCore = addPart("LanternCore_" .. tag, Vector3.new(0.62, 0.72, 0.62), CFrame.new(lx, 8.05, lz), LANTERN_GLOW, Enum.Material.Neon, nil, false)
+		addPart("LanternBase_" .. tag, Vector3.new(0.88, 0.20, 0.88), CFrame.new(lx, 7.62, lz), STEEL_DARK, Enum.Material.Metal, nil, false)
+		for _, cx in ipairs({ -0.34, 0.34 }) do
+			for _, cz in ipairs({ -0.34, 0.34 }) do
+				addPart("LanternStrut_" .. tag, Vector3.new(0.10, 0.76, 0.10), CFrame.new(lx + cx, 8.05, lz + cz), STEEL_DARK, Enum.Material.Metal, nil, false)
+			end
+		end
+		local pl = Instance.new("PointLight")
+		pl.Color = LANTERN_GLOW
+		pl.Brightness = 1.2
+		pl.Range = 14
+		pl.Shadows = false
+		pl.Parent = lCore
+	end
+
+	-- 6. Coral-and-Cream Striped Awning Roof
+	addPart("Canopy", Vector3.new(17.8, 0.55, 9.2), CFrame.new(0, 10.35, -0.55), STEEL_DARK, Enum.Material.Metal)
+	addStudPart("RoofBackCap", Vector3.new(17.2, 0.45, 4.4), CFrame.new(0, 12.15, -3.15), SLATE_DARK, false)
+
+	local stripeCount = 11
+	local stripeW = 1.56
+	local startX = -((stripeCount - 1) * stripeW) * 0.5
+	for i = 1, stripeCount do
+		local sx = startX + (i - 1) * stripeW
+		local col = if i % 2 == 1 then AWNING_CORAL else AWNING_CREAM
+		local valH = if i % 2 == 1 then 0.95 else 0.78
+		addStudPart("AwningStripe_" .. i, Vector3.new(stripeW, 0.48, 5.6), CFrame.new(sx, 11.45, 1.48) * CFrame.Angles(math.rad(-22), 0, 0), col, false)
+		addStudPart("AwningValance_" .. i, Vector3.new(stripeW, valH, 0.46), CFrame.new(sx, 10.12, 4.02), col, false, nil, false)
+	end
+
+	-- 7. Framed "DRILL BIT SHOP" Marquee Signboard & Spiral Drill Sculpture (cleared above awning)
+	local signZ = 2.62
+	local signBack = addPart("ShopSignBacking", Vector3.new(11.6, 2.75, 0.82), CFrame.new(0, 14.35, signZ), SLATE_DARK, Enum.Material.SmoothPlastic)
+	addPart("ShopSignCrest", Vector3.new(4.2, 1.45, 0.68), CFrame.new(0, 16.15, signZ), SLATE_DARK, Enum.Material.SmoothPlastic, nil, false)
+	addStudPart("SignTrimT", Vector3.new(12.0, 0.34, 0.80), CFrame.new(0, 15.82, signZ), GOLD_STUD, true, nil, false)
+	addStudPart("SignTrimB", Vector3.new(12.0, 0.34, 0.80), CFrame.new(0, 12.88, signZ), GOLD_STUD, true, nil, false)
+	addStudPart("SignTrimL", Vector3.new(0.36, 3.25, 0.80), CFrame.new(-5.88, 14.35, signZ), GOLD_STUD, true, nil, false)
+	addStudPart("SignTrimR", Vector3.new(0.36, 3.25, 0.80), CFrame.new(5.88, 14.35, signZ), GOLD_STUD, true, nil, false)
+	addStudPart("CrestTrimT", Vector3.new(4.5, 0.30, 0.76), CFrame.new(0, 16.95, signZ), GOLD_STUD, true, nil, false)
+	for _, cx in ipairs({ -5.88, 5.88 }) do
+		for _, cy in ipairs({ 12.88, 15.82 }) do
+			addPart("SignCorner", Vector3.new(0.56, 0.56, 0.88), CFrame.new(cx, cy, signZ), STEEL_DARK, Enum.Material.Metal, nil, false)
+		end
+	end
+
+	local signGui = Instance.new("SurfaceGui")
+	signGui.Name = "MarqueeSignGui"
+	signGui.Face = Enum.NormalId.Back -- +Z local faces front toward the walkway
+	signGui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	signGui.CanvasSize = Vector2.new(900, 220)
+	signGui.LightInfluence = 0
+	signGui.ZOffset = 1
+	signGui.Parent = signBack
+
+	local signLbl = Instance.new("TextLabel")
+	signLbl.Name = "Title"
+	signLbl.Size = UDim2.new(1, -36, 1, -24)
+	signLbl.Position = UDim2.fromOffset(18, 12)
+	signLbl.BackgroundTransparency = 1
+	signLbl.Font = Enum.Font.FredokaOne
+	signLbl.Text = "DRILL BIT SHOP"
+	signLbl.TextColor3 = Color3.fromRGB(255, 214, 52)
+	signLbl.TextScaled = true
+	signLbl.Parent = signGui
+
+	local signStroke = Instance.new("UIStroke")
+	signStroke.Thickness = 9
+	signStroke.Color = Color3.fromRGB(16, 18, 24)
+	signStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	signStroke.Parent = signLbl
+
+	-- Roof-Topper Golden & Cyan Spiral Drill Sculpture
+	local topperZ = 3.05
+	addPart("TopperShank", Vector3.new(0.65, 1.35, 1.35), CFrame.new(0, 17.95, topperZ) * CFrame.Angles(0, 0, math.rad(90)), GOLD_STUD, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	local drillSteps = 7
+	local drillTopY = 17.55
+	local stepH = 0.34
+	for i = 1, drillSteps do
+		local t = (i - 1) / (drillSteps - 1)
+		local r = 1.15 + (0.20 - 1.15) * t
+		local y = drillTopY - (i - 0.5) * stepH
+		local isGold = (i % 2 == 1)
+		local diam = (if isGold then r else (r * 0.88)) * 2
+		addPart(
+			"TopperCone_" .. i,
+			Vector3.new(stepH + 0.02, diam, diam),
+			CFrame.new(0, y, topperZ) * CFrame.Angles(0, 0, math.rad(90)),
+			if isGold then GOLD_STUD else CYAN_NEON,
+			if isGold then Enum.Material.SmoothPlastic else Enum.Material.Neon,
+			Enum.PartType.Cylinder,
+			false
+		)
+	end
+	for arm = 0, 1 do
+		local armOff = arm * math.pi
+		for s = 1, 10 do
+			local t = (s - 0.5) / 10
+			local y = drillTopY - t * (drillSteps * stepH - 0.15)
+			local r = 1.12 + (0.22 - 1.12) * t
+			local theta = armOff + t * (math.pi * 2.4)
+			local posCF = CFrame.new(0, y, topperZ) * CFrame.Angles(0, theta, 0) * CFrame.new(r, 0, 0)
+			addPart("TopperFlute_" .. arm .. "_" .. s, Vector3.new(0.22, 0.26, 0.34 + (1 - t) * 0.25), posCF * CFrame.Angles(math.rad(28), 0, math.rad(18)), GOLD_STUD, Enum.Material.SmoothPlastic, nil, false)
+		end
+	end
+
+	bitShop:SetAttribute("RemodeledShop", true)
+	populateBitShopDisplay(bitShop, baseCF.Position.Y)
+	return bitShop
+end
+
 WorldBuilder.populateBitShopDisplay = populateBitShopDisplay
 
-function WorldBuilder.getBitShopFrontCFrame(worldFolder: Folder?): CFrame
-	local bitShop = (worldFolder and worldFolder:FindFirstChild("BitShopStall", true))
+local function findBitShopStall(worldFolder: Folder?): Model?
+	local byName = (worldFolder and worldFolder:FindFirstChild("BitShopStall", true))
 		or Workspace:FindFirstChild("BitShopStall", true)
-	if bitShop and bitShop:IsA("Model") then
+	if byName and byName:IsA("Model") then
+		return byName
+	end
+
+	local marker = (worldFolder and (worldFolder:FindFirstChild("ShopCounter", true) or worldFolder:FindFirstChild("ShopDeck", true)))
+		or Workspace:FindFirstChild("ShopCounter", true)
+		or Workspace:FindFirstChild("ShopDeck", true)
+	if marker then
+		local model = marker:FindFirstAncestorOfClass("Model")
+		if model then
+			return model
+		end
+	end
+	return nil
+end
+
+function WorldBuilder.getBitShopFrontCFrame(worldFolder: Folder?): CFrame
+	local bitShop = findBitShopStall(worldFolder)
+	if bitShop then
 		local stallCF, _, _, counterLocalPos, counterSize = getBitShopBasis(bitShop, WorldBuilder.DECK_Y)
 		local counterFrontZ = counterLocalPos.Z + counterSize.Z * 0.5
-		local standPos = (stallCF * CFrame.new(counterLocalPos.X, 3.0, counterFrontZ + 5.5)).Position
-		local lookTarget = (stallCF * CFrame.new(counterLocalPos.X, 3.0, counterLocalPos.Z)).Position
+		local standPos = (stallCF * CFrame.new(counterLocalPos.X, 3.2, counterFrontZ + 6.0)).Position
+		local lookTarget = (stallCF * CFrame.new(counterLocalPos.X, 3.2, counterLocalPos.Z)).Position
 		return CFrame.lookAt(standPos, lookTarget)
 	end
 	return CFrame.lookAt(Vector3.new(-32, WorldBuilder.DECK_Y + 4, -17), Vector3.new(-32, WorldBuilder.DECK_Y + 4, -28))
+end
+
+function WorldBuilder.buildRebirthMonument(parent: Instance, baseCF: CFrame): Model
+	local monument = Instance.new("Model")
+	monument.Name = "RebirthMonument"
+	monument.Parent = parent
+
+	local GOLD = Color3.fromRGB(245, 198, 28)
+	local NAVY_DARK = Color3.fromRGB(34, 30, 74)
+	local SLATE_MID = Color3.fromRGB(64, 72, 92)
+	local INDIGO_MID = Color3.fromRGB(76, 54, 152)
+	local MAGENTA_NEON = Color3.fromRGB(245, 45, 255)
+	local VIOLET_NEON = Color3.fromRGB(185, 45, 255)
+	local RING_GOLD = Color3.fromRGB(255, 210, 75)
+	local RING_PINK = Color3.fromRGB(255, 115, 235)
+
+	local _, baseYaw, _ = baseCF:ToEulerAnglesYXZ()
+
+	local function addStudPart(
+		name: string,
+		size: Vector3,
+		localCF: CFrame,
+		color: Color3,
+		allFacesStuds: boolean,
+		partParent: Instance
+	): Part
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.CFrame = baseCF * localCF
+		p.Color = color
+		p.Material = Enum.Material.Plastic
+		p.Anchored = true
+		p.CanCollide = true
+		p.TopSurface = Enum.SurfaceType.Studs
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		if allFacesStuds then
+			p.FrontSurface = Enum.SurfaceType.Studs
+			p.BackSurface = Enum.SurfaceType.Studs
+			p.LeftSurface = Enum.SurfaceType.Studs
+			p.RightSurface = Enum.SurfaceType.Studs
+		else
+			p.FrontSurface = Enum.SurfaceType.Smooth
+			p.BackSurface = Enum.SurfaceType.Smooth
+			p.LeftSurface = Enum.SurfaceType.Smooth
+			p.RightSurface = Enum.SurfaceType.Smooth
+		end
+		p.Parent = partParent
+		return p
+	end
+
+	local function addPart(
+		name: string,
+		size: Vector3,
+		localCF: CFrame,
+		color: Color3,
+		material: Enum.Material,
+		shape: Enum.PartType?,
+		canCollide: boolean?,
+		partParent: Instance?
+	): Part
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.CFrame = baseCF * localCF
+		p.Color = color
+		p.Material = material
+		if shape then
+			p.Shape = shape
+		end
+		p.Anchored = true
+		p.CanCollide = if canCollide ~= nil then canCollide else true
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.FrontSurface = Enum.SurfaceType.Smooth
+		p.BackSurface = Enum.SurfaceType.Smooth
+		p.LeftSurface = Enum.SurfaceType.Smooth
+		p.RightSurface = Enum.SurfaceType.Smooth
+		p.Parent = partParent or monument
+		return p
+	end
+
+	local function addOctagonTier(
+		prefix: string,
+		width: number,
+		height: number,
+		centerY: number,
+		color: Color3,
+		studdedTop: boolean,
+		tierParent: Instance
+	)
+		local chord = width * 0.41421
+		for idx = 0, 3 do
+			local angleRad = math.rad(idx * 45)
+			local h = height - idx * 0.012
+			local y = centerY - idx * 0.006
+			local slabCF = CFrame.new(0, y, 0) * CFrame.Angles(0, angleRad, 0)
+			if studdedTop then
+				addStudPart(prefix .. "_" .. idx, Vector3.new(width, h, chord), slabCF, color, false, tierParent)
+			else
+				addPart(prefix .. "_" .. idx, Vector3.new(width, h, chord), slabCF, color, Enum.Material.SmoothPlastic, nil, true, tierParent)
+			end
+		end
+	end
+
+	local function setAnimAttrs(
+		model: Model,
+		pivotPart: BasePart,
+		worldBaseYaw: number,
+		tiltX: number,
+		tiltZ: number,
+		spinSpeed: number,
+		bobAmp: number,
+		bobSpeed: number,
+		phase: number
+	)
+		model.PrimaryPart = pivotPart
+		model:SetAttribute("MonumentFloatSpin", true)
+		model:SetAttribute("BaseX", pivotPart.Position.X)
+		model:SetAttribute("BaseY", pivotPart.Position.Y)
+		model:SetAttribute("BaseZ", pivotPart.Position.Z)
+		model:SetAttribute("BaseYaw", worldBaseYaw)
+		model:SetAttribute("TiltX", tiltX)
+		model:SetAttribute("TiltZ", tiltZ)
+		model:SetAttribute("SpinSpeed", spinSpeed)
+		model:SetAttribute("BobAmp", bobAmp)
+		model:SetAttribute("BobSpeed", bobSpeed)
+		model:SetAttribute("Phase", phase)
+	end
+
+	-- 1. Tier 1 Pedestal & Gold Studded Border
+	local monumentBase = addStudPart("MonumentBase", Vector3.new(14.8, 0.75, 13.4), CFrame.new(0, 0.375, 0), NAVY_DARK, false, monument)
+	makePrompt(monumentBase, "Index & Rebirth", "Core Monument", 14)
+
+	addStudPart("GoldBorderBack", Vector3.new(14.2, 0.70, 1.05), CFrame.new(0, 1.10, -5.90), GOLD, true, monument)
+	addStudPart("GoldBorderLeft", Vector3.new(1.05, 0.70, 12.85), CFrame.new(-6.575, 1.10, 0), GOLD, true, monument)
+	addStudPart("GoldBorderRight", Vector3.new(1.05, 0.70, 12.85), CFrame.new(6.575, 1.10, 0), GOLD, true, monument)
+	addStudPart("GoldBorderFrontL", Vector3.new(4.4, 0.70, 1.05), CFrame.new(-4.90, 1.10, 5.90), GOLD, true, monument)
+	addStudPart("GoldBorderFrontR", Vector3.new(4.4, 0.70, 1.05), CFrame.new(4.90, 1.10, 5.90), GOLD, true, monument)
+
+	-- 2. Front Studded Steps (+Z facing walkway)
+	addStudPart("Step_1", Vector3.new(4.5, 0.55, 1.15), CFrame.new(0, 0.275, 7.05), SLATE_MID, false, monument)
+	addStudPart("Step_2", Vector3.new(4.5, 0.55, 1.15), CFrame.new(0, 0.825, 6.10), SLATE_MID, false, monument)
+	addStudPart("Step_3", Vector3.new(4.5, 0.55, 1.15), CFrame.new(0, 1.375, 5.15), SLATE_MID, false, monument)
+
+	-- 3. Tier 2, 3 & 4 Octagonal Pedestal Tiers
+	addOctagonTier("SlateTier", 10.6, 1.50, 1.50, SLATE_MID, true, monument)
+	addOctagonTier("NavyTier", 7.8, 1.10, 2.80, NAVY_DARK, true, monument)
+	addOctagonTier("SocketTier", 5.4, 0.90, 3.80, INDIGO_MID, false, monument)
+	addPart("EmitterPad", Vector3.new(0.25, 3.1, 3.1), CFrame.new(0, 4.35, 0) * CFrame.Angles(0, 0, math.rad(90)), MAGENTA_NEON, Enum.Material.Neon, Enum.PartType.Cylinder, false, monument)
+
+	-- 4. Four Corner Crystal Mini-Pillars
+	local cornerPositions = {
+		{ name = "FL", x = -5.65, z = 4.85 },
+		{ name = "FR", x = 5.65, z = 4.85 },
+		{ name = "BL", x = -5.65, z = -4.85 },
+		{ name = "BR", x = 5.65, z = -4.85 },
+	}
+	for _, corner in ipairs(cornerPositions) do
+		local tag = corner.name
+		addStudPart("CornerPlinth_" .. tag, Vector3.new(2.1, 0.65, 2.1), CFrame.new(corner.x, 1.08, corner.z), NAVY_DARK, false, monument)
+		addPart("CornerCol_" .. tag, Vector3.new(1.45, 3.15, 1.45), CFrame.new(corner.x, 2.98, corner.z), INDIGO_MID, Enum.Material.SmoothPlastic, nil, true, monument)
+		addPart("CornerCap_" .. tag, Vector3.new(1.62, 0.24, 1.62), CFrame.new(corner.x, 4.65, corner.z), GOLD, Enum.Material.SmoothPlastic, nil, true, monument)
+		addPart("CornerCrystalBase_" .. tag, Vector3.new(0.90, 1.25, 0.90), CFrame.new(corner.x, 5.40, corner.z) * CFrame.Angles(0, math.rad(45), 0), MAGENTA_NEON, Enum.Material.Neon, nil, false, monument)
+		addPart("CornerCrystalMid_" .. tag, Vector3.new(0.64, 0.36, 0.64), CFrame.new(corner.x, 6.18, corner.z) * CFrame.Angles(0, math.rad(45), 0), MAGENTA_NEON, Enum.Material.Neon, nil, false, monument)
+		addPart("CornerCrystalTip_" .. tag, Vector3.new(0.36, 0.28, 0.36), CFrame.new(corner.x, 6.46, corner.z) * CFrame.Angles(0, math.rad(45), 0), MAGENTA_NEON, Enum.Material.Neon, nil, false, monument)
+	end
+
+	-- 5. Sculpted Beveled Reactor Frame
+	addPart("FrameCradle", Vector3.new(4.2, 0.95, 2.45), CFrame.new(0, 4.72, 0), NAVY_DARK, Enum.Material.SmoothPlastic, nil, true, monument)
+	for _, side in ipairs({ -1, 1 }) do
+		local sName = if side < 0 then "L" else "R"
+		addPart("FrameLowerArm_" .. sName, Vector3.new(1.95, 3.35, 2.30), CFrame.new(side * 2.75, 5.70, 0) * CFrame.Angles(0, 0, -side * math.rad(38)), NAVY_DARK, Enum.Material.SmoothPlastic, nil, true, monument)
+		addPart("FrameShaft_" .. sName, Vector3.new(1.95, 8.10, 2.25), CFrame.new(side * 3.75, 10.70, 0), NAVY_DARK, Enum.Material.SmoothPlastic, nil, true, monument)
+		addPart("FrameConduitF_" .. sName, Vector3.new(0.62, 7.50, 0.22), CFrame.new(side * 3.75, 10.70, 1.12), MAGENTA_NEON, Enum.Material.Neon, nil, false, monument)
+		addPart("FrameConduitB_" .. sName, Vector3.new(0.62, 7.50, 0.22), CFrame.new(side * 3.75, 10.70, -1.12), MAGENTA_NEON, Enum.Material.Neon, nil, false, monument)
+		addPart("FrameConduitSide_" .. sName, Vector3.new(0.22, 7.50, 0.62), CFrame.new(side * 4.72, 10.70, 0), MAGENTA_NEON, Enum.Material.Neon, nil, false, monument)
+		for idx, bandY in ipairs({ 7.15, 10.70, 14.25 }) do
+			addStudPart("FrameBand_" .. sName .. "_" .. idx, Vector3.new(2.38, 0.72, 2.66), CFrame.new(side * 3.75, bandY, 0), GOLD, true, monument)
+		end
+		addPart("FrameUpperArm_" .. sName, Vector3.new(1.95, 3.35, 2.30), CFrame.new(side * 2.75, 15.70, 0) * CFrame.Angles(0, 0, side * math.rad(38)), NAVY_DARK, Enum.Material.SmoothPlastic, nil, true, monument)
+	end
+
+	local keystone = addStudPart("CoreObelisk", Vector3.new(4.6, 1.45, 2.55), CFrame.new(0, 16.85, 0), NAVY_DARK, false, monument)
+	addPart("CrownNeckRing", Vector3.new(0.48, 3.15, 3.15), CFrame.new(0, 17.78, 0) * CFrame.Angles(0, 0, math.rad(90)), MAGENTA_NEON, Enum.Material.Neon, Enum.PartType.Cylinder, false, monument)
+
+	-- 6. FloatingCoreCrystal (animated child Model)
+	local crystalModel = Instance.new("Model")
+	crystalModel.Name = "FloatingCoreCrystal"
+	crystalModel.Parent = monument
+
+	local corePivot = addPart("CorePivot", Vector3.new(0.5, 0.5, 0.5), CFrame.new(0, 10.70, 0), MAGENTA_NEON, Enum.Material.Neon, nil, false, crystalModel)
+	corePivot.Transparency = 1
+	corePivot.CastShadow = false
+
+	addPart("CrystalBodyA", Vector3.new(1.65, 2.15, 1.65), CFrame.new(0, 10.70, 0), VIOLET_NEON, Enum.Material.Neon, nil, false, crystalModel)
+	addPart("CrystalBodyB", Vector3.new(1.65, 2.15, 1.65), CFrame.new(0, 10.70, 0) * CFrame.Angles(0, math.rad(45), 0), MAGENTA_NEON, Enum.Material.Neon, nil, false, crystalModel)
+
+	local tipTiers = {
+		{ dy = 1.30, w = 1.30, h = 0.50, col = MAGENTA_NEON, rot = 0 },
+		{ dy = 1.78, w = 0.85, h = 0.50, col = VIOLET_NEON, rot = 45 },
+		{ dy = 2.20, w = 0.42, h = 0.45, col = MAGENTA_NEON, rot = 0 },
+	}
+	for i, t in ipairs(tipTiers) do
+		addPart("CrystalTop_" .. i, Vector3.new(t.w, t.h, t.w), CFrame.new(0, 10.70 + t.dy, 0) * CFrame.Angles(0, math.rad(t.rot), 0), t.col, Enum.Material.Neon, nil, false, crystalModel)
+		addPart("CrystalBot_" .. i, Vector3.new(t.w, t.h, t.w), CFrame.new(0, 10.70 - t.dy, 0) * CFrame.Angles(0, math.rad(t.rot), 0), t.col, Enum.Material.Neon, nil, false, crystalModel)
+	end
+
+	local coreLight = Instance.new("PointLight")
+	coreLight.Color = Color3.fromRGB(235, 70, 255)
+	coreLight.Brightness = 2.2
+	coreLight.Range = 18
+	coreLight.Shadows = false
+	coreLight.Parent = corePivot
+
+	local coreSparkles = Instance.new("ParticleEmitter")
+	coreSparkles.Name = "CoreSparkles"
+	coreSparkles.Color = ColorSequence.new(MAGENTA_NEON, Color3.fromRGB(255, 195, 255))
+	coreSparkles.LightEmission = 1
+	coreSparkles.Rate = 10
+	coreSparkles.Speed = NumberRange.new(1.5, 3.2)
+	coreSparkles.Lifetime = NumberRange.new(1.0, 1.8)
+	coreSparkles.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.34),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	coreSparkles.EmissionDirection = Enum.NormalId.Top
+	coreSparkles.SpreadAngle = Vector2.new(28, 28)
+	coreSparkles.Parent = corePivot
+
+	setAnimAttrs(crystalModel, corePivot, baseYaw, 0, 0, 0.85, 0.42, 2.2, 0)
+
+	-- 7. OrbitRingA & OrbitRingB (counter-rotating tilted rings)
+	local function buildOrbitRing(ringName: string, tiltX: number, tiltZ: number, spinSpeed: number)
+		local ringModel = Instance.new("Model")
+		ringModel.Name = ringName
+		ringModel.Parent = monument
+
+		local pivotLocalCF = CFrame.new(0, 10.70, 0) * CFrame.Angles(tiltX, 0, tiltZ)
+		local pivot = addPart("RingPivot", Vector3.new(0.4, 0.4, 0.4), pivotLocalCF, RING_GOLD, Enum.Material.SmoothPlastic, nil, false, ringModel)
+		pivot.Transparency = 1
+		pivot.CastShadow = false
+
+		local segCount = 16
+		local radius = 2.55
+		local segLen = (2 * math.pi * radius) / segCount
+		for i = 1, segCount do
+			local theta = (i - 1) * (2 * math.pi / segCount)
+			local radialCF = pivotLocalCF * CFrame.Angles(0, theta, 0)
+			local outerSeg = addPart("RingGold_" .. i, Vector3.new(0.30, 0.28, segLen + 0.06), radialCF * CFrame.new(radius + 0.08, 0, 0), RING_GOLD, Enum.Material.SmoothPlastic, nil, false, ringModel)
+			outerSeg.CastShadow = false
+			local innerSeg = addPart("RingGlow_" .. i, Vector3.new(0.18, 0.16, segLen + 0.04), radialCF * CFrame.new(radius - 0.05, 0, 0), RING_PINK, Enum.Material.Neon, nil, false, ringModel)
+			innerSeg.CastShadow = false
+		end
+
+		setAnimAttrs(ringModel, pivot, baseYaw, tiltX, tiltZ, spinSpeed, 0, 0, 0)
+	end
+
+	buildOrbitRing("OrbitRingA", math.rad(28), math.rad(36), 1.35)
+	buildOrbitRing("OrbitRingB", math.rad(28), math.rad(-36), -1.15)
+
+	-- 8. DrillCrown (animated child Model)
+	local crownModel = Instance.new("Model")
+	crownModel.Name = "DrillCrown"
+	crownModel.Parent = monument
+
+	local crownPivot = addPart("CrownPivot", Vector3.new(0.5, 0.5, 0.5), CFrame.new(0, 18.02, 0), GOLD, Enum.Material.SmoothPlastic, nil, false, crownModel)
+	crownPivot.Transparency = 1
+	crownPivot.CastShadow = false
+
+	addOctagonTier("CrownBaseLower", 3.60, 0.85, 18.45, GOLD, true, crownModel)
+	addOctagonTier("CrownBaseUpper", 3.25, 0.75, 19.20, GOLD, true, crownModel)
+	for _, p in ipairs(crownModel:GetChildren()) do
+		if p:IsA("BasePart") then
+			p.CanCollide = false
+		end
+	end
+
+	-- Tapering spiral fluted drill cone (ly = 19.55 .. 23.07)
+	local coneSteps = 8
+	local coneBottomY = 19.55
+	local stepH = 0.44
+	for i = 1, coneSteps do
+		local t = (i - 1) / (coneSteps - 1)
+		local r = 1.52 + (0.22 - 1.52) * t
+		local y = coneBottomY + (i - 0.5) * stepH
+		local isGoldLayer = (i % 2 == 1)
+		local layerRadius = if isGoldLayer then r else (r * 0.90)
+		local diam = layerRadius * 2
+		local col = if isGoldLayer then GOLD else MAGENTA_NEON
+		local mat = if isGoldLayer then Enum.Material.SmoothPlastic else Enum.Material.Neon
+		addPart("DrillCone_" .. i, Vector3.new(stepH + 0.02, diam, diam), CFrame.new(0, y, 0) * CFrame.Angles(0, 0, math.rad(90)), col, mat, Enum.PartType.Cylinder, false, crownModel)
+	end
+
+	-- Twin helical spiral gold flute ridges wrapping around the drill cone
+	local fluteSegs = 12
+	for arm = 0, 1 do
+		local armOffset = arm * math.pi
+		for s = 1, fluteSegs do
+			local t = (s - 0.5) / fluteSegs
+			local y = coneBottomY + t * (coneSteps * stepH - 0.15)
+			local r = 1.50 + (0.24 - 1.50) * t
+			local theta = armOffset + t * (math.pi * 2.5)
+			local posCF = CFrame.new(0, y, 0) * CFrame.Angles(0, theta, 0) * CFrame.new(r, 0, 0)
+			local ridgeSize = Vector3.new(0.26, 0.30, 0.42 + (1 - t) * 0.35)
+			addPart(
+				"DrillFlute_" .. arm .. "_" .. s,
+				ridgeSize,
+				posCF * CFrame.Angles(math.rad(28), 0, math.rad(-18)),
+				GOLD,
+				Enum.Material.SmoothPlastic,
+				nil,
+				false,
+				crownModel
+			)
+		end
+	end
+
+	addPart("DrillTip", Vector3.new(0.40, 0.45, 0.40), CFrame.new(0, 23.15, 0) * CFrame.Angles(0, math.rad(45), 0), MAGENTA_NEON, Enum.Material.Neon, nil, false, crownModel)
+	setAnimAttrs(crownModel, crownPivot, baseYaw, 0, 0, 0.75, 0, 0, 0)
+
+	-- 9. Floating "REBIRTH" Sign above the Drill Crown
+	makeBillboardLabel(keystone, "RebirthSign", Vector3.new(0, 8.6, 0), UDim2.fromOffset(280, 68), "REBIRTH", Color3.fromRGB(225, 165, 255), 110)
+
+	return monument
 end
 
 local function buildCentralPlaza(parent: Folder)
@@ -1044,75 +1780,10 @@ local function buildCentralPlaza(parent: Folder)
 	spawn.Parent = plaza
 
 	-- Bit Shop Building (Middle-Left at X = -32, Z = -30)
-	local bitShop = Instance.new("Model")
-	bitShop.Name = "BitShopStall"
-	bitShop.Parent = plaza
-
-	makePart({
-		name = "ShopDeck",
-		size = Vector3.new(26, 1.0, 18),
-		cframe = CFrame.new(-32, deckY + 0.7, -30),
-		color = Color3.fromRGB(92, 64, 46),
-		material = Enum.Material.WoodPlanks,
-		parent = bitShop,
-	})
-	local counter = makePart({
-		name = "ShopCounter",
-		size = Vector3.new(18, 3.5, 4),
-		cframe = CFrame.new(-32, deckY + 2.95, -25),
-		color = Color3.fromRGB(255, 165, 45),
-		material = Enum.Material.SmoothPlastic,
-		parent = bitShop,
-	})
-	makePart({
-		name = "Canopy",
-		size = Vector3.new(24, 1.5, 14),
-		cframe = CFrame.new(-32, deckY + 11.2, -30),
-		color = Color3.fromRGB(242, 108, 64),
-		material = Enum.Material.SmoothPlastic,
-		parent = bitShop,
-	})
-	makePart({
-		name = "PillarL",
-		size = Vector3.new(1.5, 10, 1.5),
-		cframe = CFrame.new(-42, deckY + 6.2, -24),
-		color = Color3.fromRGB(244, 232, 206),
-		parent = bitShop,
-	})
-	makePart({
-		name = "PillarR",
-		size = Vector3.new(1.5, 10, 1.5),
-		cframe = CFrame.new(-22, deckY + 6.2, -24),
-		color = Color3.fromRGB(244, 232, 206),
-		parent = bitShop,
-	})
-	makePrompt(counter, "Open Bit Shop", "Drill Bit Shop", 14)
-	makeBillboardLabel(counter, "ShopSign", Vector3.new(0, 6.5, 0), UDim2.fromOffset(250, 64), "DRILL BIT SHOP", Color3.fromRGB(255, 220, 80))
-	populateBitShopDisplay(bitShop, deckY)
+	WorldBuilder.buildBitShopStall(plaza, CFrame.new(-32, deckY, -30))
 
 	-- Index & Rebirth Monument (Middle-Right at X = +32, Z = -30)
-	local monument = Instance.new("Model")
-	monument.Name = "RebirthMonument"
-	monument.Parent = plaza
-
-	local rebirthPad = makePart({
-		name = "MonumentBase",
-		size = Vector3.new(22, 1.2, 18),
-		cframe = CFrame.new(32, deckY + 0.75, -30),
-		color = Color3.fromRGB(68, 56, 94),
-		material = Enum.Material.Slate,
-		parent = monument,
-	})
-	local crystal = makePart({
-		name = "CoreObelisk",
-		size = Vector3.new(5, 12, 5),
-		cframe = CFrame.new(32, deckY + 7.2, -31) * CFrame.Angles(0, math.rad(45), 0),
-		color = Color3.fromRGB(165, 85, 255),
-		material = Enum.Material.Neon,
-		parent = monument,
-	})
-	makePrompt(rebirthPad, "Index & Rebirth", "Core Monument", 14)
-	makeBillboardLabel(crystal, "RebirthSign", Vector3.new(0, 8, 0), UDim2.fromOffset(250, 64), "INDEX & REBIRTH", Color3.fromRGB(215, 155, 255))
+	WorldBuilder.buildRebirthMonument(plaza, CFrame.new(32, deckY, -30))
 
 	-- Ground-level Return Pad (if someone drops to Y=0 to inspect strata up close)
 	local returnPad = makePart({
@@ -1306,6 +1977,221 @@ local function buildPerimeterWalls(parent: Folder)
 	end
 end
 
+local function makeTransitionBlock(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	cf: CFrame,
+	sourcePart: BasePart,
+	overrideColor: Color3?
+): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cf
+	p.Color = overrideColor or sourcePart.Color
+	p.Material = sourcePart.Material
+	p.MaterialVariant = sourcePart.MaterialVariant
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+local function makeTransitionWedge(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	cf: CFrame,
+	sourcePart: BasePart
+): WedgePart
+	local w = Instance.new("WedgePart")
+	w.Name = name
+	w.Size = size
+	w.CFrame = cf
+	w.Color = sourcePart.Color
+	w.Material = sourcePart.Material
+	w.MaterialVariant = sourcePart.MaterialVariant
+	w.Anchored = true
+	w.CanCollide = false
+	w.CanQuery = false
+	w.CanTouch = false
+	w.CastShadow = false
+	w.TopSurface = Enum.SurfaceType.Smooth
+	w.BottomSurface = Enum.SurfaceType.Smooth
+	w.Parent = parent
+	return w
+end
+
+-- Replaces flat StratumSeam dividers with 3D interlocking stepped blocks, angled WedgePart rock slopes,
+-- and darkened shadow undercuts. Reads live Color/Material/MaterialVariant/Position/Size from Workspace.
+function WorldBuilder.upgradeEarthColumnTransitions(columnModel: Model)
+	for _, child in ipairs(columnModel:GetChildren()) do
+		if child:IsA("BasePart") and string.sub(child.Name, 1, 12) == "StratumSeam_" then
+			child:Destroy()
+		elseif child.Name == "StratumTransitions" then
+			child:Destroy()
+		end
+	end
+
+	local orderedLayers: { BasePart } = {}
+	local grassCap = columnModel:FindFirstChild("GrassCap")
+	if grassCap and grassCap:IsA("BasePart") then
+		table.insert(orderedLayers, grassCap)
+	end
+	for _, stratum in ipairs(GameConfig.STRATA) do
+		local layerPart = columnModel:FindFirstChild("Stratum_" .. stratum.id)
+		if layerPart and layerPart:IsA("BasePart") then
+			table.insert(orderedLayers, layerPart)
+		end
+	end
+	if #orderedLayers < 2 then
+		return
+	end
+
+	local folder = Instance.new("Folder")
+	folder.Name = "StratumTransitions"
+	folder.Parent = columnModel
+
+	for pairIdx = 1, #orderedLayers - 1 do
+		local upperPart = orderedLayers[pairIdx]
+		local lowerPart = orderedLayers[pairIdx + 1]
+		local isGrassBoundary = upperPart.Name == "GrassCap"
+		local shadowColor = lowerPart.Color:Lerp(Color3.new(0, 0, 0), 0.62)
+
+		local upperBotY = upperPart.Position.Y - upperPart.Size.Y * 0.5
+		local lowerTopY = lowerPart.Position.Y + lowerPart.Size.Y * 0.5
+		local seamY = (upperBotY + lowerTopY) * 0.5
+
+		local centerX = (upperPart.Position.X + lowerPart.Position.X) * 0.5
+		local colW = math.min(upperPart.Size.X, lowerPart.Size.X)
+		local frontZ = math.max(
+			upperPart.Position.Z + upperPart.Size.Z * 0.5,
+			lowerPart.Position.Z + lowerPart.Size.Z * 0.5
+		)
+
+		local rng = Random.new(1000 + pairIdx * 7919)
+		local xCursor = -colW * 0.5
+		local xEnd = colW * 0.5
+		local segIdx = 0
+
+		while xCursor < xEnd do
+			segIdx += 1
+			local rawStepW = if isGrassBoundary then rng:NextNumber(7.5, 15.0) else rng:NextNumber(11.0, 24.0)
+			local stepW = math.min(rawStepW, xEnd - xCursor)
+			if stepW < 1.0 then
+				break
+			end
+			local segCenterX = centerX + xCursor + stepW * 0.5
+			local zJitter = (segIdx % 4) * 0.045
+
+			-- Alternate upper overhang dipping down (with shadow undercut) and lower rock slope stepping up
+			local upperDipsDown = rng:NextNumber() < 0.52
+			local useSlope = rng:NextNumber() < 0.48
+			if upperDipsDown then
+				local dipH = if isGrassBoundary
+					then rng:NextNumber(2.4, 6.2)
+					else rng:NextNumber(4.0, math.min(14.0, lowerPart.Size.Y * 0.16))
+				local depthZ = rng:NextNumber(1.3, 2.1)
+				if useSlope then
+					local yaw = if rng:NextNumber() < 0.5 then math.rad(90) else math.rad(-90)
+					makeTransitionWedge(
+						folder,
+						string.format("Slope_%d_%d_Down", pairIdx, segIdx),
+						Vector3.new(depthZ, dipH, stepW + 0.25),
+						CFrame.new(segCenterX, seamY - dipH * 0.5, frontZ + 0.16 + zJitter)
+							* CFrame.Angles(0, yaw, 0)
+							* CFrame.Angles(math.rad(180), 0, 0),
+						upperPart
+					)
+				else
+					makeTransitionBlock(
+						folder,
+						string.format("Step_%d_%d_Down", pairIdx, segIdx),
+						Vector3.new(stepW + 0.25, dipH, depthZ),
+						CFrame.new(segCenterX, seamY - dipH * 0.5, frontZ + 0.16 + zJitter),
+						upperPart
+					)
+					-- Darkened shadow undercut immediately beneath overhanging upper slab
+					local shadowH = if isGrassBoundary then 0.85 else rng:NextNumber(1.1, 1.8)
+					makeTransitionBlock(
+						folder,
+						string.format("Shadow_%d_%d", pairIdx, segIdx),
+						Vector3.new(stepW + 0.1, shadowH, 0.55),
+						CFrame.new(segCenterX, seamY - dipH - shadowH * 0.45, frontZ + 0.08 + zJitter * 0.5),
+						lowerPart,
+						shadowColor
+					)
+				end
+			else
+				local maxUpH = math.max(1.8, upperPart.Size.Y * (if isGrassBoundary then 0.55 else 0.16))
+				local riseH = if isGrassBoundary
+					then rng:NextNumber(1.4, math.min(3.4, maxUpH))
+					else rng:NextNumber(4.0, math.min(14.0, maxUpH))
+				local depthZ = rng:NextNumber(1.3, 2.1)
+				if useSlope then
+					local yaw = if rng:NextNumber() < 0.5 then math.rad(90) else math.rad(-90)
+					makeTransitionWedge(
+						folder,
+						string.format("Slope_%d_%d_Up", pairIdx, segIdx),
+						Vector3.new(depthZ, riseH, stepW + 0.25),
+						CFrame.new(segCenterX, seamY + riseH * 0.5, frontZ + 0.16 + zJitter)
+							* CFrame.Angles(0, yaw, 0),
+						lowerPart
+					)
+				else
+					makeTransitionBlock(
+						folder,
+						string.format("Step_%d_%d_Up", pairIdx, segIdx),
+						Vector3.new(stepW + 0.25, riseH, depthZ),
+						CFrame.new(segCenterX, seamY + riseH * 0.5, frontZ + 0.16 + zJitter),
+						lowerPart
+					)
+				end
+			end
+
+			-- Secondary protruding rocky boulder or angled wedge shelf along the frontier
+			if rng:NextNumber() < (if isGrassBoundary then 0.58 else 0.68) then
+				local ledgeW = stepW * rng:NextNumber(0.45, 0.82)
+				local ledgeH = if isGrassBoundary then rng:NextNumber(1.6, 3.6) else rng:NextNumber(3.0, 7.8)
+				local ledgeZ = rng:NextNumber(1.0, 1.7)
+				local useUpper = rng:NextNumber() < 0.5
+				local src = if useUpper then upperPart else lowerPart
+				local yBias = if useUpper then -ledgeH * 0.25 else ledgeH * 0.25
+				local ledgeX = segCenterX + rng:NextNumber(-stepW * 0.15, stepW * 0.15)
+				if rng:NextNumber() < 0.45 then
+					local yaw = if rng:NextNumber() < 0.5 then math.rad(90) else math.rad(-90)
+					local flip = if useUpper then CFrame.Angles(math.rad(180), 0, 0) else CFrame.new()
+					makeTransitionWedge(
+						folder,
+						string.format("LedgeSlope_%d_%d", pairIdx, segIdx),
+						Vector3.new(ledgeZ, ledgeH, ledgeW),
+						CFrame.new(ledgeX, seamY + yBias, frontZ + 0.44 + zJitter)
+							* CFrame.Angles(0, yaw, 0)
+							* flip,
+						src
+					)
+				else
+					makeTransitionBlock(
+						folder,
+						string.format("Ledge_%d_%d", pairIdx, segIdx),
+						Vector3.new(ledgeW, ledgeH, ledgeZ),
+						CFrame.new(ledgeX, seamY + yBias, frontZ + 0.44 + zJitter),
+						src
+					)
+				end
+			end
+
+			xCursor += stepW
+		end
+	end
+end
+
 function WorldBuilder.ensureWorld(): Folder
 	configureLighting()
 
@@ -1322,16 +2208,28 @@ function WorldBuilder.ensureWorld(): Folder
 			or (existing:FindFirstChild("Plots") and existing:FindFirstChild("SharedDrillSite"))
 			or (existing:GetAttribute("WorldVersion") == WorldBuilder.WORLD_VERSION and existing:GetAttribute("DeckY") == WorldBuilder.DECK_Y)
 		then
-			local bitShop = existing:FindFirstChild("BitShopStall", true) or Workspace:FindFirstChild("BitShopStall", true)
-			if bitShop and bitShop:IsA("Model") then
+			local bitShop = findBitShopStall(existing)
+			if bitShop then
 				local deckY = (existing:GetAttribute("DeckY") :: number?) or WorldBuilder.DECK_Y
 				populateBitShopDisplay(bitShop, deckY)
+			end
+			local sharedSite = existing:FindFirstChild("SharedDrillSite")
+			if sharedSite then
+				CliffDrillRig.ensure(sharedSite)
+			end
+			local earthColumn = sharedSite and sharedSite:FindFirstChild("EarthColumn")
+			if earthColumn and earthColumn:IsA("Model") then
+				WorldBuilder.upgradeEarthColumnTransitions(earthColumn)
 			end
 			local plots = existing:FindFirstChild("Plots")
 			if plots then
 				for _, plotModel in ipairs(plots:GetChildren()) do
 					local quarryPad = plotModel:FindFirstChild("QuarryPad")
 					local holder = quarryPad and quarryPad:FindFirstChild("BoulderHolder")
+					local legacyStuds = holder and holder:FindFirstChild("OreGemStuds")
+					if legacyStuds then
+						legacyStuds:Destroy()
+					end
 					local boulder = holder and holder:FindFirstChild("TestBoulder")
 					local stalePrompt = boulder and boulder:FindFirstChildOfClass("ProximityPrompt")
 					if stalePrompt then
@@ -1356,6 +2254,7 @@ function WorldBuilder.ensureWorld(): Folder
 
 	buildCentralPlaza(worldFolder)
 	buildSharedDrillSite(worldFolder)
+	CliffDrillRig.ensure(worldFolder.SharedDrillSite)
 	buildPerimeterWalls(worldFolder)
 	for i, plotX in ipairs(WorldBuilder.PLOT_XS) do
 		buildPlot(i, plotX, plotsFolder)

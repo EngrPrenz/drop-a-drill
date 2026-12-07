@@ -18,6 +18,7 @@ export type Actions = {
 	buyBit: (bitId: string, qty: number) -> (),
 	selectBit: (bitId: string) -> (),
 	buyRig: () -> (),
+	equipRig: (tier: number) -> (),
 	museum: (payload: { [string]: any }) -> (),
 	meta: (payload: { [string]: any }) -> (),
 	teleportPlot: () -> (),
@@ -139,15 +140,15 @@ function Modals.showOfflineWelcome(screenGui: ScreenGui, earned: number, seconds
 	card.Active = true
 
 	local cardScale = Instance.new("UIScale")
+	local targetOfflineScale = UiKit.fitScale(420, 280, 0.90, 0.82, 0.54, 1.08)
+	cardScale.Scale = targetOfflineScale * 0.88
 	cardScale.Parent = card
-	local targetOfflineScale = 1
+	TweenService:Create(cardScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetOfflineScale }):Play()
 	UiKit.bindResponsive(card, function(vp: Vector2)
 		local s = UiKit.fitScale(420, 280, 0.90, 0.82, 0.54, 1.08, vp)
 		targetOfflineScale = s
 		cardScale.Scale = s
 	end)
-	cardScale.Scale = targetOfflineScale * 0.88
-	TweenService:Create(cardScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetOfflineScale }):Play()
 
 	local banner = UiKit.makeFrame({
 		name = "Header",
@@ -453,15 +454,15 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		card.ZIndex = 25
 
 		local cardScale = Instance.new("UIScale")
+		local targetScScale = UiKit.fitScale(440, 506, 0.90, 0.86, 0.48, 1.08)
+		cardScale.Scale = targetScScale * 0.82
 		cardScale.Parent = card
-		local targetScScale = 1
+		TweenService:Create(cardScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetScScale }):Play()
 		UiKit.bindResponsive(card, function(vp: Vector2)
 			local s = UiKit.fitScale(440, 506, 0.90, 0.86, 0.48, 1.08, vp)
 			targetScScale = s
 			cardScale.Scale = s
 		end)
-		cardScale.Scale = targetScScale * 0.82
-		TweenService:Create(cardScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetScScale }):Play()
 
 		-- Header
 		local scHeader = UiKit.makeFrame({
@@ -1241,8 +1242,8 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 			local stockPillText = if bitDef.infinite
 				then "Inf"
-				elseif stockCount > 0 then ("Stock: " .. stockCount)
-				else "Sold Out"
+				elseif stockCount > 0 then ("Stock:" .. stockCount)
+				else "Out"
 			local stockPillBg = if bitDef.infinite
 				then Color3.fromRGB(145, 220, 165)
 				elseif stockCount > 0 then UiKit.Colors.Cash
@@ -1661,10 +1662,10 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 					height = 22,
 					text = wtTxt,
 					color = sizeDef.color,
-					textColor = UiKit.Colors.TextOnColor,
+					textColor = if sizeId == "Normal" then UiKit.Colors.TextDark else UiKit.Colors.TextOnColor,
 					strokeThickness = 1.8,
 					textSize = 11,
-					textStroke = true,
+					textStroke = sizeId ~= "Normal",
 					paddingX = 8,
 					radius = 2,
 					parent = badgeRow,
@@ -1772,17 +1773,19 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 	-- =========================================================================
 	local function renderQuarry(state: { [string]: any })
 		local profile = state.profile
-		setHeader("Quarry", "Upgrades", "Tier " .. profile.rigTier .. "/" .. #GameConfig.RIG_TIERS)
+		local activeTier = profile.equippedRigTier or profile.rigTier or 1
+		setHeader("Quarry", "Upgrades", string.format("Active T%d • Unlocked %d/%d", activeTier, profile.rigTier, #GameConfig.RIG_TIERS))
 
 		for _, rigDef in ipairs(GameConfig.RIG_TIERS) do
 			local owned = profile.rigTier >= rigDef.tier
+			local isEquipped = owned and (activeTier == rigDef.tier)
 			local isNext = profile.rigTier + 1 == rigDef.tier
 			local card = UiKit.makeFrame({
 				size = UDim2.new(1, 0, 0, 82),
-				color = if owned then Color3.fromRGB(54, 86, 58) else UiKit.Colors.CardBg,
+				color = if isEquipped then Color3.fromRGB(54, 86, 58) elseif owned then Color3.fromRGB(46, 60, 74) else UiKit.Colors.CardBg,
 				radius = 3,
-				strokeColor = if isNext then UiKit.Colors.Gold elseif owned then UiKit.Colors.Cash else UiKit.Colors.Stroke,
-				strokeThickness = if isNext then 3 else 2.5,
+				strokeColor = if isEquipped then UiKit.Colors.Cash elseif isNext then UiKit.Colors.Gold elseif owned then UiKit.Colors.Blue else UiKit.Colors.Stroke,
+				strokeThickness = if isEquipped or isNext then 3 else 2.5,
 				parent = body,
 			})
 
@@ -1816,9 +1819,24 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				textStrokeThickness = 2.2,
 				parent = card,
 			})
+			local minPower = rigDef.minPower or 0
+			local hasPower = (profile.power or 0) >= minPower
+
+			local pillRow = Instance.new("Frame")
+			pillRow.Size = UDim2.new(1, -245, 0, 24)
+			pillRow.Position = UDim2.fromOffset(78, 44)
+			pillRow.BackgroundTransparency = 1
+			pillRow.BorderSizePixel = 0
+			pillRow.Parent = card
+
+			local pillLayout = Instance.new("UIListLayout")
+			pillLayout.FillDirection = Enum.FillDirection.Horizontal
+			pillLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+			pillLayout.Padding = UDim.new(0, 6)
+			pillLayout.Parent = pillRow
+
 			UiKit.makePill({
 				height = 24,
-				position = UDim2.fromOffset(78, 44),
 				text = string.format("+%s Power/sec", DrillMath.formatNumber(rigDef.powerPerSec)),
 				color = UiKit.Colors.PowerDark,
 				textColor = UiKit.Colors.TextOnColor,
@@ -1827,13 +1845,32 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				textStroke = true,
 				paddingX = 10,
 				radius = 2,
-				parent = card,
+				parent = pillRow,
 			})
+			if minPower > 0 and not owned then
+				UiKit.makePill({
+					height = 24,
+					text = string.format("Req: %s Pwr", DrillMath.formatNumber(minPower)),
+					color = if hasPower then Color3.fromRGB(48, 140, 76) else Color3.fromRGB(150, 52, 58),
+					textColor = UiKit.Colors.TextOnColor,
+					strokeThickness = 1.8,
+					textSize = 12,
+					textStroke = true,
+					paddingX = 10,
+					radius = 2,
+					parent = pillRow,
+				})
+			end
 
-			local btnText = if owned then "OWNED" else ("$" .. DrillMath.formatNumber(rigDef.cost))
-			local canBuy = isNext and profile.cash >= rigDef.cost
-			local btnGrad = if owned
+			local btnText = if isEquipped
+				then "EQUIPPED"
+				elseif owned then "EQUIP"
+				elseif isNext and not hasPower then ("NEED " .. DrillMath.formatNumber(minPower) .. " PWR")
+				else ("$" .. DrillMath.formatNumber(rigDef.cost))
+			local canBuy = isNext and hasPower and (profile.cash or 0) >= rigDef.cost
+			local btnGrad = if isEquipped
 				then UiKit.Gradients.Green
+				elseif owned then UiKit.Gradients.Blue
 				elseif canBuy then UiKit.Gradients.Orange
 				else UiKit.Gradients.Grey
 
@@ -1849,7 +1886,9 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				parent = card,
 			})
 			btn.Activated:Connect(function()
-				if isNext then
+				if owned and not isEquipped then
+					actions.equipRig(rigDef.tier)
+				elseif isNext then
 					actions.buyRig()
 				end
 			end)

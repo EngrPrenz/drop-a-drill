@@ -244,6 +244,11 @@ end
 local function computeRestBoulderCFrame(boulder: BasePart, refCF: CFrame): CFrame
 	local holder = boulder.Parent
 	local quarryPad = holder and holder.Parent
+	local trainZone = quarryPad and quarryPad:FindFirstChild("TrainZone") :: BasePart?
+	if trainZone then
+		local topY = trainZone.Position.Y + trainZone.Size.Y * 0.5
+		return CFrame.new(refCF.Position.X, topY + boulder.Size.Y * 0.5, refCF.Position.Z)
+	end
 	local trainBase = quarryPad and quarryPad:FindFirstChild("TrainBase") :: BasePart?
 	if trainBase then
 		local topY = trainBase.Position.Y + trainBase.Size.Y * 0.5

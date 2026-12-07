@@ -162,4 +162,55 @@ return function(t)
 		expect.equal(#receiver.finds, 1)
 		expect.truthy(receiver.discovered["amber_beetle"] == true)
 	end)
+
+	-- buyNextRig requires both minPower and cash without spending power.
+	t.test("buyNextRig requires both minPower and cash without spending power", function()
+		local p = makeProfile()
+		p.rigTier = 1
+		p.power = 50
+		p.cash = 5000
+
+		local failPowerOk = MuseumService.buyNextRig(p)
+		expect.falsy(failPowerOk)
+		expect.equal(p.rigTier, 1)
+		expect.equal(p.cash, 5000)
+
+		p.power = 150
+		p.cash = 100
+		local failCashOk = MuseumService.buyNextRig(p)
+		expect.falsy(failCashOk)
+		expect.equal(p.rigTier, 1)
+		expect.equal(p.power, 150)
+
+		p.cash = 1000
+		local ok = MuseumService.buyNextRig(p)
+		expect.truthy(ok)
+		expect.equal(p.rigTier, 2)
+		expect.equal(p.equippedRigTier, 2)
+		expect.equal(p.cash, 250)
+		expect.equal(p.power, 150)
+	end)
+
+	-- equipRig lets players switch back to unlocked lower tiers and blocks locked tiers.
+	t.test("equipRig switches between unlocked tiers and blocks locked ones", function()
+		local p = makeProfile()
+		p.rigTier = 4
+		p.equippedRigTier = 4
+
+		local okLower = MuseumService.equipRig(p, 2)
+		expect.truthy(okLower)
+		expect.equal(p.equippedRigTier, 2)
+		expect.equal(p.rigTier, 4)
+
+		local sameOk = MuseumService.equipRig(p, 2)
+		expect.falsy(sameOk)
+
+		local lockedOk = MuseumService.equipRig(p, 5)
+		expect.falsy(lockedOk)
+		expect.equal(p.equippedRigTier, 2)
+
+		local legacy = DataService.reconcile({ rigTier = 6 })
+		expect.equal(legacy.rigTier, 6)
+		expect.equal(legacy.equippedRigTier, 6)
+	end)
 end

@@ -20,6 +20,7 @@ export type PlayerProfile = {
 	cash: number,
 	power: number,
 	rigTier: number,
+	equippedRigTier: number,
 	bits: { [string]: number },
 	equippedBitId: string,
 	autoEquipBestBit: boolean,
@@ -89,6 +90,7 @@ function DataService.createDefaultProfile(): PlayerProfile
 		cash = 0,
 		power = 0,
 		rigTier = 1,
+		equippedRigTier = 1,
 		bits = { rust_auger = 999 },
 		equippedBitId = "rust_auger",
 		autoEquipBestBit = true,
@@ -119,6 +121,7 @@ function DataService.reconcile(raw: any): PlayerProfile
 	if type(raw) ~= "table" then
 		return def
 	end
+	local hadEquippedRig = (type(raw.equippedRigTier) == "number")
 	for k, v in pairs(def :: any) do
 		if raw[k] == nil then
 			raw[k] = deepCopy(v)
@@ -136,6 +139,11 @@ function DataService.reconcile(raw: any): PlayerProfile
 	end
 	raw.unlockedSlots = math.clamp(raw.unlockedSlots or GameConfig.DEFAULT_UNLOCKED_SLOTS, GameConfig.DEFAULT_UNLOCKED_SLOTS, GameConfig.MAX_PEDESTAL_SLOTS)
 	raw.rigTier = math.clamp(raw.rigTier or 1, 1, #GameConfig.RIG_TIERS)
+	if not hadEquippedRig then
+		raw.equippedRigTier = raw.rigTier
+	else
+		raw.equippedRigTier = math.clamp(math.floor(raw.equippedRigTier), 1, raw.rigTier)
+	end
 
 	if type(raw.claimedDepthMilestones) ~= "table" then
 		raw.claimedDepthMilestones = {}

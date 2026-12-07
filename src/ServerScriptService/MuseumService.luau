@@ -132,7 +132,7 @@ function MuseumService.placeBest(profile: DataService.PlayerProfile): (boolean, 
 	return true, string.format("Placed your top %d finds!", count)
 end
 
-function MuseumService.sellFind(profile: DataService.PlayerProfile, findUid: string): (boolean, string)
+function MuseumService.sellFind(profile: DataService.PlayerProfile, findUid: string, cashMultiplier: number?): (boolean, string)
 	local placedSet = MuseumService.getPlacedSet(profile)
 	if placedSet[findUid] then
 		return false, "Remove from pedestal before selling."
@@ -142,14 +142,14 @@ function MuseumService.sellFind(profile: DataService.PlayerProfile, findUid: str
 		return false, "Find not found."
 	end
 	local item = profile.finds[idx]
-	local value = DrillMath.computeFindSellValue(item.findId, item.mutationId, item.sizeId)
+	local value = math.floor(DrillMath.computeFindSellValue(item.findId, item.mutationId, item.sizeId) * (cashMultiplier or 1) + 0.5)
 	table.remove(profile.finds, idx)
 	profile.cash += value
 	MuseumService.pruneHotbar(profile)
 	return true, string.format("Sold for $%s!", DrillMath.formatNumber(value))
 end
 
-function MuseumService.sellDuplicates(profile: DataService.PlayerProfile): (boolean, string)
+function MuseumService.sellDuplicates(profile: DataService.PlayerProfile, cashMultiplier: number?): (boolean, string)
 	local placedSet = MuseumService.getPlacedSet(profile)
 	local seenSpecies: { [string]: boolean } = {}
 
@@ -190,6 +190,7 @@ function MuseumService.sellDuplicates(profile: DataService.PlayerProfile): (bool
 	end
 
 	profile.finds = remaining
+	totalEarned = math.floor(totalEarned * (cashMultiplier or 1) + 0.5)
 	profile.cash += totalEarned
 	MuseumService.pruneHotbar(profile)
 	return true, string.format("Sold %d duplicates for $%s!", soldCount, DrillMath.formatNumber(totalEarned))
@@ -337,12 +338,42 @@ function MuseumService.buyNextRig(profile: DataService.PlayerProfile): (boolean,
 	if not rigDef then
 		return false, "Quarry Boulder is already Max Tier!"
 	end
+	local minPower = rigDef.minPower or 0
+	if profile.power < minPower then
+		return false, string.format(
+			"Train to %s Power first to unlock %s! (You have %s)",
+			DrillMath.formatNumber(minPower),
+			rigDef.name,
+			DrillMath.formatNumber(profile.power)
+		)
+	end
 	if profile.cash < rigDef.cost then
 		return false, string.format("Need $%s for %s.", DrillMath.formatNumber(rigDef.cost), rigDef.name)
 	end
 	profile.cash -= rigDef.cost
 	profile.rigTier = nextTier
+	profile.equippedRigTier = nextTier
 	return true, "Upgraded Quarry to " .. rigDef.name .. "!"
+end
+
+function MuseumService.equipRig(profile: DataService.PlayerProfile, tier: number): (boolean, string)
+	if type(tier) ~= "number" then
+		return false, "Invalid boulder tier."
+	end
+	local targetTier = math.floor(tier)
+	local rigDef = GameConfig.RigsByTier[targetTier]
+	if not rigDef then
+		return false, "Invalid boulder tier."
+	end
+	if targetTier < 1 or targetTier > profile.rigTier then
+		return false, "Unlock " .. rigDef.name .. " first!"
+	end
+	local currentEquipped = profile.equippedRigTier or profile.rigTier
+	if currentEquipped == targetTier then
+		return false, rigDef.name .. " is already equipped."
+	end
+	profile.equippedRigTier = targetTier
+	return true, "Equipped " .. rigDef.name .. "!"
 end
 
 function MuseumService.transferFind(
