@@ -2671,7 +2671,7 @@ function CutawayDirector.playPlunge(
 	local stratumLbl = UiKit.makeLabel({
 		size = UDim2.new(1, -16, 0, 22),
 		text = "Dirt & Topsoil  •  x1.0 Luck",
-		color = UiKit.Colors.Luck,
+		color = Color3.new(1, 1, 1),
 		fontFace = UiKit.Fonts.Heavy,
 		textSize = 15,
 		textStroke = true,
@@ -3667,7 +3667,7 @@ function CutawayDirector.playPlunge(
 			depthAnchor.Position = UDim2.new(0.5, jx, 0.5, jy)
 		end
 		stratumLbl.Text = string.format("%s  •  x%.1f Luck", stratum.name, stratum.luckMult)
-		stratumLbl.TextColor3 = stratum.color
+		stratumLbl.TextColor3 = Color3.new(1, 1, 1)
 		if isSupercharged then
 			descLbl.Text = "SUPERCHARGED MOLTEN PLUNGE! +35% DEPTH"
 			descLbl.TextColor3 = Color3.fromRGB(255, 168, 55)
@@ -4559,16 +4559,13 @@ function CutawayDirector.playPlunge(
 		then (if plungeData.isNewDiscovery then "SECRET DISCOVERED!" else "SECRET EXCAVATED!")
 		elseif plungeData.isNewDiscovery then "NEW DISCOVERY!"
 		else "EXCAVATED!"
-	headerLbl.TextColor3 = if isSecretReveal
-		then rarityDef.color
-		elseif plungeData.isNewDiscovery then UiKit.Colors.Gold
-		else UiKit.Colors.Luck
+	headerLbl.TextColor3 = Color3.new(1, 1, 1)
 	popRevealElement(headerLbl, 0)
 
 	local sizePrefix = if sizeId ~= "Normal" then ("[" .. string.upper(sizeDef.name) .. "] ") else ""
 	local mutPrefix = if findInst.mutationId ~= "Normal" then ("[" .. mutDef.name .. "] ") else ""
 	nameLbl.Text = sizePrefix .. mutPrefix .. (if findDef then findDef.name else findInst.findId)
-	nameLbl.TextColor3 = if findInst.mutationId == "Normal" then (if sizeId ~= "Normal" then sizeDef.color else UiKit.Colors.TextOnColor) else mutDef.color
+	nameLbl.TextColor3 = rarityDef.color
 	popRevealElement(nameLbl, 0.05)
 
 	local weightKg = findInst.weightKg or plungeData.weightKg
