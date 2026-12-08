@@ -3,11 +3,15 @@
 -- procedural stud overlays, chunky GothamBlack typography, and crisp vector icons.
 
 local GuiService = game:GetService("GuiService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local FontTheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("FontTheme"))
+
 local UiKit = {}
+UiKit.Fonts = FontTheme
 
 export type GradientPreset = {
 	top: Color3,
@@ -71,6 +75,11 @@ UiKit.Gradients = {
 		bottom = Color3.fromRGB(216, 20, 74),
 		lip = Color3.fromRGB(146, 10, 44),
 	},
+	Secret = {
+		top = Color3.fromRGB(28, 86, 98),
+		bottom = Color3.fromRGB(14, 24, 34),
+		lip = Color3.fromRGB(56, 245, 224),
+	},
 	Dark = {
 		top = Color3.fromRGB(92, 94, 102),
 		bottom = Color3.fromRGB(58, 60, 66),
@@ -93,7 +102,7 @@ UiKit.Colors = {
 	TextDark = Color3.fromRGB(24, 24, 28),
 	TextMuted = Color3.fromRGB(212, 214, 222),
 	TextOnColor = Color3.fromRGB(255, 255, 255),
-	TextStrokeDark = Color3.fromRGB(0, 0, 0),
+	TextStrokeDark = FontTheme.StrokeColor,
 
 	-- Vivid simulator accents
 	Cash = Color3.fromRGB(94, 232, 34),
@@ -137,11 +146,12 @@ function UiKit.addStroke(
 	color: Color3?,
 	mode: Enum.ApplyStrokeMode?
 ): UIStroke
+	local applyMode = mode or Enum.ApplyStrokeMode.Border
 	local s = Instance.new("UIStroke")
 	s.Thickness = thickness or 2.8
-	s.Color = color or UiKit.Colors.Stroke
-	s.ApplyStrokeMode = mode or Enum.ApplyStrokeMode.Border
-	s.LineJoinMode = Enum.LineJoinMode.Miter
+	s.Color = color or (if applyMode == Enum.ApplyStrokeMode.Contextual then UiKit.Colors.TextStrokeDark else UiKit.Colors.Stroke)
+	s.ApplyStrokeMode = applyMode
+	s.LineJoinMode = if applyMode == Enum.ApplyStrokeMode.Contextual then Enum.LineJoinMode.Round else Enum.LineJoinMode.Miter
 	s.Parent = inst
 	return s
 end
@@ -334,6 +344,7 @@ function UiKit.makeLabel(props: {
 	text: string,
 	color: Color3?,
 	font: Enum.Font?,
+	fontFace: Font?,
 	textSize: number?,
 	scaled: boolean?,
 	alignX: Enum.TextXAlignment?,
@@ -344,6 +355,8 @@ function UiKit.makeLabel(props: {
 	truncate: boolean?,
 	parent: Instance,
 }): TextLabel
+	local txtCol = props.color or UiKit.Colors.TextMain
+	local txtSize = props.textSize or 18
 	local l = Instance.new("TextLabel")
 	l.Name = props.name or "Label"
 	l.Size = props.size
@@ -351,9 +364,9 @@ function UiKit.makeLabel(props: {
 	l.AnchorPoint = props.anchorPoint or Vector2.zero
 	l.BackgroundTransparency = 1
 	l.Text = props.text
-	l.TextColor3 = props.color or UiKit.Colors.TextMain
-	l.Font = props.font or Enum.Font.GothamBlack
-	l.TextSize = props.textSize or 18
+	l.TextColor3 = txtCol
+	l.FontFace = props.fontFace or FontTheme.resolveFace(props.font)
+	l.TextSize = txtSize
 	l.TextScaled = props.scaled == true
 	l.TextWrapped = true
 	l.TextXAlignment = props.alignX or Enum.TextXAlignment.Center
@@ -362,10 +375,12 @@ function UiKit.makeLabel(props: {
 		l.TextTruncate = Enum.TextTruncate.AtEnd
 	end
 	l.Parent = props.parent
-	if props.textStroke then
+	local shouldStroke = if props.textStroke ~= nil then props.textStroke else isLightText(txtCol)
+	if shouldStroke then
+		local strokeThick = props.textStrokeThickness or FontTheme.strokeThicknessForSize(txtSize)
 		UiKit.addStroke(
 			l,
-			props.textStrokeThickness or 2.4,
+			strokeThick,
 			props.textStrokeColor or UiKit.Colors.TextStrokeDark,
 			Enum.ApplyStrokeMode.Contextual
 		)
@@ -402,7 +417,7 @@ function UiKit.makeButton(props: {
 	b.Text = props.text
 	b.TextColor3 = txtCol
 	b.TextTransparency = 1
-	b.Font = Enum.Font.GothamBlack
+	b.FontFace = FontTheme.Heavy
 	b.TextSize = props.textSize or 18
 	b.AutoButtonColor = false
 	b.BorderSizePixel = 0
@@ -446,14 +461,15 @@ function UiKit.makeButton(props: {
 	lbl.BackgroundTransparency = 1
 	lbl.Text = b.Text
 	lbl.TextColor3 = b.TextColor3
-	lbl.Font = b.Font
+	lbl.FontFace = b.FontFace
 	lbl.TextSize = b.TextSize
 	lbl.TextWrapped = true
 	lbl.TextTruncate = Enum.TextTruncate.AtEnd
 	lbl.ZIndex = b.ZIndex + 3
 	lbl.Parent = b
 
-	local txtStroke = UiKit.addStroke(lbl, 2.4, UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
+	local btnStrokeThick = math.clamp(b.TextSize * 0.145, 2.0, 3.6)
+	local txtStroke = UiKit.addStroke(lbl, btnStrokeThick, UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
 	if props.textStroke ~= nil then
 		txtStroke.Enabled = props.textStroke
 	else
@@ -561,12 +577,12 @@ function UiKit.makePill(props: {
 	lbl.BackgroundTransparency = 1
 	lbl.Text = props.text
 	lbl.TextColor3 = resolvedTxtCol
-	lbl.Font = Enum.Font.GothamBlack
+	lbl.FontFace = FontTheme.Heavy
 	lbl.TextSize = props.textSize or 12
 	lbl.LayoutOrder = 2
 	lbl.Parent = pill
 
-	UiKit.addStroke(lbl, 2.0, UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
+	UiKit.addStroke(lbl, FontTheme.strokeThicknessForSize(lbl.TextSize), UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
 
 	return pill, lbl
 end
@@ -659,7 +675,7 @@ function UiKit.makeIconTile(props: {
 		anchorPoint = Vector2.new(0.5, 1),
 		text = props.label,
 		color = UiKit.Colors.TextOnColor,
-		font = Enum.Font.GothamBlack,
+		fontFace = FontTheme.Heavy,
 		textSize = 16,
 		textStroke = true,
 		textStrokeThickness = 2.8,
@@ -683,7 +699,7 @@ function UiKit.makeIconTile(props: {
 			size = UDim2.fromScale(1, 1),
 			text = props.badgeText,
 			color = Color3.fromRGB(255, 240, 120),
-			font = Enum.Font.GothamBlack,
+			fontFace = FontTheme.Heavy,
 			textSize = 13,
 			alignX = Enum.TextXAlignment.Right,
 			textStroke = true,

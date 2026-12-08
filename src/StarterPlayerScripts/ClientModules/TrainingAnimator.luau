@@ -2,6 +2,7 @@
 -- Lively procedural boulder-drilling animation, local zone lock-in/exit,
 -- and reactive boulder VFX (3D rock chips, contact sparks/dust, highlight pulse).
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,6 +14,8 @@ local Workspace = game:GetService("Workspace")
 local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
 local DrillMath = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("DrillMath"))
 local ModelFactory = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ModelFactory"))
+local DrillVFXConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("DrillVFXConfig"))
+local FontTheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("FontTheme"))
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local TrainAction = Remotes:WaitForChild("TrainAction") :: RemoteEvent
@@ -171,17 +174,19 @@ local function buildJackhammer(bitId: string): (Model, BasePart, Weld, Part, Poi
 	})
 	weldParts(handle, chuck, CFrame.new(0, -1.6, 0))
 
+	local vfxProfile = DrillVFXConfig.getProfile(bitId)
+
 	local chuckRing = makePart({
 		name = "ChuckGlowRing",
 		size = Vector3.new(0.54, 0.14, 0.54),
-		color = Color3.fromRGB(255, 195, 65),
+		color = vfxProfile.primaryColor,
 		material = Enum.Material.Neon,
 		parent = model,
 	})
 	weldParts(handle, chuckRing, CFrame.new(0, -1.82, 0))
 
 	local chuckLight = Instance.new("PointLight")
-	chuckLight.Color = Color3.fromRGB(255, 195, 80)
+	chuckLight.Color = vfxProfile.secondaryColor
 	chuckLight.Range = 7
 	chuckLight.Brightness = 0.8
 	chuckLight.Parent = chuckRing
@@ -191,6 +196,9 @@ local function buildJackhammer(bitId: string): (Model, BasePart, Weld, Part, Poi
 		includeVfx = false,
 	})
 	bitModel:ScaleTo(0.24)
+	bitModel:SetAttribute("BitId", bitId)
+	bitModel:SetAttribute("VFXContext", "Training")
+	CollectionService:AddTag(bitModel, "DrillVFXTarget")
 	local bitPrimary = bitModel.PrimaryPart
 	for _, desc in ipairs(bitModel:GetDescendants()) do
 		if desc:IsA("BasePart") then
@@ -257,7 +265,8 @@ local function computeRestBoulderCFrame(boulder: BasePart, refCF: CFrame): CFram
 	return refCF
 end
 
-local function ensureContactVfx(boulder: BasePart): (Attachment, ParticleEmitter, ParticleEmitter)
+local function ensureContactVfx(boulder: BasePart, bitId: string?): (Attachment, ParticleEmitter, ParticleEmitter)
+	local vfxProfile = DrillVFXConfig.getProfile(bitId or "rust_auger")
 	local att = boulder:FindFirstChild("DrillContactFx") :: Attachment?
 	if not att then
 		att = Instance.new("Attachment")
@@ -281,7 +290,8 @@ local function ensureContactVfx(boulder: BasePart): (Attachment, ParticleEmitter
 		sparks.Enabled = false
 		sparks.Parent = att
 	end
-	sparks.Color = ColorSequence.new(boulder.Color, Color3.fromRGB(255, 220, 115))
+	sparks.Rate = math.floor(38 * vfxProfile.boring.sparkRateMult)
+	sparks.Color = vfxProfile.boring.sparkColor
 
 	local dust = att:FindFirstChild("DrillDust") :: ParticleEmitter?
 	if not dust then
@@ -456,7 +466,7 @@ local function spawnPowerPopup(boulder: BasePart, amount: number, customText: st
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.fromScale(1, 1)
 	lbl.BackgroundTransparency = 1
-	lbl.Font = Enum.Font.FredokaOne
+	lbl.FontFace = FontTheme.Heavy
 	local basePowerText = "+" .. DrillMath.formatNumber(amount) .. " Power"
 	lbl.Text = if customText and customText ~= "" then (customText .. " " .. basePowerText) else basePowerText
 	lbl.TextColor3 = customColor or Color3.fromRGB(255, 195, 65)
@@ -464,8 +474,10 @@ local function spawnPowerPopup(boulder: BasePart, amount: number, customText: st
 	lbl.Parent = bb
 
 	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 2.4
-	stroke.Color = Color3.fromRGB(18, 12, 6)
+	stroke.Thickness = 2.6
+	stroke.Color = FontTheme.StrokeColor
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	stroke.LineJoinMode = Enum.LineJoinMode.Round
 	stroke.Parent = lbl
 
 	local dur = if s > 1.05 then 1.1 else 0.85
@@ -696,7 +708,7 @@ local function startTrainingFor(player: Player)
 	local sparks: ParticleEmitter? = nil
 	local dust: ParticleEmitter? = nil
 	if boulder then
-		local att, sp, du = ensureContactVfx(boulder)
+		local att, sp, du = ensureContactVfx(boulder, equippedBitId)
 		contactAttachment = att
 		sparks = sp
 		dust = du

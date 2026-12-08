@@ -9,6 +9,7 @@ local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild
 local DrillMath = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("DrillMath"))
 local ModelFactory = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ModelFactory"))
 local StratumDeposits = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("StratumDeposits"))
+local FontTheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("FontTheme"))
 
 local DepositVisuals = {}
 
@@ -387,7 +388,6 @@ local function buildGeologicalWallDepth(
 			0,
 			style.matVariant
 		)
-		-- Tapered WedgePart ends so the rock band blends organically into the wall
 		local taperW = rng:NextNumber(8, 16)
 		makeDecoWedge(
 			parent,
@@ -438,7 +438,6 @@ local function buildGeologicalWallDepth(
 				alcoveColor,
 				alcoveMat
 			)
-			-- Overhanging sloped rock lip framing the alcove
 			makeDecoWedge(
 				parent,
 				"AlcoveLipTop",
@@ -567,7 +566,6 @@ local function buildStratumCrevice(
 		pocketCol,
 		Enum.Material.Slate
 	)
-	-- Angled stone lips framing the crevice so the deposit looks buried inside fractured rock
 	makeDecoWedge(
 		container,
 		"CreviceLipTop",
@@ -674,7 +672,7 @@ local function attachWallLightAndShimmer(
 		local lbl = Instance.new("TextLabel")
 		lbl.Size = UDim2.fromScale(1, 1)
 		lbl.BackgroundTransparency = 1
-		lbl.Font = Enum.Font.FredokaOne
+		lbl.FontFace = FontTheme.Heavy
 		lbl.TextColor3 = goldCol
 		lbl.TextScaled = true
 		lbl.Text = "★ JACKPOT VEIN ★"
@@ -682,8 +680,9 @@ local function attachWallLightAndShimmer(
 
 		local st = Instance.new("UIStroke")
 		st.Thickness = 3
-		st.Color = Color3.new(0, 0, 0)
+		st.Color = FontTheme.StrokeColor
 		st.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+		st.LineJoinMode = Enum.LineJoinMode.Round
 		st.Parent = lbl
 	end
 end
@@ -1083,7 +1082,7 @@ function DepositVisuals.createPlungeField(
 		lbl.Size = UDim2.fromScale(1, 0.62)
 		lbl.Position = UDim2.fromScale(0, 0)
 		lbl.BackgroundTransparency = 1
-		lbl.Font = Enum.Font.FredokaOne
+		lbl.FontFace = FontTheme.Heavy
 		lbl.TextColor3 = if node.isJackpot then Color3.fromRGB(255, 232, 76) else node.color
 		lbl.TextScaled = true
 		lbl.Text = node.hit.popupText
@@ -1091,8 +1090,9 @@ function DepositVisuals.createPlungeField(
 
 		local stroke = Instance.new("UIStroke")
 		stroke.Thickness = if node.isJackpot then 4.0 else 3.5
-		stroke.Color = Color3.new(0, 0, 0)
+		stroke.Color = FontTheme.StrokeColor
 		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+		stroke.LineJoinMode = Enum.LineJoinMode.Round
 		stroke.Parent = lbl
 
 		local subLabel = Instance.new("TextLabel")
@@ -1100,7 +1100,7 @@ function DepositVisuals.createPlungeField(
 		subLabel.Size = UDim2.fromScale(1, 0.38)
 		subLabel.Position = UDim2.fromScale(0, 0.62)
 		subLabel.BackgroundTransparency = 1
-		subLabel.Font = Enum.Font.GothamBlack
+		subLabel.FontFace = FontTheme.Heavy
 		subLabel.TextColor3 = Color3.new(1, 1, 1)
 		subLabel.TextScaled = true
 		subLabel.Text = if node.isJackpot then ("★ JACKPOT • " .. string.upper(node.hit.name)) else string.upper(node.hit.name)
@@ -1108,8 +1108,9 @@ function DepositVisuals.createPlungeField(
 
 		local subStroke = Instance.new("UIStroke")
 		subStroke.Thickness = 2.6
-		subStroke.Color = Color3.new(0, 0, 0)
+		subStroke.Color = FontTheme.StrokeColor
 		subStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+		subStroke.LineJoinMode = Enum.LineJoinMode.Round
 		subStroke.Parent = subLabel
 
 		table.insert(popups, {
@@ -1248,31 +1249,26 @@ function DepositVisuals.createAtmosphereController(parentFolder: Folder, colX: n
 			if stratumOrder ~= lastOrder then
 				lastOrder = stratumOrder
 				if stratumOrder <= 2 then
-					-- Topsoil / Shale: warm drifting earth dust motes
 					emitter.Color = ColorSequence.new(Color3.fromRGB(224, 196, 152), Color3.fromRGB(165, 128, 92))
 					emitter.LightEmission = 0.1
 					emitter.Acceleration = Vector3.new(0, -1.5, 0)
 					emitter.Rate = if autoMode then 8 else 18
 				elseif stratumOrder <= 4 then
-					-- Sandstone / Quartz: sunlit mineral & crystal flecks
 					emitter.Color = ColorSequence.new(Color3.fromRGB(255, 224, 160), Color3.fromRGB(255, 160, 205))
 					emitter.LightEmission = 0.65
 					emitter.Acceleration = Vector3.new(0, 1.5, 0)
 					emitter.Rate = if autoMode then 10 else 22
 				elseif stratumOrder <= 6 then
-					-- Cavern / Deep Slate: drifting bioluminescent emerald & sapphire spores
 					emitter.Color = ColorSequence.new(Color3.fromRGB(85, 245, 175), Color3.fromRGB(100, 185, 255))
 					emitter.LightEmission = 0.85
 					emitter.Acceleration = Vector3.new(0, 2.5, 0)
 					emitter.Rate = if autoMode then 12 else 28
 				elseif stratumOrder == 7 then
-					-- Volcanic Basalt / Molten Mantle: rising glowing orange-red embers
 					emitter.Color = ColorSequence.new(Color3.fromRGB(255, 185, 55), Color3.fromRGB(255, 68, 25))
 					emitter.LightEmission = 1.0
 					emitter.Acceleration = Vector3.new(0, 14, 0)
 					emitter.Rate = if autoMode then 14 else 36
 				else
-					-- Earth's Core: radiant golden & violet primordial sparks
 					emitter.Color = ColorSequence.new(Color3.fromRGB(255, 238, 110), Color3.fromRGB(205, 95, 255))
 					emitter.LightEmission = 1.0
 					emitter.Acceleration = Vector3.new(0, 18, 0)

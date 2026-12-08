@@ -29,6 +29,10 @@ local plungeActive = false
 local plungeX = 0
 local plungeY = GameConfig.TOTAL_COLUMN_HEIGHT
 
+local NORMAL_SIGN_SIZE = Vector3.new(54, 21, 0.2)
+local PLUNGE_SIGN_SIZE = Vector3.new(38, 15, 0.2)
+local PLUNGE_SIGN_OFFSET_X = -36
+
 local function hideStaticLabels(column: Instance)
 	for _, desc in ipairs(column:GetDescendants()) do
 		if desc:IsA("SurfaceGui") and (desc.Name == "StaticDepthLabel" or desc.Name == "DepthLabel") then
@@ -89,7 +93,7 @@ local function buildSignPart(stratum: GameConfig.StratumDef, parent: Folder): Pa
 	titleLbl.Size = UDim2.new(1, -24, 0, 48)
 	titleLbl.Position = UDim2.fromOffset(12, 10)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Font = Enum.Font.GothamBlack
+	titleLbl.FontFace = UiKit.Fonts.Heavy
 	titleLbl.Text = string.upper(stratum.name)
 	titleLbl.TextColor3 = Color3.new(1, 1, 1)
 	titleLbl.TextSize = 36
@@ -98,8 +102,9 @@ local function buildSignPart(stratum: GameConfig.StratumDef, parent: Folder): Pa
 
 	local titleStroke = Instance.new("UIStroke")
 	titleStroke.Thickness = 4
-	titleStroke.Color = Color3.new(0, 0, 0)
+	titleStroke.Color = UiKit.Fonts.StrokeColor
 	titleStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	titleStroke.LineJoinMode = Enum.LineJoinMode.Round
 	titleStroke.Parent = titleLbl
 
 	local pillsRow = Instance.new("Frame")
@@ -152,7 +157,7 @@ local function buildSignPart(stratum: GameConfig.StratumDef, parent: Folder): Pa
 	descLbl.Size = UDim2.new(1, -36, 0, 82)
 	descLbl.Position = UDim2.fromOffset(18, 114)
 	descLbl.BackgroundTransparency = 1
-	descLbl.Font = Enum.Font.GothamBold
+	descLbl.FontFace = UiKit.Fonts.ExtraBold
 	descLbl.Text = stratum.description
 	descLbl.TextColor3 = Color3.fromRGB(255, 244, 224)
 	descLbl.TextSize = 21
@@ -161,8 +166,9 @@ local function buildSignPart(stratum: GameConfig.StratumDef, parent: Folder): Pa
 
 	local descStroke = Instance.new("UIStroke")
 	descStroke.Thickness = 3
-	descStroke.Color = Color3.new(0, 0, 0)
+	descStroke.Color = UiKit.Fonts.StrokeColor
 	descStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	descStroke.LineJoinMode = Enum.LineJoinMode.Round
 	descStroke.Parent = descLbl
 
 	return anchor
@@ -185,9 +191,15 @@ local function computeStratumSpan(column: Instance, stratum: GameConfig.StratumD
 end
 
 function StratumSignController.setPlungeFocus(x: number, y: number)
+	local entering = not plungeActive
 	plungeActive = true
 	plungeX = x
 	plungeY = y
+	if entering then
+		for _, entry in ipairs(signEntries) do
+			entry.initialized = false
+		end
+	end
 end
 
 function StratumSignController.clearPlungeFocus()
@@ -237,8 +249,10 @@ function StratumSignController.start()
 		local centerX = topPart.Position.X
 		local halfW = topPart.Size.X * 0.5
 		local frontFaceZ = topPart.Position.Z + topPart.Size.Z * 0.5
-		local minX = centerX - halfW + 31
-		local maxX = centerX + halfW - 31
+		local targetSize = if plungeActive then PLUNGE_SIGN_SIZE else NORMAL_SIGN_SIZE
+		local marginX = targetSize.X * 0.5 + 4
+		local minX = centerX - halfW + marginX
+		local maxX = centerX + halfW - marginX
 
 		local cam = Workspace.CurrentCamera
 		local camPos = if cam then cam.CFrame.Position else Vector3.new(0, GameConfig.TOTAL_COLUMN_HEIGHT, 0)
@@ -248,7 +262,7 @@ function StratumSignController.start()
 
 		local rawTargetX: number
 		if plungeActive then
-			rawTargetX = if plungeX > centerX + 110 then (plungeX - 46) else (plungeX + 46)
+			rawTargetX = plungeX + PLUNGE_SIGN_OFFSET_X
 		elseif hrp then
 			rawTargetX = hrp.Position.X
 		else
@@ -258,12 +272,16 @@ function StratumSignController.start()
 
 		local alphaX = math.clamp(dt * 10, 0, 1)
 		local alphaY = math.clamp(dt * 12, 0, 1)
+		local padY = if plungeActive then 10 else 16
 
 		for _, entry in ipairs(signEntries) do
+			if entry.part.Size ~= targetSize then
+				entry.part.Size = targetSize
+			end
 			local bottomY, topY = computeStratumSpan(column, entry.stratum)
 			if bottomY and topY then
-				local minY = bottomY + 16
-				local maxY = topY - 16
+				local minY = bottomY + padY
+				local maxY = topY - padY
 				if minY > maxY then
 					local mid = (bottomY + topY) * 0.5
 					minY = mid
@@ -272,7 +290,7 @@ function StratumSignController.start()
 
 				local targetY: number
 				if plungeActive then
-					targetY = math.clamp(plungeY - 14, minY, maxY)
+					targetY = math.clamp(plungeY - 6, minY, maxY)
 				elseif camPos.Y < GameConfig.TOTAL_COLUMN_HEIGHT - 30 then
 					targetY = math.clamp(camPos.Y - 8, minY, maxY)
 				else

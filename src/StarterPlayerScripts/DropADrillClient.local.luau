@@ -18,6 +18,7 @@ end)
 local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
 local DrillMath = require(ReplicatedStorage.Shared:WaitForChild("DrillMath"))
 local ModelFactory = require(ReplicatedStorage.Shared:WaitForChild("ModelFactory"))
+local FontTheme = require(ReplicatedStorage.Shared:WaitForChild("FontTheme"))
 
 local ClientModules = script.Parent:WaitForChild("ClientModules")
 local UiKit = require(ClientModules:WaitForChild("UiKit"))
@@ -28,6 +29,8 @@ local TrainingAnimator = require(ClientModules:WaitForChild("TrainingAnimator"))
 local TrainingMinigame = require(ClientModules:WaitForChild("TrainingMinigame"))
 local HoldAnimator = require(ClientModules:WaitForChild("HoldAnimator"))
 local StratumSignController = require(ClientModules:WaitForChild("StratumSignController"))
+local DrillVFXController = require(ClientModules:WaitForChild("DrillVFXController"))
+local ShopRestockAlert = require(ClientModules:WaitForChild("ShopRestockAlert"))
 HoldAnimator.start()
 StratumSignController.start()
 
@@ -40,6 +43,7 @@ local MuseumAction = Remotes:WaitForChild("MuseumAction") :: RemoteFunction
 local MetaAction = Remotes:WaitForChild("MetaAction") :: RemoteFunction
 
 local player = Players.LocalPlayer
+local cliffRig = require(ClientModules:WaitForChild("CliffRigController")).start(player)
 local playerGui = player:WaitForChild("PlayerGui")
 
 local screenGui = Instance.new("ScreenGui")
@@ -48,6 +52,7 @@ screenGui.ResetOnSpawn = false
 screenGui.IgnoreGuiInset = true
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = playerGui
+local seasonalHud = require(ClientModules:WaitForChild("SeasonUIController")).create(screenGui)
 
 local function playUiSfx(soundId: string, volume: number?, speed: number?)
 	local s = Instance.new("Sound")
@@ -64,30 +69,7 @@ local function playUiSfx(soundId: string, volume: number?, speed: number?)
 	end)
 end
 
--- Global Stratum Event Banner below Top QuickNav (boxless outlined text)
-local eventBanner = Instance.new("Frame")
-eventBanner.Name = "EventBanner"
-eventBanner.Size = UDim2.fromOffset(480, 28)
-eventBanner.Position = UDim2.new(0.5, 0, 0, 74)
-eventBanner.AnchorPoint = Vector2.new(0.5, 0)
-eventBanner.BackgroundTransparency = 1
-eventBanner.BorderSizePixel = 0
-eventBanner.Visible = false
-eventBanner.ZIndex = 11
-eventBanner.Parent = screenGui
-local eventBannerLbl = UiKit.makeLabel({
-	size = UDim2.fromScale(1, 1),
-	text = "",
-	color = UiKit.Colors.Gold,
-	font = Enum.Font.GothamBlack,
-	textSize = 15,
-	textStroke = true,
-	textStrokeThickness = 2.4,
-	truncate = true,
-	parent = eventBanner,
-})
-
--- Toast stack below Top QuickNav / EventBanner
+-- Toast stack below the seasonal banner.
 local toastHolder = Instance.new("Frame")
 toastHolder.Name = "ToastHolder"
 toastHolder.Size = UDim2.fromOffset(450, 160)
@@ -199,11 +181,11 @@ powerLbl.AutomaticSize = Enum.AutomaticSize.X
 powerLbl.BackgroundTransparency = 1
 powerLbl.Text = "0 PWR"
 powerLbl.TextColor3 = Color3.fromRGB(255, 212, 36)
-powerLbl.Font = Enum.Font.GothamBlack
+powerLbl.FontFace = FontTheme.Heavy
 powerLbl.TextSize = 22
 powerLbl.LayoutOrder = 2
 powerLbl.Parent = powerRow
-UiKit.addStroke(powerLbl, 2.6, UiKit.Colors.Stroke, Enum.ApplyStrokeMode.Contextual)
+UiKit.addStroke(powerLbl, 2.8, FontTheme.StrokeColor, Enum.ApplyStrokeMode.Contextual)
 
 local rebirthChip, rebirthChipLbl = UiKit.makePill({
 	name = "RebirthChip",
@@ -250,11 +232,11 @@ cashLbl.AutomaticSize = Enum.AutomaticSize.X
 cashLbl.BackgroundTransparency = 1
 cashLbl.Text = "$0"
 cashLbl.TextColor3 = Color3.fromRGB(115, 238, 36)
-cashLbl.Font = Enum.Font.GothamBlack
+cashLbl.FontFace = FontTheme.Heavy
 cashLbl.TextSize = 38
 cashLbl.LayoutOrder = 2
 cashLbl.Parent = cashRow
-UiKit.addStroke(cashLbl, 3.2, Color3.fromRGB(12, 46, 8), Enum.ApplyStrokeMode.Contextual)
+UiKit.addStroke(cashLbl, 3.6, FontTheme.CashStrokeColor, Enum.ApplyStrokeMode.Contextual)
 
 local cpsChip, cpsLbl = UiKit.makePill({
 	name = "CpsChip",
@@ -339,11 +321,11 @@ bitLbl.AutomaticSize = Enum.AutomaticSize.X
 bitLbl.BackgroundTransparency = 1
 bitLbl.Text = "Rust Auger"
 bitLbl.TextColor3 = UiKit.Colors.TextOnColor
-bitLbl.Font = Enum.Font.GothamBlack
+bitLbl.FontFace = FontTheme.Heavy
 bitLbl.TextSize = 15
 bitLbl.LayoutOrder = 2
 bitLbl.Parent = bitBtn
-UiKit.addStroke(bitLbl, 2, UiKit.Colors.Stroke, Enum.ApplyStrokeMode.Contextual)
+UiKit.addStroke(bitLbl, 2.2, FontTheme.StrokeColor, Enum.ApplyStrokeMode.Contextual)
 
 local bitQtyChip, bitQtyLbl = UiKit.makePill({
 	name = "BitQty",
@@ -403,7 +385,7 @@ local trainHintLbl = UiKit.makeLabel({
 	position = UDim2.fromOffset(4, 24),
 	text = "Click glowing cracks for bonus! • Jump/WASD to exit",
 	color = Color3.fromRGB(255, 250, 232),
-	font = Enum.Font.GothamBold,
+	fontFace = FontTheme.ExtraBold,
 	textSize = 12,
 	textStroke = true,
 	textStrokeThickness = 2.0,
@@ -443,8 +425,6 @@ end)
 -- Responsive HUD Scaling & Safe-Area Positioning (Phones, Tablets, Laptops & Desktops)
 local quickNavScale = Instance.new("UIScale")
 quickNavScale.Parent = quickNav
-local eventBannerScale = Instance.new("UIScale")
-eventBannerScale.Parent = eventBanner
 local toastHolderScale = Instance.new("UIScale")
 toastHolderScale.Parent = toastHolder
 local sideRailScale = Instance.new("UIScale")
@@ -473,13 +453,11 @@ UiKit.bindResponsive(screenGui, function(vp: Vector2)
 	quickNavScale.Scale = qScale
 	quickNav.Position = UDim2.new(0.5, 0, 0, topNavY)
 
-	-- 2. EventBanner & ToastHolder stacked directly below QuickNav
+	-- 2. General toasts stay below QuickNav
 	local eScale = math.clamp(math.min(hudScale, (vp.X * 0.92) / 480), 0.54, 1.05)
-	eventBannerScale.Scale = eScale
 	toastHolderScale.Scale = eScale
 	local navBottomY = topNavY + math.floor(56 * qScale)
-	eventBanner.Position = UDim2.new(0.5, 0, 0, navBottomY + 6)
-	toastHolder.Position = UDim2.new(0.5, 0, 0, navBottomY + math.floor(30 * eScale) + 10)
+	toastHolder.Position = UDim2.new(0.5, 0, 0, navBottomY + 8)
 
 	-- 3. Left SideRail (2x3 icon grid): compact on phones, stays clear of thumbstick & bottom stats
 	local sScale = math.clamp(math.min(hudScale, (vp.Y * 0.48) / 244, (vp.X * 0.34) / 158), 0.50, 1.05)
@@ -513,6 +491,17 @@ UiKit.bindResponsive(screenGui, function(vp: Vector2)
 	trainBarScale.Scale = trScale
 	local trainBottomY = trayBottomY + math.floor(44 * tScale) + 8
 	trainBar.Position = UDim2.new(0.5, 0, 1, -trainBottomY)
+
+	-- Keep the right corner clear of the centered hotbar and touch controls.
+	local seasonalScale = math.clamp(hudScale, 0.72, 1)
+	local hotbarWidth = 436 * hotbarScale
+	local rightGutter = (vp.X - hotbarWidth) / 2
+	local overHud = rightGutter < 36 * seasonalScale + edgePad + 8
+	local seasonInset = if overHud then trainBottomY + math.floor(42 * trScale) + 10 else bottomPad + 5
+	if UserInputService.TouchEnabled then
+		seasonInset = math.max(seasonInset, 142)
+	end
+	seasonalHud.setLayout(edgePad + 4, seasonInset, seasonalScale)
 end)
 
 local clientState: { [string]: any } = {
@@ -525,11 +514,14 @@ local clientState: { [string]: any } = {
 	vaultCash = 0,
 	perfectStreak = 0,
 	museumSetBonus = nil,
-	activeEvent = nil,
 	isAdmin = false,
+	canStartSeason = false,
 }
 
 local isDrilling = false
+DrillVFXController.start(function()
+	return isDrilling
+end)
 local lastDrillFinishedAt = 0
 local wasOnStrip = false
 local modalCtrl: any = nil
@@ -550,7 +542,7 @@ local function syncHudVisibility()
 	if hotbarCtrl then
 		hotbarCtrl.setVisible(showHud)
 	end
-	eventBanner.Visible = showHud and (clientState.activeEvent ~= nil)
+	seasonalHud.setVisible(showHud)
 	trainBar.Visible = showHud and (clientState.isTraining == true)
 end
 
@@ -582,11 +574,7 @@ TrainingAnimator.start({
 	end,
 })
 
-local OWNER_ONLY_BILLBOARDS: { [string]: boolean } = {
-	TrainLabel = true,
-	VaultLabel = true,
-	SlotLabel = true,
-}
+local OWNER_ONLY_BILLBOARDS: { [string]: boolean } = {}
 
 local function syncPlotOwnershipUi()
 	local world = Workspace:FindFirstChild("DropADrillWorld")
@@ -611,22 +599,36 @@ local function syncPlotOwnershipUi()
 				end
 			end
 
-			-- Update owner's Vault cash readout locally (never shown on other players' plots)
+			-- Update owner's Vault cash readout locally on the VaultSignKiosk (never shown on other players' plots)
 			local cashVault = plotModel:FindFirstChild("CashVault")
-			local vaultPad = cashVault and cashVault:FindFirstChild("VaultPad")
-			local vaultBb = vaultPad and vaultPad:FindFirstChild("VaultLabel") :: BillboardGui?
-			local vaultLbl = vaultBb and vaultBb:FindFirstChild("Label") :: TextLabel?
-			if vaultLbl then
+			local kiosk = cashVault and cashVault:FindFirstChild("VaultSignKiosk")
+			local signFace = kiosk and kiosk:FindFirstChild("SignFace")
+			local vaultGui = signFace and signFace:FindFirstChild("VaultSignGui")
+			local bg = vaultGui and vaultGui:FindFirstChild("Bg")
+			local amountLbl = bg and bg:FindFirstChild("AmountLabel") :: TextLabel?
+			local rateLbl = bg and bg:FindFirstChild("RateLabel") :: TextLabel?
+			if amountLbl then
 				if isOwner and clientState.profile then
 					local vaultCash = clientState.profile.vaultCash or 0
 					local cps = clientState.cashPerSec or 0
-					if cps > 0 then
-						vaultLbl.Text = string.format("VAULT: $%s (+$%s/s)", DrillMath.formatNumber(vaultCash), DrillMath.formatNumber(cps))
-					else
-						vaultLbl.Text = "VAULT: $" .. DrillMath.formatNumber(vaultCash)
+					amountLbl.Text = "$" .. DrillMath.formatNumber(vaultCash)
+					amountLbl.TextColor3 = Color3.fromRGB(95, 255, 145)
+					if rateLbl then
+						if cps > 0 then
+							rateLbl.Text = "+$" .. DrillMath.formatNumber(cps) .. "/s"
+							rateLbl.TextColor3 = Color3.fromRGB(255, 220, 105)
+						else
+							rateLbl.Text = "STEP ON PAD TO COLLECT"
+							rateLbl.TextColor3 = Color3.fromRGB(185, 235, 205)
+						end
 					end
 				else
-					vaultLbl.Text = "VAULT"
+					amountLbl.Text = "CASH VAULT"
+					amountLbl.TextColor3 = Color3.fromRGB(130, 235, 175)
+					if rateLbl then
+						rateLbl.Text = "PRIVATE VAULT"
+						rateLbl.TextColor3 = Color3.fromRGB(165, 210, 185)
+					end
 				end
 			end
 		end
@@ -643,13 +645,15 @@ local function stripSignBox(inst: Instance)
 				if corner then
 					corner:Destroy()
 				end
+				child.FontFace = FontTheme.Heavy
 				local st = child:FindFirstChildOfClass("UIStroke")
 				if st then
 					st.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
-					st.Color = Color3.new(0, 0, 0)
+					st.LineJoinMode = Enum.LineJoinMode.Round
+					st.Color = FontTheme.StrokeColor
 					st.Thickness = math.max(2.6, st.Thickness)
 				else
-					UiKit.addStroke(child, 2.8, Color3.new(0, 0, 0), Enum.ApplyStrokeMode.Contextual)
+					UiKit.addStroke(child, 2.8, FontTheme.StrokeColor, Enum.ApplyStrokeMode.Contextual)
 				end
 			end
 		end
@@ -661,13 +665,15 @@ local function stripSignBox(inst: Instance)
 		local ownerText = signGui and signGui:FindFirstChild("OwnerText")
 		if ownerText and ownerText:IsA("TextLabel") then
 			ownerText.BackgroundTransparency = 1
+			ownerText.FontFace = FontTheme.Heavy
 			local st = ownerText:FindFirstChildOfClass("UIStroke")
 			if st then
 				st.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
-				st.Color = Color3.new(0, 0, 0)
+				st.LineJoinMode = Enum.LineJoinMode.Round
+				st.Color = FontTheme.StrokeColor
 				st.Thickness = 4
 			else
-				UiKit.addStroke(ownerText, 4, Color3.new(0, 0, 0), Enum.ApplyStrokeMode.Contextual)
+				UiKit.addStroke(ownerText, 4, FontTheme.StrokeColor, Enum.ApplyStrokeMode.Contextual)
 			end
 		end
 	end
@@ -694,7 +700,7 @@ task.spawn(function()
 	if plots then
 		syncPlotOwnershipUi()
 		plots.DescendantAdded:Connect(function(desc: Instance)
-			if desc:IsA("BillboardGui") or desc:IsA("ProximityPrompt") then
+			if desc:IsA("BillboardGui") or desc:IsA("ProximityPrompt") or desc.Name == "VaultSignGui" then
 				syncPlotOwnershipUi()
 			end
 		end)
@@ -774,22 +780,6 @@ local function updateHud()
 		setBonusChip.Visible = false
 	end
 
-	local ev = clientState.activeEvent
-	if type(ev) == "table" then
-		local sec = math.max(0, math.floor(ev.secondsLeft or 0))
-		local m = math.floor(sec / 60)
-		local rem = sec % 60
-		local c = if type(ev.color) == "table" then Color3.fromRGB(ev.color[1], ev.color[2], ev.color[3]) else UiKit.Colors.Gold
-		eventBannerLbl.Text = string.format("%s  •  %s  (%02d:%02d)", tostring(ev.name), tostring(ev.description), m, rem)
-		eventBannerLbl.TextColor3 = c
-		local st = eventBanner:FindFirstChildOfClass("UIStroke")
-		if st then
-			st.Color = c
-		end
-		eventBanner.Visible = not isAnyWindowOpen()
-	else
-		eventBanner.Visible = false
-	end
 	syncPlotOwnershipUi()
 end
 
@@ -809,12 +799,11 @@ local function triggerDrillFlow(autoMode: boolean)
 		TrainingAnimator.requestUnlock(false)
 	end
 	isDrilling = true
+	cliffRig.setBusy(true)
 	syncHudVisibility()
 
 	local char = player.Character
-	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local launchX: number? = if hrp then hrp.Position.X else nil
 
 	local savedWalkSpeed: number? = nil
 	local savedJumpPower: number? = nil
@@ -839,6 +828,7 @@ local function triggerDrillFlow(autoMode: boolean)
 		CutawayDirector.restoreCamera()
 		lastDrillFinishedAt = os.clock()
 		isDrilling = false
+		cliffRig.setBusy(false)
 		syncHudVisibility()
 		if postDrillToast then
 			UiKit.popToast(toastHolder, postDrillToast, UiKit.Colors.Luck)
@@ -851,7 +841,7 @@ local function triggerDrillFlow(autoMode: boolean)
 	if autoMode then
 		timingScore = 0.85
 	else
-		timingScore = CutawayDirector.runPowerGauge(screenGui, bitId, clientState.perfectStreak)
+		timingScore = CutawayDirector.runPowerGauge(screenGui, bitId, clientState.perfectStreak, cliffRig)
 	end
 
 	if not timingScore then
@@ -859,19 +849,24 @@ local function triggerDrillFlow(autoMode: boolean)
 		return
 	end
 
-	local res = LaunchDrill:InvokeServer({
-		bitId = bitId,
-		timingScore = timingScore,
-		launchX = launchX,
-	})
+	local requested, res = pcall(function()
+		return LaunchDrill:InvokeServer({
+			bitId = bitId,
+			timingScore = timingScore,
+		})
+	end)
 
-	if type(res) ~= "table" or not res.ok then
-		UiKit.popToast(toastHolder, if res and res.message then res.message else "Drill launch failed.", UiKit.Colors.Danger)
+	if not requested or type(res) ~= "table" or not res.ok then
+		UiKit.popToast(toastHolder, if type(res) == "table" and res.message then res.message else "Drill launch failed.", UiKit.Colors.Danger)
 		restoreMovement()
 		return
 	end
 
 	postDrillToast = if type(res.autoEquipToast) == "string" and res.autoEquipToast ~= "" then res.autoEquipToast else nil
+	if type(res.bonusFinds) == "number" and res.bonusFinds > 0 then
+		local note = string.format("Seasonal yield  •  +%d bonus %s", res.bonusFinds, if res.bonusFinds == 1 then "find" else "finds")
+		postDrillToast = if postDrillToast then postDrillToast .. "  •  " .. note else note
+	end
 
 	if autoMode then
 		task.spawn(function()
@@ -884,7 +879,7 @@ local function triggerDrillFlow(autoMode: boolean)
 					MuseumAction:InvokeServer({ action = "AddToHotbar", findUid = uid, autoHold = true })
 				end
 				restoreMovement()
-			end, true, launchX)
+			end, true, cliffRig.takeBit)
 		end)
 	else
 		CutawayDirector.playPlunge(screenGui, clientState.plotIndex, res, function(choice, uid)
@@ -896,7 +891,7 @@ local function triggerDrillFlow(autoMode: boolean)
 				MuseumAction:InvokeServer({ action = "AddToHotbar", findUid = uid, autoHold = true })
 			end
 			restoreMovement()
-		end, false, launchX)
+		end, false, cliffRig.takeBit)
 	end
 end
 
@@ -1008,6 +1003,7 @@ buyNavBtn.LayoutOrder = 1
 buyNavBtn.Activated:Connect(function()
 	if clientState.profile then
 		modalCtrl.open("BitShop", clientState)
+		TrainingAnimator.requestUnlock(false)
 		TrainAction:FireServer({ action = "TeleportBitShop" })
 	end
 end)
@@ -1221,8 +1217,13 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 	elseif parent.Name == "Plinth" and parent.Parent then
 		local slotIdx = parent.Parent:GetAttribute("SlotIndex")
 		if type(slotIdx) == "number" then
-			if slotIdx > clientState.profile.unlockedSlots then
-				MuseumAction:InvokeServer({ action = "UnlockSlot" })
+			local grandStart = GameConfig.GRAND_SLOT_START or 9
+			local stdMax = GameConfig.STANDARD_MAX_SLOTS or 8
+			local isUnlocked = if slotIdx >= grandStart
+				then ((slotIdx - stdMax) <= (clientState.profile.unlockedGrandSlots or (GameConfig.DEFAULT_UNLOCKED_GRAND_SLOTS or 1)))
+				else (slotIdx <= clientState.profile.unlockedSlots)
+			if not isUnlocked then
+				MuseumAction:InvokeServer({ action = "UnlockSlot", slotIndex = slotIdx })
 			else
 				local heldUid = clientState.profile.heldUid
 				if type(heldUid) == "string" and heldUid ~= "" then
@@ -1280,11 +1281,11 @@ StateSync.OnClientEvent:Connect(function(payload: any)
 	if payload.museumSetBonus ~= nil then
 		clientState.museumSetBonus = payload.museumSetBonus
 	end
-	if payload.activeEvent ~= nil then
-		clientState.activeEvent = if payload.activeEvent == false then nil else payload.activeEvent
-	end
 	if payload.isAdmin ~= nil then
 		clientState.isAdmin = payload.isAdmin == true
+	end
+	if payload.canStartSeason ~= nil then
+		clientState.canStartSeason = payload.canStartSeason == true
 	end
 	if type(payload.incomingGift) == "table" then
 		local g = payload.incomingGift
@@ -1319,7 +1320,7 @@ StateSync.OnClientEvent:Connect(function(payload: any)
 			position = UDim2.fromOffset(10, 8),
 			text = tostring(g.fromName) .. " wants to gift you:",
 			color = UiKit.Colors.Gold,
-			font = Enum.Font.GothamBlack,
+			fontFace = FontTheme.Heavy,
 			textSize = 15,
 			textStroke = true,
 			textStrokeThickness = 2,
@@ -1330,7 +1331,7 @@ StateSync.OnClientEvent:Connect(function(payload: any)
 			position = UDim2.fromOffset(10, 36),
 			text = string.format("%s%s%s  (+$%s/s)", sizeTxt, mutTxt, tostring(g.findName), DrillMath.formatNumber(g.cashPerSec or 0)),
 			color = UiKit.Colors.TextOnColor,
-			font = Enum.Font.GothamBlack,
+			fontFace = FontTheme.Heavy,
 			textSize = 16,
 			textStroke = true,
 			textStrokeThickness = 2,
@@ -1376,18 +1377,15 @@ StateSync.OnClientEvent:Connect(function(payload: any)
 		playUiSfx("rbxassetid://87832714381193", 0.48, 1.0)
 	end
 	if payload.shopRestocked == true then
-		local feat = payload.featuredBitName
-		local msg = if type(feat) == "string" and feat ~= ""
-			then ("Bit Shop Restocked! Rare in stock: " .. feat .. "!")
-			else "Bit Shop Stock Refreshed!"
-		UiKit.popToast(toastHolder, msg, UiKit.Colors.Luck)
-		playUiSfx("rbxassetid://96659579913194", 0.38, 1.08)
-	end
-	if type(payload.eventStarted) == "table" then
-		local ev = payload.eventStarted
-		local c = if type(ev.color) == "table" then Color3.fromRGB(ev.color[1], ev.color[2], ev.color[3]) else UiKit.Colors.Gold
-		UiKit.popToast(toastHolder, string.format("EVENT: %s — %s", tostring(ev.name), tostring(ev.description)), c)
-		playUiSfx("rbxassetid://85343009717356", 0.42, 1.05)
+		local feat = if type(payload.featuredBitName) == "string" and payload.featuredBitName ~= ""
+			then payload.featuredBitName
+			else nil
+		ShopRestockAlert.show(feat, function()
+			if modalCtrl then
+				playUiSfx("rbxassetid://9126029394", 0.36, 1.15)
+				modalCtrl.open("BitShop", clientState)
+			end
+		end)
 	end
 	if type(payload.announcement) == "string" then
 		local c = if type(payload.announcementColor) == "table"
@@ -1484,6 +1482,8 @@ local cachedBitShop: Model? = nil
 local nextBitShopSearchAt = 0
 local cachedPlotsFolder: Folder? = nil
 local nextPlotsSearchAt = 0
+local cachedMonument: Model? = nil
+local nextMonumentSearchAt = 0
 RunService.RenderStepped:Connect(function(dt: number)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -1500,6 +1500,12 @@ RunService.RenderStepped:Connect(function(dt: number)
 			local found = (world and world:FindFirstChild("BitShopStall", true)) or Workspace:FindFirstChild("BitShopStall", true)
 			if found and found:IsA("Model") then
 				cachedBitShop = found
+			else
+				local counter = (world and world:FindFirstChild("ShopCounter", true)) or Workspace:FindFirstChild("ShopCounter", true)
+				local parentModel = counter and counter:FindFirstAncestorOfClass("Model")
+				if parentModel then
+					cachedBitShop = parentModel
+				end
 			end
 		end
 	end
@@ -1562,6 +1568,45 @@ RunService.RenderStepped:Connect(function(dt: number)
 							)
 						end
 					end
+				end
+			end
+		end
+	end
+
+	if cachedMonument == nil or cachedMonument.Parent == nil then
+		if now >= nextMonumentSearchAt then
+			nextMonumentSearchAt = now + 1.0
+			local world = Workspace:FindFirstChild("DropADrillWorld")
+			local mon = (world and world:FindFirstChild("RebirthMonument", true)) or Workspace:FindFirstChild("RebirthMonument", true)
+			if mon and mon:IsA("Model") then
+				cachedMonument = mon
+			end
+		end
+	end
+	local monument = cachedMonument
+	if monument and monument.Parent then
+		local monBase = monument:FindFirstChild("MonumentBase") :: BasePart?
+		if not monBase or (hrp.Position - monBase.Position).Magnitude <= 140 then
+			for _, m in ipairs(monument:GetChildren()) do
+				if m:IsA("Model") and m:GetAttribute("MonumentFloatSpin") == true then
+					local bx = (m:GetAttribute("BaseX") :: number?) or 0
+					local by = (m:GetAttribute("BaseY") :: number?) or 0
+					local bz = (m:GetAttribute("BaseZ") :: number?) or 0
+					local baseYaw = (m:GetAttribute("BaseYaw") :: number?) or 0
+					local spinSpeed = (m:GetAttribute("SpinSpeed") :: number?) or 0.8
+					local bobAmp = (m:GetAttribute("BobAmp") :: number?) or 0
+					local bobSpeed = (m:GetAttribute("BobSpeed") :: number?) or 2.0
+					local tiltX = (m:GetAttribute("TiltX") :: number?) or 0
+					local tiltZ = (m:GetAttribute("TiltZ") :: number?) or 0
+					local phase = (m:GetAttribute("Phase") :: number?) or 0
+					local hover = if bobAmp > 0 then math.sin(showcaseElapsed * bobSpeed + phase) * bobAmp else 0
+					local angle = showcaseElapsed * spinSpeed + phase
+					m:PivotTo(
+						CFrame.new(bx, by + hover, bz)
+							* CFrame.Angles(0, baseYaw, 0)
+							* CFrame.Angles(tiltX, 0, tiltZ)
+							* CFrame.Angles(0, angle, 0)
+					)
 				end
 			end
 		end

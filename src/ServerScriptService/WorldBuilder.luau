@@ -8,8 +8,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local ModelFactory = require(ReplicatedStorage.Shared.ModelFactory)
+local FontTheme = require(ReplicatedStorage.Shared.FontTheme)
 
 local CliffDrillRig = require(script.Parent.CliffDrillRig)
+local SignageBuilder = require(script.Parent.SignageBuilder)
 
 local WorldBuilder = {}
 
@@ -77,15 +79,16 @@ local function makeBillboardLabel(parent: Instance, name: string, offset: Vector
 	lbl.BackgroundTransparency = 1
 	lbl.BorderSizePixel = 0
 	lbl.TextColor3 = color
-	lbl.Font = Enum.Font.FredokaOne
+	lbl.FontFace = FontTheme.Heavy
 	lbl.TextScaled = true
 	lbl.Text = text
 	lbl.Parent = bb
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Thickness = 3
-	stroke.Color = Color3.fromRGB(0, 0, 0)
+	stroke.Color = FontTheme.StrokeColor
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	stroke.LineJoinMode = Enum.LineJoinMode.Round
 	stroke.Parent = lbl
 
 	return lbl
@@ -252,15 +255,16 @@ local function buildPlot(plotIndex: number, plotX: number, parent: Folder)
 	signLabel.Size = UDim2.new(1, -24, 1, -12)
 	signLabel.Position = UDim2.fromOffset(12, 6)
 	signLabel.BackgroundTransparency = 1
-	signLabel.Font = Enum.Font.FredokaOne
+	signLabel.FontFace = FontTheme.Heavy
 	signLabel.TextColor3 = Color3.fromRGB(255, 224, 108)
 	signLabel.TextScaled = true
 	signLabel.Text = "UNCLAIMED MUSEUM " .. plotIndex
 	signLabel.Parent = signGui
 	local signStroke = Instance.new("UIStroke")
 	signStroke.Thickness = 4
-	signStroke.Color = Color3.fromRGB(0, 0, 0)
+	signStroke.Color = FontTheme.StrokeColor
 	signStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	signStroke.LineJoinMode = Enum.LineJoinMode.Round
 	signStroke.Parent = signLabel
 
 	-- Waist-high Side Balustrades (keep sides open so showcases & rare oversized artifacts stay visible!)
@@ -367,7 +371,7 @@ local function buildPlot(plotIndex: number, plotX: number, parent: Folder)
 		material = GameConfig.RIG_TIERS[1].material,
 		parent = boulderHolder,
 	})
-	makeBillboardLabel(trainPad, "TrainLabel", Vector3.new(0, 7, 0), UDim2.fromOffset(210, 50), "QUARRY TRAIN (+Power)", Color3.fromRGB(255, 195, 70))
+	SignageBuilder.ensureQuarrySign(quarryModel)
 
 	-- Cash Vault Pad (Front-Right Forecourt Wing, Z = -71)
 	local vaultModel = Instance.new("Model")
@@ -391,7 +395,7 @@ local function buildPlot(plotIndex: number, plotX: number, parent: Folder)
 		canCollide = false,
 		parent = vaultModel,
 	})
-	makeBillboardLabel(vaultPad, "VaultLabel", Vector3.new(0, 5.2, 0), UDim2.fromOffset(220, 62), "VAULT", Color3.fromRGB(110, 255, 150))
+	SignageBuilder.ensureVaultSign(vaultModel)
 
 	-- 12 Museum Showcase Pedestals with Brass-Framed Glass Vitrines (3 rows x 4 cols)
 	local pedestalsFolder = Instance.new("Folder")
@@ -538,7 +542,8 @@ local function buildPlot(plotIndex: number, plotX: number, parent: Folder)
 			end
 
 			makePrompt(base, "Inspect Pedestal", "Slot #" .. slotIndex, 8)
-			makeBillboardLabel(base, "SlotLabel", Vector3.new(0, 6.9, 0), UDim2.fromOffset(145, 36), "Slot " .. slotIndex, Color3.fromRGB(235, 240, 255), 38)
+			SignageBuilder.upgradePedestalPlaque(pModel)
+			SignageBuilder.updatePedestalPlaque(pModel, { mode = "empty", slot = slotIndex })
 		end
 	end
 end
@@ -577,7 +582,7 @@ local function buildSharedDrillSite(parent: Folder)
 			titleLbl.Size = UDim2.new(1, -24, 0, 62)
 			titleLbl.Position = UDim2.fromOffset(12, 12)
 			titleLbl.BackgroundTransparency = 1
-			titleLbl.Font = Enum.Font.FredokaOne
+			titleLbl.FontFace = FontTheme.Heavy
 			titleLbl.TextColor3 = Color3.new(1, 1, 1)
 			titleLbl.TextSize = 40
 			titleLbl.Text = string.upper(stratum.name)
@@ -585,15 +590,16 @@ local function buildSharedDrillSite(parent: Folder)
 
 			local tStroke = Instance.new("UIStroke")
 			tStroke.Thickness = 4
-			tStroke.Color = Color3.new(0, 0, 0)
+			tStroke.Color = FontTheme.StrokeColor
 			tStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+			tStroke.LineJoinMode = Enum.LineJoinMode.Round
 			tStroke.Parent = titleLbl
 
 			local metaLbl = Instance.new("TextLabel")
 			metaLbl.Size = UDim2.new(1, -24, 0, 42)
 			metaLbl.Position = UDim2.fromOffset(12, 74)
 			metaLbl.BackgroundTransparency = 1
-			metaLbl.Font = Enum.Font.FredokaOne
+			metaLbl.FontFace = FontTheme.Heavy
 			metaLbl.TextColor3 = Color3.fromRGB(255, 214, 92)
 			metaLbl.TextSize = 28
 			metaLbl.Text = string.format("%dm – %dm  •  x%.1f LUCK", stratum.minDepth, stratum.maxDepth, stratum.luckMult)
@@ -601,15 +607,16 @@ local function buildSharedDrillSite(parent: Folder)
 
 			local mStroke = Instance.new("UIStroke")
 			mStroke.Thickness = 3
-			mStroke.Color = Color3.new(0, 0, 0)
+			mStroke.Color = FontTheme.StrokeColor
 			mStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+			mStroke.LineJoinMode = Enum.LineJoinMode.Round
 			mStroke.Parent = metaLbl
 
 			local descLbl = Instance.new("TextLabel")
 			descLbl.Size = UDim2.new(1, -28, 0, 56)
 			descLbl.Position = UDim2.fromOffset(14, 120)
 			descLbl.BackgroundTransparency = 1
-			descLbl.Font = Enum.Font.GothamBold
+			descLbl.FontFace = FontTheme.ExtraBold
 			descLbl.TextColor3 = Color3.fromRGB(255, 244, 224)
 			descLbl.TextSize = 20
 			descLbl.TextWrapped = true
@@ -618,8 +625,9 @@ local function buildSharedDrillSite(parent: Folder)
 
 			local dStroke = Instance.new("UIStroke")
 			dStroke.Thickness = 2.6
-			dStroke.Color = Color3.new(0, 0, 0)
+			dStroke.Color = FontTheme.StrokeColor
 			dStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+			dStroke.LineJoinMode = Enum.LineJoinMode.Round
 			dStroke.Parent = descLbl
 		end
 	end
@@ -1254,7 +1262,7 @@ function WorldBuilder.buildBitShopStall(parent: Instance, baseCF: CFrame): Model
 	signLbl.Size = UDim2.new(1, -36, 1, -24)
 	signLbl.Position = UDim2.fromOffset(18, 12)
 	signLbl.BackgroundTransparency = 1
-	signLbl.Font = Enum.Font.FredokaOne
+	signLbl.FontFace = FontTheme.Heavy
 	signLbl.Text = "DRILL BIT SHOP"
 	signLbl.TextColor3 = Color3.fromRGB(255, 214, 52)
 	signLbl.TextScaled = true
@@ -1262,8 +1270,9 @@ function WorldBuilder.buildBitShopStall(parent: Instance, baseCF: CFrame): Model
 
 	local signStroke = Instance.new("UIStroke")
 	signStroke.Thickness = 9
-	signStroke.Color = Color3.fromRGB(16, 18, 24)
+	signStroke.Color = FontTheme.StrokeColor
 	signStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	signStroke.LineJoinMode = Enum.LineJoinMode.Round
 	signStroke.Parent = signLbl
 
 	-- Roof-Topper Golden & Cyan Spiral Drill Sculpture
@@ -1657,8 +1666,8 @@ function WorldBuilder.buildRebirthMonument(parent: Instance, baseCF: CFrame): Mo
 	addPart("DrillTip", Vector3.new(0.40, 0.45, 0.40), CFrame.new(0, 23.15, 0) * CFrame.Angles(0, math.rad(45), 0), MAGENTA_NEON, Enum.Material.Neon, nil, false, crownModel)
 	setAnimAttrs(crownModel, crownPivot, baseYaw, 0, 0, 0.75, 0, 0, 0)
 
-	-- 9. Floating "REBIRTH" Sign above the Drill Crown
-	makeBillboardLabel(keystone, "RebirthSign", Vector3.new(0, 8.6, 0), UDim2.fromOffset(280, 68), "REBIRTH", Color3.fromRGB(225, 165, 255), 110)
+	-- 9. Physical "REBIRTH" Marquee & Front Tablet
+	SignageBuilder.ensureRebirthSign(monument)
 
 	return monument
 end
@@ -2237,6 +2246,7 @@ function WorldBuilder.ensureWorld(): Folder
 					end
 				end
 			end
+			SignageBuilder.ensureAllWorldSigns(existing)
 			return existing
 		end
 		existing:Destroy()

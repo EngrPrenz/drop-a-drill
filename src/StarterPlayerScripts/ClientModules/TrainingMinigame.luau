@@ -396,15 +396,16 @@ local function spawnWeakSpot(boulder: BasePart, step: number, chainLen: number):
 	tagLbl.Position = UDim2.new(0.5, 0, 1, -2)
 	tagLbl.AnchorPoint = Vector2.new(0.5, 1)
 	tagLbl.BackgroundTransparency = 1
-	tagLbl.Font = Enum.Font.GothamBlack
+	tagLbl.FontFace = UiKit.Fonts.Heavy
 	tagLbl.Text = if isFinisher then "FINISHER!" else string.format("CLICK! %d/%d", step, chainLen)
 	tagLbl.TextSize = 13
 	tagLbl.TextColor3 = if isFinisher then coreColor else Color3.new(1, 1, 1)
 	tagLbl.Parent = root
 	local lblStroke = Instance.new("UIStroke")
 	lblStroke.Thickness = 2.4
-	lblStroke.Color = Color3.fromRGB(0, 0, 0)
+	lblStroke.Color = UiKit.Fonts.StrokeColor
 	lblStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	lblStroke.LineJoinMode = Enum.LineJoinMode.Round
 	lblStroke.Parent = tagLbl
 
 	local hoverInfo = TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -478,7 +479,7 @@ local function showChainCallout(tierName: string, multiplier: number, powerAward
 		size = UDim2.fromScale(1, 1),
 		text = multText,
 		color = color,
-		font = Enum.Font.GothamBlack,
+		fontFace = UiKit.Fonts.Heavy,
 		textSize = if multiplier >= 4 then 19 else 17,
 		textStroke = true,
 		textStrokeThickness = 3.0,
