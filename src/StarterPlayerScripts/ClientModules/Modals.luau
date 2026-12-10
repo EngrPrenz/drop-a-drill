@@ -570,6 +570,12 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 	local activeTab: string? = nil
 	local activeShopSubTab: string = "Shop"
+	local activeAdminSubTab: string = "BitShop"
+	local adminSeasonDurationSec: number = SeasonConfig.Duration or 120
+	local adminBroadcastDraft: string = ""
+	local adminChatHistory: { string } = {}
+	local adminCanvasY: number = 0
+	local adminScrollConn: RBXScriptConnection? = nil
 	local selectedSlot: number = 1
 	local museumSubTab: string = "Bag"
 	local museumSearchText: string = ""
@@ -5502,62 +5508,431 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		end
 	end
 
+	local function formatAdminDuration(secs: number): string
+		local s = math.clamp(math.floor(secs + 0.5), 15, 7200)
+		local m = math.floor(s / 60)
+		local rem = s % 60
+		if m > 0 and rem > 0 then
+			return string.format("%dm %ds", m, rem)
+		elseif m > 0 then
+			return string.format("%dm", m)
+		end
+		return string.format("%ds", rem)
+	end
+
 	local function renderAdmin(state: { [string]: any })
+		if adminScrollConn then
+			adminScrollConn:Disconnect()
+			adminScrollConn = nil
+		end
 		if state.isAdmin ~= true and state.canStartSeason ~= true then
 			close()
 			return
 		end
-		setHeader("Admin", "Admin Tools", "Developer Only")
+		if activeAdminSubTab == "BitShop" and state.isAdmin ~= true then
+			activeAdminSubTab = "Season"
+		elseif activeAdminSubTab == "Season" and state.canStartSeason ~= true then
+			activeAdminSubTab = "BitShop"
+		end
+
+		local subTitle = if activeAdminSubTab == "BitShop"
+			then "Bit Shop"
+			elseif activeAdminSubTab == "Season" then "Season"
+			else "Dev Chat"
+		setHeader("Admin", "Admin Tools", subTitle)
 		local ord = 1
 
-		if state.isAdmin == true then
-			local shopHdr = makeSectionHeader(body, "Bit Shop Controls", UiKit.Colors.Coral)
-			shopHdr.LayoutOrder = ord
-			ord += 1
+		-- 1. Sub-tab bar: [ Bit Shop ] [ Season ] [ Dev Chat ]
+		local tabBar = Instance.new("Frame")
+		tabBar.Name = "AdminTopTabs"
+		tabBar.Size = UDim2.new(1, 0, 0, 40)
+		tabBar.BackgroundTransparency = 1
+		tabBar.LayoutOrder = ord
+		tabBar.Parent = body
+		ord += 1
 
-			local shopCard = UiKit.makeFrame({
-				name = "AdminShopCard",
-				size = UDim2.new(1, 0, 0, 62),
+		local adminTabs = {
+			{ id = "BitShop", label = "Bit Shop", activeGrad = UiKit.Gradients.Green, enabled = state.isAdmin == true },
+			{ id = "Season", label = "Season", activeGrad = UiKit.Gradients.Gold, enabled = state.canStartSeason == true },
+			{ id = "DevChat", label = "Dev Chat", activeGrad = UiKit.Gradients.Danger, enabled = true },
+		}
+		local visibleTabs = {}
+		for _, t in ipairs(adminTabs) do
+			if t.enabled then
+				table.insert(visibleTabs, t)
+			end
+		end
+		local tabCount = math.max(1, #visibleTabs)
+		for idx, tSpec in ipairs(visibleTabs) do
+			local isSelected = (activeAdminSubTab == tSpec.id)
+			local tBtn = UiKit.makeButton({
+				name = "AdminTab_" .. tSpec.id,
+				size = UDim2.new(1 / tabCount, if tabCount > 1 then -6 else 0, 1, 0),
+				position = UDim2.new((idx - 1) / tabCount, if idx == 1 then 0 elseif idx == tabCount then 6 else 3, 0, 0),
+				text = tSpec.label,
+				gradient = if isSelected then tSpec.activeGrad else UiKit.Gradients.Dark,
+				textSize = 15,
+				radius = 3,
+				strokeThickness = if isSelected then 3.0 else 2.2,
+				parent = tabBar,
+			})
+			tBtn.Activated:Connect(function()
+				if activeAdminSubTab ~= tSpec.id then
+					activeAdminSubTab = tSpec.id
+					adminCanvasY = 0
+					body.CanvasPosition = Vector2.zero
+					if lastState then
+						refresh(lastState)
+					end
+				end
+			end)
+		end
+
+		-- 2. Active Sub-Tab Body
+		if activeAdminSubTab == "BitShop" and state.isAdmin == true then
+			local shop = state.shop or { stock = {}, secondsLeft = 0 }
+			local stockMap = shop.stock or {}
+			local inStockCount = 0
+			local totalStockable = 0
+			for _, b in ipairs(GameConfig.DRILL_BITS) do
+				if not b.infinite then
+					totalStockable += 1
+					if (stockMap[b.id] or 0) > 0 then
+						inStockCount += 1
+					end
+				end
+			end
+
+			local topBar = UiKit.makeFrame({
+				name = "AdminShopTopBar",
+				size = UDim2.new(1, 0, 0, 52),
 				color = UiKit.Colors.CardBg,
 				radius = 4,
 				strokeColor = UiKit.Colors.Cash,
-				strokeThickness = 2.6,
+				strokeThickness = 2.4,
 				parent = body,
 			})
-			shopCard.LayoutOrder = ord
+			topBar.LayoutOrder = ord
 			ord += 1
 
 			UiKit.makeLabel({
-				size = UDim2.new(1, -184, 1, 0),
+				size = UDim2.new(1, -172, 1, 0),
 				position = UDim2.fromOffset(12, 0),
-				text = "Force immediate Bit Shop restock for the server",
+				text = string.format("%d/%d In Stock  •  Global Bit Shop", inStockCount, totalStockable),
+				color = UiKit.Colors.TextOnColor,
+				fontFace = UiKit.Fonts.Heavy,
+				textSize = 14,
+				alignX = Enum.TextXAlignment.Left,
+				textStroke = true,
+				textStrokeThickness = 2.0,
+				parent = topBar,
+			})
+
+			local restock = UiKit.makeButton({
+				name = "AdminRestockBtn",
+				size = UDim2.fromOffset(152, 36),
+				position = UDim2.new(1, -10, 0.5, 0),
+				anchorPoint = Vector2.new(1, 0.5),
+				text = "Restock All",
+				gradient = UiKit.Gradients.Green,
+				textSize = 14,
+				radius = 4,
+				strokeThickness = 2.4,
+				parent = topBar,
+			})
+			restock.Activated:Connect(function()
+				actions.meta({ action = "AdminRestock" })
+			end)
+
+			local listHdr = makeSectionHeader(body, "All Drill Bits — Manually Add Stock", UiKit.Colors.Cash)
+			listHdr.LayoutOrder = ord
+			ord += 1
+
+			for _, bitDef in ipairs(GameConfig.DRILL_BITS) do
+				local qty = if bitDef.infinite then 999 else (stockMap[bitDef.id] or 0)
+				local accentCol = bitDef.color or UiKit.Colors.Accent
+				local tierLabel = if bitDef.isSpecial == true
+					then "SPECIAL"
+					else ("Tier " .. tostring(bitDef.order or 1))
+
+				local row = UiKit.makeFrame({
+					name = "AdminBitRow_" .. bitDef.id,
+					size = UDim2.new(1, 0, 0, 56),
+					color = UiKit.Colors.CardBg,
+					radius = 4,
+					strokeColor = accentCol,
+					strokeThickness = 2.4,
+					parent = body,
+				})
+				row.LayoutOrder = ord
+				ord += 1
+
+				local badge = UiKit.makeFrame({
+					name = "TierPill",
+					size = UDim2.fromOffset(74, 34),
+					position = UDim2.fromOffset(10, 11),
+					color = accentCol,
+					radius = 4,
+					strokeColor = UiKit.Colors.Stroke,
+					strokeThickness = 2.0,
+					parent = row,
+				})
+				UiKit.makeLabel({
+					size = UDim2.fromScale(1, 1),
+					text = tierLabel,
+					color = UiKit.Colors.TextOnColor,
+					fontFace = UiKit.Fonts.Heavy,
+					textSize = 12,
+					textStroke = true,
+					textStrokeThickness = 2.2,
+					parent = badge,
+				})
+
+				UiKit.makeLabel({
+					size = UDim2.new(1, -278, 0, 22),
+					position = UDim2.fromOffset(94, 7),
+					text = bitDef.name,
+					color = UiKit.Colors.TextOnColor,
+					fontFace = UiKit.Fonts.Heavy,
+					textSize = 15,
+					alignX = Enum.TextXAlignment.Left,
+					textStroke = true,
+					textStrokeThickness = 2.2,
+					truncate = true,
+					parent = row,
+				})
+
+				local stockText = if bitDef.infinite
+					then "Stock: Unlimited"
+					elseif qty > 0 then string.format("Stock: %d  •  $%s", qty, DrillMath.formatNumber(bitDef.cost))
+					else string.format("Sold Out (0)  •  $%s", DrillMath.formatNumber(bitDef.cost))
+				local stockColor = if bitDef.infinite
+					then UiKit.Colors.TextMuted
+					elseif qty > 0 then UiKit.Colors.Cash
+					else UiKit.Colors.Coral
+
+				UiKit.makeLabel({
+					size = UDim2.new(1, -278, 0, 20),
+					position = UDim2.fromOffset(94, 30),
+					text = stockText,
+					color = stockColor,
+					fontFace = UiKit.Fonts.ExtraBold,
+					textSize = 12,
+					alignX = Enum.TextXAlignment.Left,
+					textStroke = true,
+					textStrokeThickness = 1.8,
+					truncate = true,
+					parent = row,
+				})
+
+				if bitDef.infinite then
+					UiKit.makeLabel({
+						size = UDim2.fromOffset(120, 34),
+						position = UDim2.new(1, -12, 0.5, 0),
+						anchorPoint = Vector2.new(1, 0.5),
+						text = "Starter (Inf)",
+						color = UiKit.Colors.TextMuted,
+						fontFace = UiKit.Fonts.Heavy,
+						textSize = 13,
+						alignX = Enum.TextXAlignment.Right,
+						textStroke = true,
+						textStrokeThickness = 1.8,
+						parent = row,
+					})
+				else
+					local btnStrip = Instance.new("Frame")
+					btnStrip.Name = "AddStockBtns"
+					btnStrip.Size = UDim2.fromOffset(172, 36)
+					btnStrip.Position = UDim2.new(1, -10, 0.5, 0)
+					btnStrip.AnchorPoint = Vector2.new(1, 0.5)
+					btnStrip.BackgroundTransparency = 1
+					btnStrip.Parent = row
+
+					local stripLayout = Instance.new("UIListLayout")
+					stripLayout.FillDirection = Enum.FillDirection.Horizontal
+					stripLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+					stripLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+					stripLayout.SortOrder = Enum.SortOrder.LayoutOrder
+					stripLayout.Padding = UDim.new(0, 6)
+					stripLayout.Parent = btnStrip
+
+					local addOptions = {
+						{ amt = 1, label = "+1", grad = UiKit.Gradients.Green },
+						{ amt = 5, label = "+5", grad = UiKit.Gradients.Cyan },
+						{ amt = 10, label = "+10", grad = UiKit.Gradients.Gold },
+					}
+					for optIdx, opt in ipairs(addOptions) do
+						local addBtn = UiKit.makeButton({
+							name = string.format("AdminAddStock_%s_%d", bitDef.id, opt.amt),
+							size = UDim2.fromOffset(52, 34),
+							text = opt.label,
+							gradient = opt.grad,
+							textSize = 14,
+							radius = 4,
+							strokeThickness = 2.2,
+							parent = btnStrip,
+						})
+						addBtn.LayoutOrder = optIdx
+						addBtn.Activated:Connect(function()
+							actions.meta({ action = "AdminAddBitStock", bitId = bitDef.id, amount = opt.amt })
+						end)
+					end
+				end
+			end
+
+			body.CanvasPosition = Vector2.new(0, adminCanvasY)
+			adminScrollConn = body:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+				if activeTab == "Admin" and activeAdminSubTab == "BitShop" then
+					adminCanvasY = body.CanvasPosition.Y
+				end
+			end)
+		elseif activeAdminSubTab == "Season" and state.canStartSeason == true then
+			-- Duration Card
+			local durCard = UiKit.makeFrame({
+				name = "AdminSeasonDurationCard",
+				size = UDim2.new(1, 0, 0, 108),
+				color = UiKit.Colors.CardBg,
+				radius = 4,
+				strokeColor = UiKit.Colors.Gold,
+				strokeThickness = 2.4,
+				parent = body,
+			})
+			durCard.LayoutOrder = ord
+			ord += 1
+
+			local durTitle = UiKit.makeLabel({
+				size = UDim2.new(1, -20, 0, 22),
+				position = UDim2.fromOffset(10, 7),
+				text = "Season Duration: " .. formatAdminDuration(adminSeasonDurationSec),
+				color = UiKit.Colors.Gold,
+				fontFace = UiKit.Fonts.Heavy,
+				textSize = 14,
+				alignX = Enum.TextXAlignment.Left,
+				textStroke = true,
+				textStrokeThickness = 2.0,
+				parent = durCard,
+			})
+
+			-- Custom seconds input
+			UiKit.makeLabel({
+				size = UDim2.fromOffset(120, 30),
+				position = UDim2.fromOffset(10, 32),
+				text = "Custom Seconds:",
 				color = UiKit.Colors.TextOnColor,
 				fontFace = UiKit.Fonts.ExtraBold,
 				textSize = 13,
 				alignX = Enum.TextXAlignment.Left,
 				textStroke = true,
 				textStrokeThickness = 1.8,
-				parent = shopCard,
+				parent = durCard,
 			})
 
-			local restock = UiKit.makeButton({
-				name = "AdminRestockBtn",
-				size = UDim2.fromOffset(162, 42),
-				position = UDim2.new(1, -10, 0.5, 0),
-				anchorPoint = Vector2.new(1, 0.5),
-				text = "Restock Bit Shop",
-				gradient = UiKit.Gradients.Green,
-				textSize = 14,
+			local secBg = UiKit.makeFrame({
+				name = "DurationInputBg",
+				size = UDim2.fromOffset(110, 30),
+				position = UDim2.fromOffset(132, 32),
+				color = UiKit.Colors.PanelBgAlt,
 				radius = 4,
-				strokeThickness = 2.4,
-				parent = shopCard,
+				strokeColor = UiKit.Colors.Stroke,
+				strokeThickness = 2.0,
+				parent = durCard,
 			})
-			restock.Activated:Connect(function()
-				actions.meta({ action = "AdminRestock" })
-			end)
-		end
+			local secBox = Instance.new("TextBox")
+			secBox.Name = "AdminSeasonDurationInput"
+			secBox.Size = UDim2.new(1, -12, 1, 0)
+			secBox.Position = UDim2.fromOffset(6, 0)
+			secBox.BackgroundTransparency = 1
+			secBox.Text = tostring(adminSeasonDurationSec)
+			secBox.PlaceholderText = "15 - 7200"
+			secBox.PlaceholderColor3 = UiKit.Colors.TextMuted
+			secBox.TextColor3 = UiKit.Colors.TextOnColor
+			secBox.FontFace = UiKit.Fonts.Heavy
+			secBox.TextSize = 14
+			secBox.ClearTextOnFocus = false
+			secBox.Parent = secBg
 
-		if state.canStartSeason == true then
+			UiKit.makeLabel({
+				size = UDim2.new(1, -256, 0, 30),
+				position = UDim2.fromOffset(250, 32),
+				text = "(15s – 7200s / 2h)",
+				color = UiKit.Colors.TextMuted,
+				fontFace = UiKit.Fonts.ExtraBold,
+				textSize = 12,
+				alignX = Enum.TextXAlignment.Left,
+				textStroke = true,
+				textStrokeThickness = 1.6,
+				parent = durCard,
+			})
+
+			-- Preset duration chips
+			local presetRow = Instance.new("Frame")
+			presetRow.Name = "DurationPresets"
+			presetRow.Size = UDim2.new(1, -20, 0, 30)
+			presetRow.Position = UDim2.fromOffset(10, 70)
+			presetRow.BackgroundTransparency = 1
+			presetRow.Parent = durCard
+
+			local presets = {
+				{ label = "1m", secs = 60 },
+				{ label = "2m", secs = 120 },
+				{ label = "5m", secs = 300 },
+				{ label = "10m", secs = 600 },
+				{ label = "30m", secs = 1800 },
+			}
+			local presetBtns: { { secs: number, btn: TextButton } } = {}
+			local function syncDurationUi()
+				durTitle.Text = "Season Duration: " .. formatAdminDuration(adminSeasonDurationSec)
+				for _, entry in ipairs(presetBtns) do
+					local isMatch = (entry.secs == adminSeasonDurationSec)
+					local preset = if isMatch then UiKit.Gradients.Gold else UiKit.Gradients.Dark
+					for _, ch in ipairs(entry.btn:GetChildren()) do
+						if ch:IsA("UIGradient") then
+							ch:Destroy()
+						end
+					end
+					UiKit.applyPreset(entry.btn, preset)
+					local lip = entry.btn:FindFirstChild("BottomLip")
+					if lip and lip:IsA("Frame") then
+						lip.BackgroundColor3 = preset.lip
+					end
+				end
+			end
+
+			secBox:GetPropertyChangedSignal("Text"):Connect(function()
+				local parsed = tonumber(secBox.Text)
+				if parsed and parsed >= 15 then
+					adminSeasonDurationSec = math.clamp(math.floor(parsed + 0.5), 15, 7200)
+					syncDurationUi()
+				end
+			end)
+			secBox.FocusLost:Connect(function()
+				local parsed = tonumber(secBox.Text) or adminSeasonDurationSec
+				adminSeasonDurationSec = math.clamp(math.floor(parsed + 0.5), 15, 7200)
+				secBox.Text = tostring(adminSeasonDurationSec)
+				syncDurationUi()
+			end)
+
+			for idx, p in ipairs(presets) do
+				local isMatch = (p.secs == adminSeasonDurationSec)
+				local pBtn = UiKit.makeButton({
+					name = "DurationPreset_" .. p.label,
+					size = UDim2.new(1 / #presets, -5, 1, 0),
+					position = UDim2.new((idx - 1) / #presets, if idx > 1 then 4 else 0, 0, 0),
+					text = p.label,
+					gradient = if isMatch then UiKit.Gradients.Gold else UiKit.Gradients.Dark,
+					textSize = 13,
+					radius = 4,
+					strokeThickness = 2.0,
+					parent = presetRow,
+				})
+				table.insert(presetBtns, { secs = p.secs, btn = pBtn })
+				pBtn.Activated:Connect(function()
+					adminSeasonDurationSec = p.secs
+					secBox.Text = tostring(p.secs)
+					syncDurationUi()
+				end)
+			end
+
 			local seasonHeader = makeSectionHeader(body, "Start a Season Event", UiKit.Colors.Gold)
 			seasonHeader.LayoutOrder = ord
 			ord += 1
@@ -5565,13 +5940,13 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			local seasonButtons = Instance.new("Frame")
 			seasonButtons.Name = "AdminSeasonButtons"
 			seasonButtons.BackgroundTransparency = 1
-			seasonButtons.Size = UDim2.new(1, 0, 0, 108)
+			seasonButtons.Size = UDim2.new(1, 0, 0, 124)
 			seasonButtons.LayoutOrder = ord
 			seasonButtons.Parent = body
 			ord += 1
 
 			local grid = Instance.new("UIGridLayout")
-			grid.CellSize = UDim2.new(0.5, -5, 0, 48)
+			grid.CellSize = UDim2.new(0.5, -5, 0, 56)
 			grid.CellPadding = UDim2.fromOffset(10, 10)
 			grid.FillDirectionMaxCells = 2
 			grid.SortOrder = Enum.SortOrder.LayoutOrder
@@ -5588,17 +5963,191 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				local button = UiKit.makeButton({
 					name = "StartSeason_" .. id,
 					size = UDim2.fromScale(1, 1),
-					text = event.Name,
+					text = string.format("%s\n(%s)", event.Name, event.Bonus),
 					gradient = gradients[id] or UiKit.Gradients.Gold,
-					textSize = 15,
+					textSize = 13,
 					radius = 4,
 					strokeThickness = 2.4,
 					parent = seasonButtons,
 				})
 				button.LayoutOrder = index
 				button.Activated:Connect(function()
-					actions.meta({ action = "AdminStartSeason", seasonId = id })
+					actions.meta({
+						action = "AdminStartSeason",
+						seasonId = id,
+						durationSec = adminSeasonDurationSec,
+					})
 				end)
+			end
+
+			local stopBtn = UiKit.makeButton({
+				name = "AdminStopSeasonBtn",
+				size = UDim2.new(1, 0, 0, 40),
+				text = "End Active Season Early",
+				gradient = UiKit.Gradients.Danger,
+				textSize = 14,
+				radius = 4,
+				strokeThickness = 2.4,
+				parent = body,
+			})
+			stopBtn.LayoutOrder = ord
+			ord += 1
+			stopBtn.Activated:Connect(function()
+				actions.meta({ action = "AdminStopSeason" })
+			end)
+		elseif activeAdminSubTab == "DevChat" then
+			local lp = game:GetService("Players").LocalPlayer
+			local devName = if lp then lp.DisplayName else "Dev"
+
+			local chatHdr = makeSectionHeader(body, "Developer Global Chat (Broadcasts to ALL Players)", Color3.new(1, 1, 1))
+			chatHdr.LayoutOrder = ord
+			ord += 1
+
+			local chatCard = UiKit.makeFrame({
+				name = "AdminBroadcastCard",
+				size = UDim2.new(1, 0, 0, 114),
+				color = UiKit.Colors.CardBg,
+				radius = 4,
+				strokeColor = UiKit.Colors.Stroke,
+				strokeThickness = 2.4,
+				parent = body,
+			})
+			chatCard.LayoutOrder = ord
+			ord += 1
+
+			local previewLbl = UiKit.makeLabel({
+				name = "BroadcastPreview",
+				size = UDim2.new(1, -20, 0, 26),
+				position = UDim2.fromOffset(10, 10),
+				text = string.format("[Dev]%s: %s", devName, if adminBroadcastDraft ~= "" then adminBroadcastDraft else "Your message appears here..."),
+				color = Color3.new(1, 1, 1),
+				fontFace = UiKit.Fonts.Heavy,
+				textSize = 15,
+				alignX = Enum.TextXAlignment.Left,
+				textStroke = true,
+				textStrokeThickness = 2.6,
+				truncate = true,
+				parent = chatCard,
+			})
+
+			local chatInputBg = UiKit.makeFrame({
+				name = "ChatInputBg",
+				size = UDim2.new(1, -124, 0, 44),
+				position = UDim2.fromOffset(10, 52),
+				color = UiKit.Colors.PanelBgAlt,
+				radius = 4,
+				strokeColor = UiKit.Colors.Stroke,
+				strokeThickness = 2.2,
+				parent = chatCard,
+			})
+			local chatBox = Instance.new("TextBox")
+			chatBox.Name = "AdminChatInput"
+			chatBox.Size = UDim2.new(1, -16, 1, 0)
+			chatBox.Position = UDim2.fromOffset(8, 0)
+			chatBox.BackgroundTransparency = 1
+			chatBox.Text = adminBroadcastDraft
+			chatBox.PlaceholderText = "Type message for all players..."
+			chatBox.PlaceholderColor3 = UiKit.Colors.TextMuted
+			chatBox.TextColor3 = Color3.new(1, 1, 1)
+			chatBox.FontFace = UiKit.Fonts.ExtraBold
+			chatBox.TextSize = 15
+			chatBox.TextXAlignment = Enum.TextXAlignment.Left
+			chatBox.ClearTextOnFocus = false
+			chatBox.Parent = chatInputBg
+
+			chatBox:GetPropertyChangedSignal("Text"):Connect(function()
+				if #chatBox.Text > 180 then
+					chatBox.Text = string.sub(chatBox.Text, 1, 180)
+				end
+				adminBroadcastDraft = chatBox.Text
+				previewLbl.Text = string.format("[Dev]%s: %s", devName, if adminBroadcastDraft ~= "" then adminBroadcastDraft else "Your message appears here...")
+			end)
+
+			local function sendBroadcastNow()
+				local msg = string.gsub(chatBox.Text, "^%s*(.-)%s*$", "%1")
+				if msg == "" then
+					return
+				end
+				adminBroadcastDraft = ""
+				chatBox.Text = ""
+				table.insert(adminChatHistory, 1, msg)
+				if #adminChatHistory > 8 then
+					table.remove(adminChatHistory, #adminChatHistory)
+				end
+				actions.meta({ action = "AdminBroadcast", message = msg })
+				if lastState then
+					refresh(lastState)
+				end
+			end
+
+			chatBox.FocusLost:Connect(function(enterPressed: boolean)
+				if enterPressed then
+					sendBroadcastNow()
+				end
+			end)
+
+			local sendBtn = UiKit.makeButton({
+				name = "AdminChatSendBtn",
+				size = UDim2.fromOffset(98, 44),
+				position = UDim2.new(1, -10, 0, 52),
+				anchorPoint = Vector2.new(1, 0),
+				text = "SEND",
+				gradient = UiKit.Gradients.Danger,
+				textSize = 16,
+				radius = 4,
+				strokeThickness = 2.4,
+				parent = chatCard,
+			})
+			sendBtn.Activated:Connect(sendBroadcastNow)
+
+			if #adminChatHistory > 0 then
+				local histHdr = makeSectionHeader(body, "Recent Developer Broadcasts", UiKit.Colors.TextMuted)
+				histHdr.LayoutOrder = ord
+				ord += 1
+
+				for hIdx, pastMsg in ipairs(adminChatHistory) do
+					local hRow = UiKit.makeFrame({
+						name = "AdminChatHistory_" .. tostring(hIdx),
+						size = UDim2.new(1, 0, 0, 42),
+						color = UiKit.Colors.CardBg,
+						radius = 4,
+						strokeColor = UiKit.Colors.Stroke,
+						strokeThickness = 2.0,
+						parent = body,
+					})
+					hRow.LayoutOrder = ord
+					ord += 1
+
+					UiKit.makeLabel({
+						size = UDim2.new(1, -108, 1, 0),
+						position = UDim2.fromOffset(10, 0),
+						text = string.format("[Dev]%s: %s", devName, pastMsg),
+						color = Color3.new(1, 1, 1),
+						fontFace = UiKit.Fonts.ExtraBold,
+						textSize = 13,
+						alignX = Enum.TextXAlignment.Left,
+						textStroke = true,
+						textStrokeThickness = 2.0,
+						truncate = true,
+						parent = hRow,
+					})
+
+					local resendBtn = UiKit.makeButton({
+						name = "ResendChat_" .. tostring(hIdx),
+						size = UDim2.fromOffset(86, 30),
+						position = UDim2.new(1, -8, 0.5, 0),
+						anchorPoint = Vector2.new(1, 0.5),
+						text = "Resend",
+						gradient = UiKit.Gradients.Blue,
+						textSize = 12,
+						radius = 4,
+						strokeThickness = 2.0,
+						parent = hRow,
+					})
+					resendBtn.Activated:Connect(function()
+						actions.meta({ action = "AdminBroadcast", message = pastMsg })
+					end)
+				end
 			end
 		end
 	end
@@ -6946,6 +7495,8 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			bitShopCanvasY = 0
 		elseif tabName == "Quarry" then
 			quarryCanvasY = 0
+		elseif tabName == "Admin" then
+			adminCanvasY = 0
 		end
 		if tabName == "Index" then
 			selectedIndexRarity = "Common"

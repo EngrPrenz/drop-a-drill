@@ -753,19 +753,24 @@ local function startTrainingFor(player: Player)
 
 		popupThread = task.spawn(function()
 			local beat = 0
+			local tickInterval = GameConfig.TRAINING_TICK_INTERVAL_SEC or 1.0
+			local thudInterval = tickInterval / 4
 			while activeByUserId[player.UserId] do
+				task.wait(thudInterval)
+				if not activeByUserId[player.UserId] then
+					break
+				end
 				beat += 1
 				if ts.Parent then
 					ts.PlaybackSpeed = 1.38 + (beat % 3) * 0.08
 					ts:Play()
 				end
-				if beat % 2 == 1 then
+				if beat % 4 == 0 then
 					local rate = player:GetAttribute("TrainingPowerRate")
 					if type(rate) == "number" and rate > 0 then
-						spawnPowerPopup(boulder, rate * 0.55)
+						spawnPowerPopup(boulder, rate * tickInterval)
 					end
 				end
-				task.wait(0.275)
 			end
 		end)
 	end

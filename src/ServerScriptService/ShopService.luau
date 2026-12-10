@@ -54,6 +54,20 @@ function ShopService.getSnapshot(): ShopSnapshot
 	}
 end
 
+function ShopService.addStock(bitId: string, amount: number): (boolean, string, number)
+	local bitDef = GameConfig.BitsById[bitId]
+	if not bitDef then
+		return false, "Unknown drill bit.", 0
+	end
+	if bitDef.infinite then
+		return false, bitDef.name .. " already has unlimited stock.", 999
+	end
+	local addAmt = math.clamp(math.floor(tonumber(amount) or 0), 1, 999)
+	local nextQty = math.min(999, (currentStock[bitId] or 0) + addAmt)
+	currentStock[bitId] = nextQty
+	return true, string.format("[Admin] Added +%d %s (Stock: %d)", addAmt, bitDef.name, nextQty), nextQty
+end
+
 function ShopService.getBestOwnedStandardBitId(profile: DataService.PlayerProfile): string
 	local bestDef: GameConfig.DrillBitDef? = nil
 	for _, bitDef in ipairs(GameConfig.DRILL_BITS) do

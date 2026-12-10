@@ -53,18 +53,22 @@ local function finish(at)
 	activeId = nil
 end
 
-local function begin(id, at)
+local function begin(id, at, durationOverride)
 	if activeId then finish(at) end
+	local duration = if type(durationOverride) == "number" and durationOverride > 0
+		then math.clamp(math.floor(durationOverride + 0.5), 15, 7200)
+		else Config.Duration
 	activeId = id
 	startsAt = at
-	endsAt = at + Config.Duration
-	nextAt = at + Config.RotationInterval
+	endsAt = at + duration
+	nextAt = math.max(at + Config.RotationInterval, endsAt + 30)
 	nextId = choose(id)
 	sequence += 1
 	local cash = Config.Events[id].Multipliers.cash or 1
 	if cash ~= 1 then
 		table.insert(cashWindows, {start = at, finish = endsAt, multiplier = cash})
 	end
+	return duration
 end
 
 local function advance(at)
@@ -97,7 +101,19 @@ local function publishAndReschedule()
 	schedule()
 end
 
-function SeasonService.startNow(id: string): (boolean, string)
+local function formatDuration(seconds: number): string
+	local s = math.max(0, math.floor(seconds + 0.5))
+	local m = math.floor(s / 60)
+	local rem = s % 60
+	if m > 0 and rem > 0 then
+		return string.format("%dm %ds", m, rem)
+	elseif m > 0 then
+		return string.format("%dm", m)
+	end
+	return string.format("%ds", rem)
+end
+
+function SeasonService.startNow(id: string, durationSec: number?): (boolean, string)
 	local event = Config.Events[id]
 	if not started or not event then
 		return false, "Season unavailable."
@@ -105,9 +121,24 @@ function SeasonService.startNow(id: string): (boolean, string)
 
 	local at = now()
 	advance(at)
-	begin(id, at)
+	local actualDur = begin(id, at, durationSec)
 	publishAndReschedule()
-	return true, event.Name .. " started for this server!"
+	return true, string.format("%s started for %s!", event.Name, formatDuration(actualDur))
+end
+
+function SeasonService.stopNow(): (boolean, string)
+	if not started then
+		return false, "Season system unavailable."
+	end
+	local at = now()
+	advance(at)
+	if not activeId then
+		return false, "No season is currently active."
+	end
+	local prevName = (Config.Events[activeId] and Config.Events[activeId].Name) or activeId
+	finish(at)
+	publishAndReschedule()
+	return true, prevName .. " ended."
 end
 
 function SeasonService.getMultipliers()

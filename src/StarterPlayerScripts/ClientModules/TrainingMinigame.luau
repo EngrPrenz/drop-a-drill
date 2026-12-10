@@ -579,7 +579,7 @@ function TrainingMinigame.start(boulder: BasePart)
 				end
 
 				if step < cfg.chainLength then
-					task.wait(0.22)
+					task.wait(cfg.spotDelayBetweenHitsSec or 1.0)
 				end
 			end
 

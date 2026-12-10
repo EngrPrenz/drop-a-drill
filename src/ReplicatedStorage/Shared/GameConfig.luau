@@ -279,6 +279,8 @@ for _, stratum in ipairs(GameConfig.STRATA) do
 end
 GameConfig.TOTAL_COLUMN_HEIGHT = totalColumnHeight
 
+GameConfig.TRAINING_TICK_INTERVAL_SEC = 1.0
+
 GameConfig.RIG_TIERS = {
 	{
 		tier = 1,
@@ -297,7 +299,7 @@ GameConfig.RIG_TIERS = {
 		name = "Iron-Vein Boulder",
 		cost = 750,
 		minPower = 100,
-		powerPerSec = 6.0,
+		powerPerSec = 5.0,
 		color = Color3.fromRGB(122, 128, 140),
 		accentColor = Color3.fromRGB(202, 212, 226),
 		material = Enum.Material.Slate,
@@ -308,7 +310,7 @@ GameConfig.RIG_TIERS = {
 		name = "Golden Ore Mass",
 		cost = 4500,
 		minPower = 600,
-		powerPerSec = 18.0,
+		powerPerSec = 12.0,
 		color = Color3.fromRGB(142, 124, 108),
 		accentColor = Color3.fromRGB(255, 214, 68),
 		material = Enum.Material.Rock,
@@ -319,7 +321,7 @@ GameConfig.RIG_TIERS = {
 		name = "Molten Magma Core",
 		cost = 25000,
 		minPower = 2500,
-		powerPerSec = 60.0,
+		powerPerSec = 35.0,
 		color = Color3.fromRGB(245, 118, 44),
 		accentColor = Color3.fromRGB(255, 140, 38),
 		material = Enum.Material.CrackedLava,
@@ -330,7 +332,7 @@ GameConfig.RIG_TIERS = {
 		name = "Emerald Monolith",
 		cost = 150000,
 		minPower = 10000,
-		powerPerSec = 210.0,
+		powerPerSec = 100.0,
 		color = Color3.fromRGB(58, 152, 104),
 		accentColor = Color3.fromRGB(64, 245, 142),
 		material = Enum.Material.Granite,
@@ -341,7 +343,7 @@ GameConfig.RIG_TIERS = {
 		name = "Adamantium Node",
 		cost = 1000000,
 		minPower = 45000,
-		powerPerSec = 800.0,
+		powerPerSec = 300.0,
 		color = Color3.fromRGB(78, 212, 210),
 		accentColor = Color3.fromRGB(155, 255, 252),
 		material = Enum.Material.Metal,
@@ -352,7 +354,7 @@ GameConfig.RIG_TIERS = {
 		name = "Diamond Geode",
 		cost = 8000000,
 		minPower = 200000,
-		powerPerSec = 3200.0,
+		powerPerSec = 900.0,
 		color = Color3.fromRGB(128, 238, 255),
 		accentColor = Color3.fromRGB(220, 252, 255),
 		material = Enum.Material.Ice,
@@ -363,7 +365,7 @@ GameConfig.RIG_TIERS = {
 		name = "Void Monolith",
 		cost = 75000000,
 		minPower = 1000000,
-		powerPerSec = 14000.0,
+		powerPerSec = 2800.0,
 		color = Color3.fromRGB(124, 62, 226),
 		accentColor = Color3.fromRGB(224, 105, 255),
 		material = Enum.Material.Basalt,
@@ -2089,19 +2091,20 @@ GameConfig.DAILY_REWARDS = {
 
 GameConfig.TRAINING_MINIGAME = {
 	chainLength = 3,
-	roundIntervalMinSec = 4.2,
-	roundIntervalMaxSec = 5.8,
+	roundIntervalMinSec = 6.0,
+	roundIntervalMaxSec = 8.5,
 	spotWindowSec = 2.15,
-	chipSecondsPerHit = 0.6,
-	baseChainSeconds = 3.0,
-	minHitIntervalSec = 0.14,
-	minChainIntervalSec = 3.2,
+	spotDelayBetweenHitsSec = 1.0,
+	chipSecondsPerHit = 0.35,
+	baseChainSeconds = 1.5,
+	minHitIntervalSec = 1.0,
+	minChainIntervalSec = 5.5,
 	reentryCooldownSec = 1.5,
 	bonusTiers = {
 		{ id = "Standard", name = "Fracture Burst", multiplier = 1, weight = 55, color = Color3.fromRGB(255, 205, 72) },
-		{ id = "VeinSurge", name = "VEIN SURGE!", multiplier = 2, weight = 30, color = Color3.fromRGB(80, 235, 255) },
-		{ id = "MegaFracture", name = "MEGA FRACTURE!", multiplier = 4, weight = 12, color = Color3.fromRGB(185, 95, 255) },
-		{ id = "GoldenCore", name = "GOLDEN CORE JACKPOT!", multiplier = 8, weight = 3, color = Color3.fromRGB(255, 218, 45) },
+		{ id = "VeinSurge", name = "VEIN SURGE!", multiplier = 1.5, weight = 30, color = Color3.fromRGB(80, 235, 255) },
+		{ id = "MegaFracture", name = "MEGA FRACTURE!", multiplier = 2.5, weight = 12, color = Color3.fromRGB(185, 95, 255) },
+		{ id = "GoldenCore", name = "GOLDEN CORE JACKPOT!", multiplier = 4, weight = 3, color = Color3.fromRGB(255, 218, 45) },
 	} :: { TrainingBonusTierDef },
 }
 

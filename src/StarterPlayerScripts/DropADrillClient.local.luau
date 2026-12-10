@@ -2,12 +2,14 @@
 -- Client orchestrator for Drop a Drill HUD, world ProximityPrompts, Drill Launches, and Modals.
 
 local Players = game:GetService("Players")
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local RunService = game:GetService("RunService")
 local SocialService = game:GetService("SocialService")
 local SoundService = game:GetService("SoundService")
 local StarterGui = game:GetService("StarterGui")
+local TextChatService = game:GetService("TextChatService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
@@ -955,11 +957,82 @@ task.spawn(function()
 	end
 end)
 
+local lastShownCash: number? = nil
+local lastShownPower: number? = nil
+
+local function spawnStatGainPopup(anchorObj: GuiObject, text: string, color: Color3, durationSec: number?)
+	if not screenGui.Enabled or not statStack.Visible then
+		return
+	end
+	if anchorObj.AbsoluteSize.X <= 0 or anchorObj.AbsoluteSize.Y <= 0 then
+		return
+	end
+	local insetTL = GuiService:GetGuiInset()
+	local startX = anchorObj.AbsolutePosition.X + anchorObj.AbsoluteSize.X * 0.5 + insetTL.X + math.random(-14, 14)
+	local startY = anchorObj.AbsolutePosition.Y + insetTL.Y - 4
+
+	local pop = Instance.new("TextLabel")
+	pop.Name = "StatGainPopup"
+	pop.Size = UDim2.fromOffset(220, 32)
+	pop.Position = UDim2.fromOffset(startX, startY)
+	pop.AnchorPoint = Vector2.new(0.5, 1)
+	pop.BackgroundTransparency = 1
+	pop.Text = text
+	pop.TextColor3 = color
+	pop.FontFace = FontTheme.Heavy
+	pop.TextSize = 22
+	pop.ZIndex = 48
+	pop.Parent = screenGui
+
+	local st = UiKit.addStroke(pop, 2.8, FontTheme.StrokeColor, Enum.ApplyStrokeMode.Contextual)
+	local sc = Instance.new("UIScale")
+	sc.Scale = 0.72
+	sc.Parent = pop
+
+	local dur = durationSec or 1.25
+	TweenService:Create(sc, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+	TweenService:Create(pop, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = UDim2.fromOffset(startX, startY - 42),
+	}):Play()
+
+	task.delay(dur * 0.45, function()
+		if not pop.Parent then
+			return
+		end
+		local fadeDur = dur * 0.55
+		local fadeInfo = TweenInfo.new(fadeDur, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		local tw = TweenService:Create(pop, fadeInfo, { TextTransparency = 1 })
+		TweenService:Create(st, fadeInfo, { Transparency = 1 }):Play()
+		tw:Play()
+		tw.Completed:Connect(function()
+			if pop.Parent then
+				pop:Destroy()
+			end
+		end)
+	end)
+end
+
 local function updateHud()
 	local profile = clientState.profile
 	if not profile then
 		return
 	end
+	if lastShownCash ~= nil and profile.cash > lastShownCash then
+		local deltaCash = profile.cash - lastShownCash
+		if deltaCash >= 1 then
+			spawnStatGainPopup(cashLbl, "+$" .. DrillMath.formatNumber(deltaCash), Color3.fromRGB(92, 255, 118), 1.4)
+		end
+	end
+	lastShownCash = profile.cash
+
+	if lastShownPower ~= nil and profile.power > lastShownPower then
+		local deltaPower = profile.power - lastShownPower
+		if deltaPower >= 1 then
+			spawnStatGainPopup(powerLbl, "+" .. DrillMath.formatNumber(deltaPower) .. " PWR", Color3.fromRGB(255, 224, 68), 1.1)
+		end
+	end
+	lastShownPower = profile.power
+
 	cashLbl.Text = "$" .. DrillMath.formatNumber(profile.cash)
 	powerLbl.Text = DrillMath.formatNumber(profile.power) .. " PWR"
 
@@ -1532,6 +1605,105 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 end)
 
 -- StateSync receiver
+local devBroadcastToken = 0
+local activeDevBroadcastBanner: Frame? = nil
+
+local function escapeRichText(str: string): string
+	local s = string.gsub(str, "&", "&amp;")
+	s = string.gsub(s, "<", "&lt;")
+	s = string.gsub(s, ">", "&gt;")
+	return s
+end
+
+local function showDevBroadcast(sender: string?, message: string)
+	devBroadcastToken += 1
+	local myToken = devBroadcastToken
+
+	local hasSender = (type(sender) == "string" and sender ~= "")
+	local fullLine = if hasSender then string.format("[Dev]%s: %s", sender :: string, message) else message
+
+	-- 1. Also post to in-game TextChatService system channel so players see it in chat history
+	task.spawn(function()
+		pcall(function()
+			local channels = TextChatService:FindFirstChild("TextChannels")
+			local general = channels and channels:FindFirstChild("RBXGeneral")
+			if general and general:IsA("TextChannel") then
+				general:DisplaySystemMessage(string.format(
+					'<font color="#FFFFFF"><b>%s</b></font>',
+					escapeRichText(fullLine)
+				))
+			end
+		end)
+	end)
+
+	-- 2. Frameless, clean all-white top-center Developer Broadcast text (zero background box)
+	if activeDevBroadcastBanner and activeDevBroadcastBanner.Parent then
+		activeDevBroadcastBanner:Destroy()
+		activeDevBroadcastBanner = nil
+	end
+
+	local vp = UiKit.getViewportSize()
+	local topInset = if isModalOpen then 16 else (if math.min(vp.X, vp.Y) <= 460 then 54 else 70)
+	local targetScale = UiKit.fitScale(720, 48, 0.94, 0.14, 0.56, 1.05, vp)
+
+	local banner = Instance.new("Frame")
+	banner.Name = "DevBroadcastBanner"
+	banner.Size = UDim2.fromOffset(720, 48)
+	banner.Position = UDim2.new(0.5, 0, 0, topInset)
+	banner.AnchorPoint = Vector2.new(0.5, 0)
+	banner.BackgroundTransparency = 1
+	banner.BorderSizePixel = 0
+	banner.ZIndex = 65
+	banner.Parent = screenGui
+	activeDevBroadcastBanner = banner
+
+	local msgLbl = UiKit.makeLabel({
+		name = "BroadcastText",
+		size = UDim2.fromScale(1, 1),
+		text = fullLine,
+		color = Color3.new(1, 1, 1),
+		fontFace = FontTheme.Heavy,
+		textSize = 22,
+		alignX = Enum.TextXAlignment.Center,
+		wrap = true,
+		textStroke = true,
+		textStrokeThickness = 3.2,
+		parent = banner,
+	})
+	msgLbl.ZIndex = 66
+
+	local bannerScale = Instance.new("UIScale")
+	bannerScale.Scale = targetScale * 0.80
+	bannerScale.Parent = banner
+	TweenService:Create(bannerScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		Scale = targetScale,
+	}):Play()
+
+	playUiSfx("rbxassetid://85343009717356", 0.42, 1.08)
+
+	task.delay(6.5, function()
+		if devBroadcastToken ~= myToken or not banner.Parent then
+			return
+		end
+		local fade = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		local tw = TweenService:Create(msgLbl, fade, { TextTransparency = 1 })
+		for _, d in ipairs(banner:GetDescendants()) do
+			if d:IsA("UIStroke") then
+				TweenService:Create(d, fade, { Transparency = 1 }):Play()
+			end
+		end
+		tw:Play()
+		tw.Completed:Connect(function()
+			if banner.Parent then
+				banner:Destroy()
+			end
+			if activeDevBroadcastBanner == banner then
+				activeDevBroadcastBanner = nil
+			end
+		end)
+	end)
+end
+
 local offlineShown = false
 StateSync.OnClientEvent:Connect(function(payload: any)
 	if type(payload) ~= "table" then
@@ -1681,6 +1853,12 @@ StateSync.OnClientEvent:Connect(function(payload: any)
 				modalCtrl.open("BitShop", clientState)
 			end
 		end)
+	end
+	if type(payload.devBroadcast) == "table" and type(payload.devBroadcast.text) == "string" then
+		local sender: string? = if type(payload.devBroadcast.sender) == "string" and payload.devBroadcast.sender ~= ""
+			then payload.devBroadcast.sender
+			else nil
+		showDevBroadcast(sender, payload.devBroadcast.text)
 	end
 	if type(payload.announcement) == "string" then
 		local c = if type(payload.announcementColor) == "table"

@@ -7,6 +7,7 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local MaterialService = game:GetService("MaterialService")
 local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
+local TextService = game:GetService("TextService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local DrillMath = require(ReplicatedStorage.Shared.DrillMath)
@@ -14,14 +15,17 @@ local ModelFactory = require(ReplicatedStorage.Shared.ModelFactory)
 local StratumDeposits = require(ReplicatedStorage.Shared.StratumDeposits)
 
 local WorldBuilder = require(script.Parent.WorldBuilder)
+local SignageBuilder = require(script.Parent.SignageBuilder)
 local DataService = require(script.Parent.DataService)
 local ShopService = require(script.Parent.ShopService)
 local MuseumService = require(script.Parent.MuseumService)
 local SeasonService = require(script.Parent.SeasonService)
+local LeaderboardService = require(script.Parent.LeaderboardService)
 
 local worldFolder = WorldBuilder.ensureWorld()
 ShopService.init()
 SeasonService.start()
+LeaderboardService.start(worldFolder)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local StateSync = Remotes:WaitForChild("StateSync") :: RemoteEvent
@@ -44,10 +48,12 @@ local lastDrillAt: { [number]: number } = {}
 local lastVaultTouchAt: { [number]: number } = {}
 local trainingStates: { [number]: boolean } = {}
 local trainingCooldownUntil: { [number]: number } = {}
+local lastTrainingTickAt: { [number]: number } = {}
 local trainingChainHits: { [number]: number } = {}
 local lastTrainingHitAt: { [number]: number } = {}
 local lastTrainingChainAt: { [number]: number } = {}
 local trainingPulseSeq: { [number]: number } = {}
+local lastAdminBroadcastAt: { [number]: number } = {}
 local perfectStreaks: { [number]: number } = {}
 local serverBestDepth = 0
 local serverBestHolder = ""
@@ -150,18 +156,34 @@ local function syncHeldVisual(player: Player, profile: DataService.PlayerProfile
 		return
 	end
 
-	local heldModel = ModelFactory.buildHeldFindModel(findInst.findId, findInst.mutationId, findInst.sizeId)
+	local heldModel, isGrand = ModelFactory.buildHeldFindModel(findInst.findId, findInst.mutationId, findInst.sizeId)
 	heldModel.Name = "HeldRelicModel"
-	heldModel.Parent = char
 
 	local primary = heldModel.PrimaryPart
 	if primary then
-		heldModel:PivotTo(head.CFrame * CFrame.new(0, head.Size.Y * 0.5 + 0.7, 0) * CFrame.Angles(0, 0, math.rad(90)))
+		local headTop = head.Size.Y * 0.5
+		local modelPivot = heldModel:GetPivot()
+		-- Preserve the build orientation, including the cylinder root's local rotation.
+		local carryCF = head.CFrame * CFrame.new(0, headTop + 0.7, 0) * modelPivot.Rotation
+		if isGrand then
+			local boundsCF, boundsSize = heldModel:GetBoundingBox()
+			local boundsAtCarry = carryCF * modelPivot:ToObjectSpace(boundsCF)
+			local headUp = head.CFrame.UpVector
+			local halfHeight = 0.5 * (
+				math.abs(headUp:Dot(boundsAtCarry.RightVector)) * boundsSize.X
+				+ math.abs(headUp:Dot(boundsAtCarry.UpVector)) * boundsSize.Y
+				+ math.abs(headUp:Dot(boundsAtCarry.LookVector)) * boundsSize.Z
+			)
+			local bottom = headUp:Dot(boundsAtCarry.Position - head.Position) - halfHeight
+			carryCF += headUp * math.max(0, headTop + 0.15 - bottom)
+		end
+		heldModel:PivotTo(carryCF)
 		local wc = Instance.new("WeldConstraint")
 		wc.Part0 = head
 		wc.Part1 = primary
 		wc.Parent = primary
 	end
+	heldModel.Parent = char
 end
 
 local function updateLeaderstats(player: Player, profile: DataService.PlayerProfile)
@@ -323,6 +345,9 @@ local function rebuildQuarryRigVisuals(boulderHolder: Instance, boulder: BasePar
 
 	local acc = Instance.new("Model")
 	acc.Name = "QuarryRigAccents"
+	acc:SetAttribute("RigTier", rigTier)
+	acc:SetAttribute("BoulderCFrame", boulder.CFrame)
+	acc:SetAttribute("BoulderSize", boulder.Size)
 	acc.Parent = boulderHolder
 
 	local center = boulder.Position
@@ -1744,38 +1769,44 @@ local function ensureTrophyPedestal(plotModel: Model): Model?
 	spotLight.Brightness = 1.6
 	spotLight.Parent = plinth
 
-	local bb = Instance.new("BillboardGui")
-	bb.Name = "TrophyLabel"
-	bb.Size = UDim2.fromOffset(270, 68)
-	bb.StudsOffset = Vector3.new(0, 7.8, 0)
-	bb.AlwaysOnTop = false
-	bb.MaxDistance = 120
-	bb.Parent = plinth
-
-	local lbl = Instance.new("TextLabel")
-	lbl.Name = "Label"
-	lbl.Size = UDim2.fromScale(1, 1)
-	lbl.BackgroundTransparency = 1
-	lbl.BorderSizePixel = 0
-	lbl.Font = Enum.Font.FredokaOne
-	lbl.TextScaled = true
-	lbl.TextColor3 = Color3.fromRGB(255, 220, 85)
-	lbl.Text = "★ #1 TROPHY PEDESTAL ★"
-	lbl.Parent = bb
-	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 6)
-	pad.PaddingRight = UDim.new(0, 6)
-	pad.PaddingTop = UDim.new(0, 2)
-	pad.PaddingBottom = UDim.new(0, 2)
-	pad.Parent = lbl
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 3
-	stroke.Color = Color3.fromRGB(0, 0, 0)
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
-	stroke.Parent = lbl
-
 	trophy.Parent = plotModel
+	SignageBuilder.ensureTrophyPlaque(trophy)
 	return trophy
+end
+
+local function syncFindDisplay(
+	container: Instance,
+	name: "DisplayFind" | "TrophyDisplay",
+	find: DataService.FindInstance,
+	origin: CFrame,
+	isGrand: boolean?
+): Model
+	local sizeId = find.sizeId or "Normal"
+	local appearance = string.format("%s:%s:%s", find.findId, find.mutationId, sizeId)
+	local existing = container:FindFirstChild(name)
+	if existing and existing:IsA("Model") and existing:GetAttribute("Appearance") == appearance
+		and existing:GetAttribute("DisplayOrigin") == origin then
+		return existing
+	end
+
+	local display = ModelFactory.buildFindModel(find.findId, find.mutationId, origin, sizeId, isGrand)
+	display.Name = name
+	display:SetAttribute("Appearance", appearance)
+	display:SetAttribute("DisplayOrigin", origin)
+	if name == "TrophyDisplay" then
+		local sizeDef = DrillMath.getSizeDef(sizeId)
+		local showcaseScale = math.clamp(1.45 / math.max(1, sizeDef.visualScale * 0.65), 1.15, 1.55)
+		display.WorldPivot = origin
+		display:ScaleTo(display:GetScale() * showcaseScale)
+	elseif find.mutationId == "Void" then
+		ModelFactory.addVoidPedestalAura(display)
+	end
+
+	if existing then
+		existing:Destroy()
+	end
+	display.Parent = container
+	return display
 end
 
 local function syncPlotVisuals(plotIndex: number, player: Player?, profile: DataService.PlayerProfile?)
@@ -1855,12 +1886,15 @@ local function syncPlotVisuals(plotIndex: number, player: Player?, profile: Data
 				then (trainZone.Position.Y + trainZone.Size.Y * 0.5)
 				else (WorldBuilder.DECK_Y + 1.15)
 			boulder.CFrame = CFrame.new(pos.X, surfaceY + boulderH * 0.5, pos.Z)
-			rebuildQuarryRigVisuals(boulderHolder, boulder, rigTier, rigDef)
+			local accents = boulderHolder:FindFirstChild("QuarryRigAccents")
+			if not accents or accents:GetAttribute("RigTier") ~= rigTier
+				or accents:GetAttribute("BoulderCFrame") ~= boulder.CFrame
+				or accents:GetAttribute("BoulderSize") ~= boulder.Size then
+				rebuildQuarryRigVisuals(boulderHolder, boulder, rigTier, rigDef)
+			end
 
-			local trainLabel = trainZone and trainZone:FindFirstChild("TrainLabel")
-			if trainLabel and trainLabel:IsA("BillboardGui") then
-				local labelHeight = boulderH + (if rigTier >= 8 then 6.2 elseif rigTier >= 7 then 5.6 elseif rigTier >= 6 then 5.2 elseif rigTier >= 5 then 4.8 elseif rigTier >= 4 then 4.0 else 2.8)
-				trainLabel.StudsOffset = Vector3.new(0, labelHeight, 0)
+			if quarryPad and quarryPad:IsA("Model") then
+				SignageBuilder.updateQuarrySign(quarryPad, rigTier, rigDef)
 			end
 
 			local prompt = boulder:FindFirstChildOfClass("ProximityPrompt")
@@ -1870,13 +1904,13 @@ local function syncPlotVisuals(plotIndex: number, player: Player?, profile: Data
 		end
 	end
 
-	-- Vault Label (exact amount is rendered client-side only for the plot owner)
+	-- Vault Sign Kiosk (exact amount is rendered client-side only for the plot owner)
 	local cashVault = plotModel:FindFirstChild("CashVault")
-	local vaultPad = cashVault and cashVault:FindFirstChild("VaultPad")
-	local vaultBb = vaultPad and vaultPad:FindFirstChild("VaultLabel")
-	local vaultLbl = vaultBb and vaultBb:FindFirstChild("Label") :: TextLabel?
-	if vaultLbl then
-		vaultLbl.Text = "VAULT"
+	if cashVault and cashVault:IsA("Model") then
+		if not cashVault:FindFirstChild("VaultSignKiosk") then
+			SignageBuilder.ensureVaultSign(cashVault)
+		end
+		SignageBuilder.updateVaultSignVisitor(cashVault)
 	end
 
 	-- Pedestals
@@ -1885,6 +1919,7 @@ local function syncPlotVisuals(plotIndex: number, player: Player?, profile: Data
 		return
 	end
 
+	local entrance = plotModel:FindFirstChild("EntranceStep")
 	local findsByUid: { [string]: DataService.FindInstance } = {}
 	if profile then
 		for _, f in ipairs(profile.finds) do
@@ -1897,18 +1932,20 @@ local function syncPlotVisuals(plotIndex: number, player: Player?, profile: Data
 		if pModel then
 			local base = pModel:FindFirstChild("Plinth") :: BasePart?
 			local topTrim = pModel:FindFirstChild("TopTrim") :: BasePart?
-			local oldDisplay = pModel:FindFirstChild("DisplayFind")
-			if oldDisplay then
-				oldDisplay:Destroy()
-			end
-
-			local unlocked = if profile then (slot <= profile.unlockedSlots) else (slot <= GameConfig.DEFAULT_UNLOCKED_SLOTS)
+			local isGrand = MuseumService.isGrandSlot(slot)
+			local unlocked = if profile
+				then MuseumService.isSlotUnlocked(profile, slot)
+				else (slot <= GameConfig.DEFAULT_UNLOCKED_SLOTS or slot == (GameConfig.GRAND_SLOT_START or 9))
 			if topTrim then
-				topTrim.Color = if unlocked then Color3.fromRGB(90, 185, 255) else Color3.fromRGB(185, 75, 75)
+				topTrim.Color = if unlocked
+					then Color3.fromRGB(90, 200, 255)
+					elseif isGrand then Color3.fromRGB(196, 134, 88)
+					else Color3.fromRGB(185, 75, 75)
+				if isGrand then
+					topTrim.Material = if unlocked then Enum.Material.Neon else Enum.Material.Plastic
+				end
 			end
 
-			local labelBb = base and base:FindFirstChild("SlotLabel") :: BillboardGui?
-			local slotLbl = labelBb and labelBb:FindFirstChild("Label") :: TextLabel?
 			local prompt = base and base:FindFirstChildOfClass("ProximityPrompt")
 
 			local placedUid = if profile then profile.placed[tostring(slot)] else nil
@@ -1922,65 +1959,76 @@ local function syncPlotVisuals(plotIndex: number, player: Player?, profile: Data
 				local sizeId = findInst.sizeId or "Normal"
 				local sizeDef = DrillMath.getSizeDef(sizeId)
 				if base and findDef then
-					local originCF = CFrame.new(base.Position + Vector3.new(0, base.Size.Y * 0.5 + 0.25, 0))
-					local disp = ModelFactory.buildFindModel(findInst.findId, findInst.mutationId, originCF, sizeId)
-					disp.Name = "DisplayFind"
-					disp.Parent = pModel
+					local origin = base.Position + Vector3.new(0, base.Size.Y * 0.5 + 0.25, 0)
+					local front = if entrance and entrance:IsA("BasePart")
+						then entrance.Position - origin
+						else Vector3.zAxis
+					local direction = Vector3.new(front.X, 0, front.Z)
+					local originCF = CFrame.lookAlong(origin, if direction.Magnitude > 0.001 then direction else Vector3.zAxis)
+					local disp = syncFindDisplay(pModel, "DisplayFind", findInst, originCF, isGrand)
 					local ext = disp:GetExtentsSize()
 					requiredHeight = ext.Y + 1.0
 					requiredSpan = math.max(ext.X, ext.Z) + 0.9
 				end
-				if slotLbl and findDef and profile then
+				if findDef and profile then
 					local cps = DrillMath.computeFindCashPerSec(findInst.findId, findInst.mutationId, profile.rebirths, sizeId)
 					local mult = DrillMath.computeFindMultiplier(findInst.mutationId, profile.rebirths, sizeId)
+					local rarityDef = GameConfig.RARITIES[findDef.rarity] or GameConfig.RARITIES.Common
 					local sizePrefix = if sizeId ~= "Normal" then (sizeDef.name .. " ") else ""
 					local mutPrefix = if findInst.mutationId ~= "Normal" then (mutDef.name .. " ") else ""
-					local wtText = if findInst.weightKg then (" • " .. DrillMath.formatWeight(findInst.weightKg)) else ""
-					slotLbl.Text = string.format("%s%s%s\n$%s/s (%s)%s", sizePrefix, mutPrefix, findDef.name, DrillMath.formatNumber(cps), DrillMath.formatMultiplier(mult), wtText)
-					slotLbl.TextColor3 = if findInst.mutationId ~= "Normal" then mutDef.color else sizeDef.color
+					local wtText = if findInst.weightKg then DrillMath.formatWeight(findInst.weightKg) else ""
+					SignageBuilder.updatePedestalPlaque(pModel :: Model, {
+						mode = "occupied",
+						slot = slot,
+						name = string.format("%s%s%s", sizePrefix, mutPrefix, findDef.name),
+						nameColor = if findInst.mutationId ~= "Normal" then mutDef.color else sizeDef.color,
+						cpsText = "$" .. DrillMath.formatNumber(cps) .. "/s",
+						multText = DrillMath.formatMultiplier(mult),
+						weightText = wtText,
+						rarityName = rarityDef.name,
+						rarityColor = rarityDef.color,
+					})
 				end
 				if prompt then
 					prompt.ActionText = "Manage Pedestal"
 					prompt.ObjectText = if findDef then findDef.name else "Find"
 				end
 			elseif unlocked then
-				if slotLbl then
-					slotLbl.Text = "Empty Slot #" .. slot
-					slotLbl.TextColor3 = Color3.fromRGB(220, 230, 245)
-				end
+				SignageBuilder.updatePedestalPlaque(pModel :: Model, {
+					mode = "empty",
+					slot = slot,
+				})
 				if prompt then
 					prompt.ActionText = "Place Find"
-					prompt.ObjectText = "Pedestal #" .. slot
+					prompt.ObjectText = if isGrand then ("Grand Platform #" .. slot) else ("Pedestal #" .. slot)
 				end
 			else
-				local cost = GameConfig.SLOT_UNLOCK_COSTS[slot] or 0
-				if slotLbl then
-					slotLbl.Text = string.format("Locked #$%s", DrillMath.formatNumber(cost))
-					slotLbl.TextColor3 = Color3.fromRGB(255, 130, 130)
-				end
+				local cost = MuseumService.getSlotUnlockCost(slot) or 0
+				SignageBuilder.updatePedestalPlaque(pModel :: Model, {
+					mode = "locked",
+					slot = slot,
+					unlockCostText = DrillMath.formatNumber(cost),
+				})
 				if prompt then
-					prompt.ActionText = "Unlock Slot"
+					prompt.ActionText = if isGrand then "Unlock Grand Platform" else "Unlock Slot"
 					prompt.ObjectText = "$" .. DrillMath.formatNumber(cost)
 				end
 			end
 
-			local caseH = updateGlassCase(pModel :: Model, unlocked, requiredHeight, requiredSpan)
-			if labelBb then
-				labelBb.StudsOffset = Vector3.new(0, caseH + 2.1, 0)
+			if requiredHeight == nil then
+				local display = pModel:FindFirstChild("DisplayFind")
+				if display then
+					display:Destroy()
+				end
 			end
+			updateGlassCase(pModel :: Model, unlocked, requiredHeight, requiredSpan)
 		end
 	end
 
 	-- Centerpiece Trophy Pedestal (showcases owner's #1 highest-income find at 1.45x scale)
 	local trophy = ensureTrophyPedestal(plotModel)
 	if trophy then
-		local oldTrophyDisp = trophy:FindFirstChild("TrophyDisplay")
-		if oldTrophyDisp then
-			oldTrophyDisp:Destroy()
-		end
 		local plinth = trophy:FindFirstChild("TrophyPlinth") :: BasePart?
-		local trophyBb = plinth and plinth:FindFirstChild("TrophyLabel") :: BillboardGui?
-		local trophyLbl = trophyBb and trophyBb:FindFirstChild("Label") :: TextLabel?
 
 		local bestInst: DataService.FindInstance? = nil
 		local bestCps = -1
@@ -2013,29 +2061,25 @@ local function syncPlotVisuals(plotIndex: number, player: Player?, profile: Data
 			local sizeId = bestInst.sizeId or "Normal"
 			local sizeDef = DrillMath.getSizeDef(sizeId)
 			local originCF = CFrame.new(plinth.Position + Vector3.new(0, plinth.Size.X * 0.5 + 0.15, 0))
-			local disp = ModelFactory.buildFindModel(bestInst.findId, bestInst.mutationId, originCF, sizeId)
-			disp.Name = "TrophyDisplay"
-			local showcaseScale = math.clamp(1.45 / math.max(1, sizeDef.visualScale * 0.65), 1.15, 1.55)
-			disp.WorldPivot = originCF
-			disp:ScaleTo(disp:GetScale() * showcaseScale)
-			disp.Parent = trophy
-			if trophyLbl and findDef then
+			syncFindDisplay(trophy, "TrophyDisplay", bestInst, originCF)
+			if findDef then
 				local oneIn = DrillMath.computeBaseOneIn(bestInst.findId, bestInst.mutationId, sizeId)
 				local sizePrefix = if sizeId ~= "Normal" then (string.upper(sizeDef.name) .. " ") else ""
 				local mutPrefix = if bestInst.mutationId ~= "Normal" then (string.upper(mutDef.name) .. " ") else ""
-				trophyLbl.Text = string.format(
-					"★ #1 TROPHY ★\n%s%s%s\n%s • $%s/s",
-					sizePrefix,
-					mutPrefix,
-					findDef.name,
+				SignageBuilder.updateTrophyPlaque(
+					trophy,
+					string.format("%s%s%s", sizePrefix, mutPrefix, findDef.name),
+					if bestInst.mutationId ~= "Normal" then mutDef.color else Color3.fromRGB(255, 220, 85),
 					DrillMath.formatOneIn(oneIn),
-					DrillMath.formatNumber(bestCps)
+					"$" .. DrillMath.formatNumber(bestCps) .. "/s"
 				)
-				trophyLbl.TextColor3 = if bestInst.mutationId ~= "Normal" then mutDef.color else Color3.fromRGB(255, 220, 85)
 			end
-		elseif trophyLbl then
-			trophyLbl.Text = "★ #1 TROPHY PEDESTAL ★\nUnearth a find to showcase!"
-			trophyLbl.TextColor3 = Color3.fromRGB(255, 220, 85)
+		else
+			local display = trophy:FindFirstChild("TrophyDisplay")
+			if display then
+				display:Destroy()
+			end
+			SignageBuilder.updateTrophyPlaque(trophy, nil, nil, nil, nil)
 		end
 	end
 end
@@ -2073,6 +2117,17 @@ local function pushState(player: Player, extra: { [string]: any }?)
 	end
 	updateLeaderstats(player, profile)
 	StateSync:FireClient(player, buildStatePayload(player, extra))
+end
+
+local function broadcastDevMessage(sender: string?, text: string)
+	for _, target in ipairs(Players:GetPlayers()) do
+		StateSync:FireClient(target, {
+			devBroadcast = {
+				sender = sender,
+				text = text,
+			},
+		})
+	end
 end
 
 local function broadcastShop(isRestock: boolean?)
@@ -2173,7 +2228,6 @@ do
 				end
 				local ok, claimed = MuseumService.claimVault(profile)
 				if ok and claimed > 0 then
-					syncPlotVisuals(i, owner, profile)
 					pushState(owner, { toast = string.format("Collected $%s from Vault!", DrillMath.formatNumber(claimed)), sfx = "VaultCash" })
 				end
 			end)
@@ -2212,6 +2266,7 @@ local function onPlayerAdded(player: Player)
 	end
 
 	syncPlotVisuals(plotIndex, player, profile)
+	LeaderboardService.syncPlayer(player, profile, false)
 
 	local function setupCharacter(char: Model)
 		task.wait(0.15)
@@ -2274,16 +2329,22 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	joiningUsers[player.UserId] = nil
 	player:SetAttribute("IsTraining", false)
 	local plotIndex = playerPlots[player.UserId]
+	local profile = DataService.getProfile(player)
+	if profile then
+		LeaderboardService.syncPlayer(player, profile, true)
+	end
 	DataService.releaseProfile(player)
 	playerPlots[player.UserId] = nil
 	lastDrillAt[player.UserId] = nil
 	lastVaultTouchAt[player.UserId] = nil
 	trainingStates[player.UserId] = nil
 	trainingCooldownUntil[player.UserId] = nil
+	lastTrainingTickAt[player.UserId] = nil
 	trainingChainHits[player.UserId] = nil
 	lastTrainingHitAt[player.UserId] = nil
 	lastTrainingChainAt[player.UserId] = nil
 	trainingPulseSeq[player.UserId] = nil
+	lastAdminBroadcastAt[player.UserId] = nil
 	perfectStreaks[player.UserId] = nil
 	pendingGifts[player.UserId] = nil
 	if plotIndex and plotOwners[plotIndex] == player then
@@ -2294,6 +2355,7 @@ end)
 
 game:BindToClose(function()
 	DataService.saveAll()
+	LeaderboardService.flushAll()
 end)
 
 -- Remote: LaunchDrill
@@ -2623,10 +2685,26 @@ TrainAction.OnServerEvent:Connect(function(player: Player, req: any)
 		if hrp then
 			hrp.CFrame = WorldBuilder.getBitShopFrontCFrame(worldFolder)
 		end
+	elseif req.action == "TeleportFusion" then
+		if trainingStates[userId] then
+			trainingStates[userId] = false
+			trainingChainHits[userId] = 0
+			trainingCooldownUntil[userId] = os.clock() + 0.8
+			player:SetAttribute("IsTraining", false)
+			player:SetAttribute("TrainingPowerRate", 0)
+			syncHeldVisual(player, profile)
+			StateSync:FireClient(player, { isTraining = false })
+		end
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if hrp then
+			hrp.CFrame = WorldBuilder.getFusionChamberFrontCFrame(worldFolder)
+		end
 	elseif req.action == "LeaveTraining" then
 		trainingCooldownUntil[userId] = os.clock() + GameConfig.TRAINING_MINIGAME.reentryCooldownSec
 		trainingStates[userId] = false
 		trainingChainHits[userId] = 0
+		lastTrainingTickAt[userId] = nil
 		player:SetAttribute("IsTraining", false)
 		player:SetAttribute("TrainingPowerRate", 0)
 		syncHeldVisual(player, profile)
@@ -2746,6 +2824,7 @@ MuseumAction.OnServerInvoke = function(player: Player, req: any)
 	local plotSyncNeeded = false
 	local heldSyncNeeded = false
 	local extraSfx: string? = nil
+	local extraResult: MuseumService.FusionResult? = nil
 
 	if req.action == "PlaceFind" and type(req.findUid) == "string" and type(req.slotIndex) == "number" then
 		ok, msg = MuseumService.placeFind(profile, req.findUid, req.slotIndex)
@@ -2753,6 +2832,9 @@ MuseumAction.OnServerInvoke = function(player: Player, req: any)
 		heldSyncNeeded = ok
 	elseif req.action == "RemoveFind" and type(req.slotIndex) == "number" then
 		ok, msg = MuseumService.removeFind(profile, req.slotIndex)
+		plotSyncNeeded = ok
+	elseif req.action == "RemoveAll" then
+		ok, msg = MuseumService.removeAllFinds(profile)
 		plotSyncNeeded = ok
 	elseif req.action == "PlaceBest" then
 		ok, msg = MuseumService.placeBest(profile)
@@ -2767,13 +2849,16 @@ MuseumAction.OnServerInvoke = function(player: Player, req: any)
 		plotSyncNeeded = ok
 		heldSyncNeeded = ok
 	elseif req.action == "UnlockSlot" then
-		ok, msg = MuseumService.unlockNextSlot(profile)
+		local trackOrSlot: (string | number)? = if type(req.track) == "string"
+			then req.track
+			elseif type(req.slotIndex) == "number" then req.slotIndex
+			else nil
+		ok, msg = MuseumService.unlockNextSlot(profile, trackOrSlot)
 		plotSyncNeeded = ok
 	elseif req.action == "ClaimVault" then
 		local claimedOk, amount = MuseumService.claimVault(profile)
 		ok = claimedOk
 		msg = if claimedOk then ("Collected $" .. DrillMath.formatNumber(amount)) else "Vault is empty."
-		plotSyncNeeded = ok
 		if claimedOk then
 			extraSfx = "VaultCash"
 		end
@@ -2781,9 +2866,13 @@ MuseumAction.OnServerInvoke = function(player: Player, req: any)
 		local slotArg = if type(req.slotIndex) == "number" then req.slotIndex else nil
 		ok, msg = MuseumService.addToHotbar(profile, req.findUid, slotArg)
 		if ok and req.autoHold == true then
-			local holdOk, holdMsg = MuseumService.setHeldFind(profile, req.findUid)
-			if holdOk then
-				msg = holdMsg
+			if profile.heldUid ~= req.findUid then
+				local holdOk, holdMsg = MuseumService.setHeldFind(profile, req.findUid)
+				if holdOk then
+					msg = holdMsg
+				end
+			else
+				msg = "Holding item!"
 			end
 			heldSyncNeeded = true
 		end
@@ -2802,6 +2891,49 @@ MuseumAction.OnServerInvoke = function(player: Player, req: any)
 		end
 		ok, msg = MuseumService.setHeldFind(profile, targetUid)
 		heldSyncNeeded = true
+	elseif req.action == "FuseFinds" and type(req.findUids) == "table" then
+		local fuseOk, fuseMsg, fuseResult = MuseumService.fuseFinds(profile, req.findUids)
+		ok = fuseOk
+		msg = fuseMsg
+		extraResult = fuseResult
+		if fuseOk and fuseResult then
+			plotSyncNeeded = true
+			heldSyncNeeded = true
+			if DrillVFXEvent then
+				DrillVFXEvent:FireAllClients({
+					kind = "FusionCharge",
+					userId = player.UserId,
+					targetMutationId = fuseResult.targetMutationId,
+					copiesUsed = fuseResult.copiesUsed,
+					duration = 2.8,
+				})
+				task.delay(2.82, function()
+					DrillVFXEvent:FireAllClients({
+						kind = "FusionBurst",
+						userId = player.UserId,
+						succeeded = fuseResult.succeeded,
+						targetMutationId = fuseResult.targetMutationId,
+						findId = fuseResult.findId,
+					})
+				end)
+			end
+			if fuseResult.succeeded and GameConfig.FUSION.announceTargets[fuseResult.targetMutationId] then
+				local findDef = GameConfig.FindsById[fuseResult.findId]
+				local findName = if findDef then findDef.name else fuseResult.findId
+				local mutDef = GameConfig.MUTATIONS[fuseResult.targetMutationId]
+				local mutName = if mutDef then mutDef.name else fuseResult.targetMutationId
+				local annMsg = string.format("%s fused a [%s] %s!", player.DisplayName, mutName, findName)
+				local annColor = if fuseResult.targetMutationId == "Prismatic" then { 255, 110, 245 } else { 175, 75, 255 }
+				task.delay(3.25, function()
+					for _, other in ipairs(Players:GetPlayers()) do
+						StateSync:FireClient(other, {
+							announcement = annMsg,
+							announcementColor = annColor,
+						})
+					end
+				end)
+			end
+		end
 	end
 
 	if plotSyncNeeded then
@@ -2810,13 +2942,16 @@ MuseumAction.OnServerInvoke = function(player: Player, req: any)
 	if heldSyncNeeded then
 		syncHeldVisual(player, profile)
 	end
-	local suppressToast = req.action == "ToggleHold" or req.action == "AddToHotbar" or req.action == "RemoveFromHotbar"
+	local suppressToast = req.action == "ToggleHold"
+		or req.action == "AddToHotbar"
+		or req.action == "RemoveFromHotbar"
+		or (req.action == "FuseFinds" and ok)
 	if suppressToast then
 		pushState(player)
 	else
 		pushState(player, { toast = msg, sfx = extraSfx })
 	end
-	return { ok = ok, message = msg }
+	return { ok = ok, message = msg, result = extraResult }
 end
 
 -- Remote: MetaAction (Rebirth, AutoDrill, Monetization hooks)
@@ -2857,6 +2992,7 @@ MetaAction.OnServerInvoke = function(player: Player, req: any)
 		syncHeldVisual(player, profile)
 		local msg = string.format("Rebirth #%d Complete! Permanent %.1fx Cash & Power!", profile.rebirths, DrillMath.getRebirthMultiplier(profile.rebirths))
 		pushState(player, { toast = msg })
+		LeaderboardService.syncPlayer(player, profile, true)
 		return { ok = true, message = msg }
 
 	elseif req.action == "ToggleAutoDrill" then
@@ -2947,8 +3083,23 @@ MetaAction.OnServerInvoke = function(player: Player, req: any)
 		if type(req.seasonId) ~= "string" then
 			return { ok = false, message = "Choose a season." }
 		end
-		local ok, message = SeasonService.startNow(req.seasonId)
+		local durationSec = tonumber(req.durationSec)
+		local ok, message = SeasonService.startNow(req.seasonId, durationSec)
 		if ok then
+			broadcastDevMessage(nil, message)
+		else
+			pushState(player, { toast = message })
+		end
+		return { ok = ok, message = message }
+
+	elseif req.action == "AdminStopSeason" then
+		if not canStartSeason(player) then
+			return { ok = false, message = "Admin permission required." }
+		end
+		local ok, message = SeasonService.stopNow()
+		if ok then
+			broadcastDevMessage(nil, message)
+		else
 			pushState(player, { toast = message })
 		end
 		return { ok = ok, message = message }
@@ -2959,9 +3110,60 @@ MetaAction.OnServerInvoke = function(player: Player, req: any)
 		end
 		ShopService.restock()
 		broadcastShop(true)
-		local msg = "[Admin] Global Bit Shop Restocked!"
-		pushState(player, { toast = msg })
-		return { ok = true, message = msg }
+		broadcastDevMessage(nil, "Bit Shop restocked!")
+		return { ok = true, message = "Bit Shop restocked!" }
+
+	elseif req.action == "AdminAddBitStock" then
+		if not isServerAdmin(player) then
+			return { ok = false, message = "Admin permission required." }
+		end
+		if type(req.bitId) ~= "string" then
+			return { ok = false, message = "Select a Drill Bit." }
+		end
+		local amount = math.clamp(math.floor(tonumber(req.amount) or 1), 1, 999)
+		local ok, msg = ShopService.addStock(req.bitId, amount)
+		if ok then
+			broadcastShop(false)
+			local bitDef = GameConfig.BitsById[req.bitId]
+			local bitName = if bitDef then bitDef.name else req.bitId
+			broadcastDevMessage(nil, string.format("%s added stock x%d", bitName, amount))
+		else
+			pushState(player, { toast = msg })
+		end
+		return { ok = ok, message = msg }
+
+	elseif req.action == "AdminBroadcast" then
+		if not isServerAdmin(player) and not canStartSeason(player) then
+			return { ok = false, message = "Admin permission required." }
+		end
+		if type(req.message) ~= "string" then
+			return { ok = false, message = "Enter a message to broadcast." }
+		end
+		local rawMsg = string.gsub(req.message, "^%s*(.-)%s*$", "%1")
+		rawMsg = string.gsub(rawMsg, "[%c]+", " ")
+		if rawMsg == "" then
+			return { ok = false, message = "Enter a message to broadcast." }
+		end
+		if #rawMsg > 180 then
+			rawMsg = string.sub(rawMsg, 1, 180)
+		end
+		local now = os.clock()
+		if now - (lastAdminBroadcastAt[player.UserId] or 0) < 1.5 then
+			return { ok = false, message = "Wait a moment before broadcasting again." }
+		end
+		lastAdminBroadcastAt[player.UserId] = now
+
+		local deliveredText = rawMsg
+		local filterOk, filteredBroadcast = pcall(function()
+			local res = TextService:FilterStringAsync(rawMsg, player.UserId, Enum.TextFilterContext.PublicChat)
+			return res:GetNonChatStringForBroadcastAsync()
+		end)
+		if filterOk and type(filteredBroadcast) == "string" and filteredBroadcast ~= "" then
+			deliveredText = filteredBroadcast
+		end
+
+		broadcastDevMessage(player.DisplayName, deliveredText)
+		return { ok = true, message = "Broadcast sent to all players!" }
 
 	elseif req.action == "OfferGift" and type(req.targetUserId) == "number" then
 		local target = Players:GetPlayerByUserId(req.targetUserId)
@@ -3103,10 +3305,10 @@ RunService.Heartbeat:Connect(function(dt: number)
 	accumVault += dt
 	accumSave += dt
 
-	if accumTrain >= 0.5 then
-		local step = accumTrain
+	if accumTrain >= 0.25 then
 		accumTrain = 0
 		local now = os.clock()
+		local trainInterval = GameConfig.TRAINING_TICK_INTERVAL_SEC or 1.0
 		for _, player in ipairs(Players:GetPlayers()) do
 			local profile = DataService.getProfile(player)
 			local plotIndex = playerPlots[player.UserId]
@@ -3115,23 +3317,32 @@ RunService.Heartbeat:Connect(function(dt: number)
 			local trainZone = quarryPad and quarryPad:FindFirstChild("TrainZone") :: BasePart?
 			local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 
+			local wasTraining = trainingStates[player.UserId] == true
 			local onPad = false
 			local gainRate = 0
+			local awardedTick = false
 			if profile and trainZone and hrp and now >= (trainingCooldownUntil[player.UserId] or 0) then
 				local horizDist = (Vector3.new(hrp.Position.X, 0, hrp.Position.Z) - Vector3.new(trainZone.Position.X, 0, trainZone.Position.Z)).Magnitude
 				if horizDist <= 8.0 and math.abs(hrp.Position.Y - trainZone.Position.Y) <= 10 then
 					onPad = true
 					gainRate = computeTrainingPowerRate(profile)
-					profile.power += gainRate * step
-					updateLeaderstats(player, profile)
+					if not wasTraining then
+						-- Require a full interval on the pad before first training grant (prevents step-on/off spam)
+						lastTrainingTickAt[player.UserId] = now
+					elseif now - (lastTrainingTickAt[player.UserId] or 0) >= trainInterval then
+						lastTrainingTickAt[player.UserId] = now
+						profile.power += gainRate * trainInterval
+						updateLeaderstats(player, profile)
+						awardedTick = true
+					end
 				end
 			end
 
-			local wasTraining = trainingStates[player.UserId] == true
 			trainingStates[player.UserId] = onPad
 
 			if wasTraining and not onPad then
 				trainingChainHits[player.UserId] = 0
+				lastTrainingTickAt[player.UserId] = nil
 			end
 
 			if wasTraining ~= onPad and profile then
@@ -3148,7 +3359,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 				player:SetAttribute("TrainingPowerRate", gainRate)
 			end
 
-			if onPad or wasTraining then
+			if awardedTick or (wasTraining ~= onPad) then
 				StateSync:FireClient(player, {
 					power = if profile then profile.power else 0,
 					isTraining = onPad,
