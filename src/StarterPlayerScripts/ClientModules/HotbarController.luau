@@ -82,7 +82,7 @@ type SlotRefs = {
 function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 	local container = Instance.new("Frame")
 	container.Name = "HotbarContainer"
-	container.Size = UDim2.fromOffset(0, 74)
+	container.Size = UDim2.fromOffset(0, 88)
 	container.AutomaticSize = Enum.AutomaticSize.X
 	container.Position = UDim2.new(0.5, 0, 1, -10)
 	container.AnchorPoint = Vector2.new(0.5, 1)
@@ -113,7 +113,7 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 	for i = 1, GameConfig.HOTBAR_SLOTS do
 		local slotBtn = Instance.new("TextButton")
 		slotBtn.Name = "HotbarSlot_" .. i
-		slotBtn.Size = UDim2.fromOffset(66, 66)
+		slotBtn.Size = UDim2.fromOffset(80, 80)
 		slotBtn.BackgroundColor3 = Color3.fromRGB(48, 50, 58)
 		slotBtn.Text = ""
 		slotBtn.AutoButtonColor = false
@@ -153,8 +153,8 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 
 		local vp = Instance.new("ViewportFrame")
 		vp.Name = "Thumb3D"
-		vp.Size = UDim2.fromOffset(52, 44)
-		vp.Position = UDim2.new(0.5, 0, 0, 4)
+		vp.Size = UDim2.fromOffset(64, 54)
+		vp.Position = UDim2.new(0.5, 0, 0, 5)
 		vp.AnchorPoint = Vector2.new(0.5, 0)
 		vp.BackgroundTransparency = 1
 		vp.BorderSizePixel = 0
@@ -164,8 +164,8 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 
 		local keyBadge = Instance.new("Frame")
 		keyBadge.Name = "KeyNum"
-		keyBadge.Size = UDim2.fromOffset(18, 18)
-		keyBadge.Position = UDim2.fromOffset(3, 2)
+		keyBadge.Size = UDim2.fromOffset(22, 22)
+		keyBadge.Position = UDim2.fromOffset(4, 2)
 		keyBadge.BackgroundTransparency = 1
 		keyBadge.BorderSizePixel = 0
 		keyBadge.ZIndex = 13
@@ -175,10 +175,10 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 			text = tostring(i),
 			color = UiKit.Colors.TextOnColor,
 			fontFace = UiKit.Fonts.Heavy,
-			textSize = 12,
+			textSize = 14,
 			alignX = Enum.TextXAlignment.Left,
 			textStroke = true,
-			textStrokeThickness = 2.0,
+			textStrokeThickness = 2.2,
 			parent = keyBadge,
 		}).ZIndex = 14
 
@@ -199,15 +199,15 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 
 		local nameLbl = UiKit.makeLabel({
 			name = "ItemName",
-			size = UDim2.new(1, -6, 0, 16),
+			size = UDim2.new(1, -6, 0, 18),
 			position = UDim2.new(0.5, 0, 1, -2),
 			anchorPoint = Vector2.new(0.5, 1),
 			text = "",
 			color = UiKit.Colors.TextOnColor,
 			fontFace = UiKit.Fonts.ExtraBold,
-			textSize = 9,
+			textSize = 11,
 			textStroke = true,
-			textStrokeThickness = 1.5,
+			textStrokeThickness = 1.6,
 			truncate = true,
 			parent = slotBtn,
 		})
@@ -215,13 +215,13 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 
 		local emptyHint = UiKit.makeLabel({
 			name = "EmptyHint",
-			size = UDim2.new(1, -8, 0, 18),
-			position = UDim2.fromScale(0.5, 0.56),
+			size = UDim2.new(1, -8, 0, 20),
+			position = UDim2.fromScale(0.5, 0.55),
 			anchorPoint = Vector2.new(0.5, 0.5),
 			text = "Empty",
-			color = Color3.fromRGB(125, 130, 142),
+			color = Color3.fromRGB(135, 140, 152),
 			fontFace = UiKit.Fonts.ExtraBold,
-			textSize = 10,
+			textSize = 12,
 			parent = slotBtn,
 		})
 		emptyHint.ZIndex = 11
@@ -255,19 +255,19 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 	-- Dedicated Bag toggle button at the end of the hotbar
 	local bagBtn = UiKit.makeButton({
 		name = "BagBtn",
-		size = UDim2.fromOffset(66, 66),
+		size = UDim2.fromOffset(80, 80),
 		text = "",
 		gradient = UiKit.Gradients.Orange,
-		radius = 4,
-		strokeThickness = 2.8,
+		radius = 5,
+		strokeThickness = 3.0,
 		parent = container,
 	})
 	bagBtn.LayoutOrder = GameConfig.HOTBAR_SLOTS + 1
 	bagBtn.ZIndex = 10
 
 	local bagIcon = Instance.new("Frame")
-	bagIcon.Size = UDim2.fromOffset(42, 34)
-	bagIcon.Position = UDim2.new(0.5, 0, 0, 6)
+	bagIcon.Size = UDim2.fromOffset(52, 44)
+	bagIcon.Position = UDim2.new(0.5, 0, 0, 7)
 	bagIcon.AnchorPoint = Vector2.new(0.5, 0)
 	bagIcon.BackgroundTransparency = 1
 	bagIcon.ZIndex = 11
@@ -275,21 +275,21 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 	UiKit.Icons.buildMuseum(bagIcon)
 
 	UiKit.makeLabel({
-		size = UDim2.new(1, -6, 0, 18),
+		size = UDim2.new(1, -6, 0, 20),
 		position = UDim2.new(0.5, 0, 1, -4),
 		anchorPoint = Vector2.new(0.5, 1),
 		text = "BAG",
 		color = UiKit.Colors.TextOnColor,
 		fontFace = UiKit.Fonts.Heavy,
-		textSize = 13,
+		textSize = 15,
 		textStroke = true,
-		textStrokeThickness = 2,
+		textStrokeThickness = 2.2,
 		parent = bagBtn,
 	}).ZIndex = 12
 
 	local bagCountBadge = Instance.new("Frame")
 	bagCountBadge.Name = "BagCountBadge"
-	bagCountBadge.Size = UDim2.fromOffset(30, 18)
+	bagCountBadge.Size = UDim2.fromOffset(36, 20)
 	bagCountBadge.Position = UDim2.new(1, 2, 0, -4)
 	bagCountBadge.AnchorPoint = Vector2.new(1, 0)
 	bagCountBadge.BackgroundTransparency = 1
@@ -301,10 +301,10 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 		text = "0",
 		color = Color3.fromRGB(255, 240, 120),
 		fontFace = UiKit.Fonts.Heavy,
-		textSize = 13,
+		textSize = 15,
 		alignX = Enum.TextXAlignment.Right,
 		textStroke = true,
-		textStrokeThickness = 2.2,
+		textStrokeThickness = 2.4,
 		parent = bagCountBadge,
 	})
 	bagCountLbl.ZIndex = 14

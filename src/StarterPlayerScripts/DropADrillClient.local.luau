@@ -107,22 +107,47 @@ quickLayout.SortOrder = Enum.SortOrder.LayoutOrder
 quickLayout.Padding = UDim.new(0, 10)
 quickLayout.Parent = quickNav
 
--- 2. Left-Edge Square Stud Icon Grid (Rebirth/Museum, Index/Invite, Shop — VIP & Codes live inside Shop)
+-- 2. Left-Edge Square Stud Icon Grid (Rebirth/Museum, Index/Invite, Shop/Fuse)
 local sideRail = Instance.new("Frame")
 sideRail.Name = "SideRail"
-sideRail.Size = UDim2.fromOffset(158, 244)
+sideRail.Size = UDim2.fromOffset(180, 276)
 sideRail.Position = UDim2.new(0, 14, 0.5, -18)
 sideRail.AnchorPoint = Vector2.new(0, 0.5)
 sideRail.BackgroundTransparency = 1
 sideRail.ZIndex = 10
 sideRail.Parent = screenGui
 local sideGrid = Instance.new("UIGridLayout")
-sideGrid.CellSize = UDim2.fromOffset(72, 72)
-sideGrid.CellPadding = UDim2.fromOffset(10, 10)
+sideGrid.CellSize = UDim2.fromOffset(84, 84)
+sideGrid.CellPadding = UDim2.fromOffset(12, 12)
 sideGrid.FillDirection = Enum.FillDirection.Horizontal
 sideGrid.FillDirectionMaxCells = 2
 sideGrid.SortOrder = Enum.SortOrder.LayoutOrder
 sideGrid.Parent = sideRail
+
+-- 2b. Right-Edge Developer / Admin Tools Tab (STRICTLY visible to Admins / Developers only)
+local adminRail = Instance.new("Frame")
+adminRail.Name = "AdminRail"
+adminRail.Size = UDim2.fromOffset(84, 84)
+adminRail.Position = UDim2.new(1, -14, 0.46, 0)
+adminRail.AnchorPoint = Vector2.new(1, 0.5)
+adminRail.BackgroundTransparency = 1
+adminRail.ZIndex = 12
+adminRail.Visible = false
+adminRail.Parent = screenGui
+local adminRailScale = Instance.new("UIScale")
+adminRailScale.Parent = adminRail
+
+local adminTile = UiKit.makeIconTile({
+	name = "AdminTile",
+	size = 84,
+	label = "Admin",
+	gradient = UiKit.Gradients.Danger,
+	iconBuilder = UiKit.Icons.buildVip,
+	parent = adminRail,
+})
+adminTile.Position = UDim2.fromScale(0.5, 0.5)
+adminTile.AnchorPoint = Vector2.new(0.5, 0.5)
+adminTile.ZIndex = 12
 
 -- 3. Bottom-Left Frameless Outlined Currency Stack (Power above, big green $Cash below)
 local statStack = Instance.new("Frame")
@@ -159,16 +184,16 @@ buffLayout.Parent = buffStack
 
 local setBonusChip, setBonusLbl = UiKit.makePill({
 	name = "SetBonusChip",
-	height = 24,
+	height = 32,
 	text = "Set Bonus",
 	color = Color3.fromRGB(54, 42, 78),
 	textColor = Color3.fromRGB(255, 224, 115),
 	strokeColor = UiKit.Colors.Stroke,
-	strokeThickness = 2.2,
-	textSize = 12,
+	strokeThickness = 2.6,
+	textSize = 16,
 	textStroke = true,
 	radius = 3,
-	paddingX = 9,
+	paddingX = 10,
 	parent = buffStack,
 })
 setBonusChip.LayoutOrder = 1
@@ -176,7 +201,7 @@ setBonusChip.Visible = false
 
 local powerRow = Instance.new("Frame")
 powerRow.Name = "PowerRow"
-powerRow.Size = UDim2.fromOffset(0, 32)
+powerRow.Size = UDim2.fromOffset(0, 38)
 powerRow.AutomaticSize = Enum.AutomaticSize.X
 powerRow.BackgroundTransparency = 1
 powerRow.LayoutOrder = 1
@@ -185,12 +210,12 @@ local powerRowLayout = Instance.new("UIListLayout")
 powerRowLayout.FillDirection = Enum.FillDirection.Horizontal
 powerRowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 powerRowLayout.SortOrder = Enum.SortOrder.LayoutOrder
-powerRowLayout.Padding = UDim.new(0, 6)
+powerRowLayout.Padding = UDim.new(0, 7)
 powerRowLayout.Parent = powerRow
 
 local powerIconHolder = Instance.new("Frame")
 powerIconHolder.Name = "PowerIcon"
-powerIconHolder.Size = UDim2.fromOffset(28, 28)
+powerIconHolder.Size = UDim2.fromOffset(36, 36)
 powerIconHolder.BackgroundTransparency = 1
 powerIconHolder.LayoutOrder = 1
 powerIconHolder.Parent = powerRow
@@ -198,26 +223,26 @@ UiKit.Icons.buildPowerBolt(powerIconHolder)
 
 local powerLbl = Instance.new("TextLabel")
 powerLbl.Name = "PowerValue"
-powerLbl.Size = UDim2.fromOffset(0, 30)
+powerLbl.Size = UDim2.fromOffset(0, 36)
 powerLbl.AutomaticSize = Enum.AutomaticSize.X
 powerLbl.BackgroundTransparency = 1
 powerLbl.Text = "0 PWR"
 powerLbl.TextColor3 = Color3.fromRGB(255, 212, 36)
 powerLbl.FontFace = FontTheme.Heavy
-powerLbl.TextSize = 22
+powerLbl.TextSize = 26
 powerLbl.LayoutOrder = 2
 powerLbl.Parent = powerRow
-UiKit.addStroke(powerLbl, 2.8, FontTheme.StrokeColor, Enum.ApplyStrokeMode.Contextual)
+UiKit.addStroke(powerLbl, 3.0, FontTheme.StrokeColor, Enum.ApplyStrokeMode.Contextual)
 
 local rebirthChip, rebirthChipLbl = UiKit.makePill({
 	name = "RebirthChip",
-	height = 24,
+	height = 28,
 	text = "R1",
 	color = UiKit.Colors.Purple,
 	textColor = UiKit.Colors.TextOnColor,
 	strokeColor = UiKit.Colors.Stroke,
-	strokeThickness = 2.2,
-	textSize = 13,
+	strokeThickness = 2.4,
+	textSize = 15,
 	textStroke = true,
 	radius = 3,
 	parent = powerRow,
@@ -227,7 +252,7 @@ rebirthChip.Visible = false
 
 local cashRow = Instance.new("Frame")
 cashRow.Name = "CashRow"
-cashRow.Size = UDim2.fromOffset(0, 44)
+cashRow.Size = UDim2.fromOffset(0, 56)
 cashRow.AutomaticSize = Enum.AutomaticSize.X
 cashRow.BackgroundTransparency = 1
 cashRow.LayoutOrder = 2
@@ -236,12 +261,12 @@ local cashRowLayout = Instance.new("UIListLayout")
 cashRowLayout.FillDirection = Enum.FillDirection.Horizontal
 cashRowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 cashRowLayout.SortOrder = Enum.SortOrder.LayoutOrder
-cashRowLayout.Padding = UDim.new(0, 8)
+cashRowLayout.Padding = UDim.new(0, 10)
 cashRowLayout.Parent = cashRow
 
 local cashIconHolder = Instance.new("Frame")
 cashIconHolder.Name = "CashIcon"
-cashIconHolder.Size = UDim2.fromOffset(42, 36)
+cashIconHolder.Size = UDim2.fromOffset(60, 52)
 cashIconHolder.BackgroundTransparency = 1
 cashIconHolder.LayoutOrder = 1
 cashIconHolder.Parent = cashRow
@@ -249,26 +274,26 @@ UiKit.Icons.buildCashStack(cashIconHolder)
 
 local cashLbl = Instance.new("TextLabel")
 cashLbl.Name = "CashValue"
-cashLbl.Size = UDim2.fromOffset(0, 42)
+cashLbl.Size = UDim2.fromOffset(0, 50)
 cashLbl.AutomaticSize = Enum.AutomaticSize.X
 cashLbl.BackgroundTransparency = 1
 cashLbl.Text = "$0"
 cashLbl.TextColor3 = Color3.fromRGB(115, 238, 36)
 cashLbl.FontFace = FontTheme.Heavy
-cashLbl.TextSize = 38
+cashLbl.TextSize = 44
 cashLbl.LayoutOrder = 2
 cashLbl.Parent = cashRow
-UiKit.addStroke(cashLbl, 3.6, FontTheme.CashStrokeColor, Enum.ApplyStrokeMode.Contextual)
+UiKit.addStroke(cashLbl, 4.0, FontTheme.CashStrokeColor, Enum.ApplyStrokeMode.Contextual)
 
 local cpsChip, cpsLbl = UiKit.makePill({
 	name = "CpsChip",
-	height = 26,
+	height = 28,
 	text = "+$0/s",
 	color = Color3.fromRGB(48, 52, 56),
 	textColor = Color3.fromRGB(124, 246, 52),
 	strokeColor = UiKit.Colors.Stroke,
-	strokeThickness = 2.2,
-	textSize = 13,
+	strokeThickness = 2.4,
+	textSize = 15,
 	textStroke = true,
 	radius = 3,
 	parent = cashRow,
@@ -279,7 +304,7 @@ cpsChip.Visible = false
 -- 4. Bottom-Center Compact Bit & Auto Tray (Stud-Simulator style)
 local bottomTray = Instance.new("Frame")
 bottomTray.Name = "BottomTray"
-bottomTray.Size = UDim2.fromOffset(0, 44)
+bottomTray.Size = UDim2.fromOffset(0, 46)
 bottomTray.AutomaticSize = Enum.AutomaticSize.X
 bottomTray.Position = UDim2.new(0.5, 0, 1, -94)
 bottomTray.AnchorPoint = Vector2.new(0.5, 1)
@@ -295,7 +320,7 @@ trayLayout.Parent = bottomTray
 
 local bitBtn = Instance.new("TextButton")
 bitBtn.Name = "EquippedBitBtn"
-bitBtn.Size = UDim2.fromOffset(0, 42)
+bitBtn.Size = UDim2.fromOffset(0, 46)
 bitBtn.AutomaticSize = Enum.AutomaticSize.X
 bitBtn.BackgroundColor3 = Color3.fromRGB(74, 74, 80)
 bitBtn.Text = ""
@@ -306,35 +331,66 @@ bitBtn.Parent = bottomTray
 UiKit.addCorner(bitBtn, 3)
 UiKit.addStroke(bitBtn, 2.8, UiKit.Colors.Stroke)
 UiKit.applyPreset(bitBtn, UiKit.Gradients.Dark)
-UiKit.addPadding(bitBtn, 0, 10, 0, 10)
+UiKit.addPadding(bitBtn, 0, 10, 0, 8)
 UiKit.attachSpring(bitBtn)
 
 local bitLayout = Instance.new("UIListLayout")
 bitLayout.FillDirection = Enum.FillDirection.Horizontal
 bitLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 bitLayout.SortOrder = Enum.SortOrder.LayoutOrder
-bitLayout.Padding = UDim.new(0, 8)
+bitLayout.Padding = UDim.new(0, 7)
 bitLayout.Parent = bitBtn
 
-local bitDot = UiKit.makeFrame({
-	name = "BitDot",
-	size = UDim2.fromOffset(20, 20),
-	color = GameConfig.DRILL_BITS[1].color,
-	radius = 3,
-	strokeThickness = 2,
-	parent = bitBtn,
-})
-bitDot.LayoutOrder = 1
-local bitInnerDot = UiKit.makeFrame({
-	name = "BitCore",
-	size = UDim2.fromOffset(8, 8),
-	position = UDim2.fromScale(0.5, 0.5),
-	anchorPoint = Vector2.new(0.5, 0.5),
-	color = GameConfig.DRILL_BITS[1].accentColor,
-	radius = 2,
-	stroke = false,
-	parent = bitDot,
-})
+-- 3D ViewportFrame showing the actual equipped drill bit model
+local bitVp = Instance.new("ViewportFrame")
+bitVp.Name = "EquippedBitViewport"
+bitVp.Size = UDim2.fromOffset(38, 38)
+bitVp.BackgroundTransparency = 1
+bitVp.BorderSizePixel = 0
+bitVp.Ambient = Color3.fromRGB(215, 220, 232)
+bitVp.LightColor = Color3.fromRGB(255, 252, 242)
+bitVp.LightDirection = Vector3.new(-1, -1.2, -1)
+bitVp.LayoutOrder = 1
+bitVp.Parent = bitBtn
+
+local bitVpCam = Instance.new("Camera")
+bitVpCam.FieldOfView = 38
+bitVpCam.CFrame = CFrame.lookAt(Vector3.new(0, -0.35, 11.8), Vector3.new(0, -0.55, 0))
+bitVpCam.Parent = bitVp
+bitVp.CurrentCamera = bitVpCam
+
+local currentHudBitId: string? = nil
+local currentHudBitModel: Model? = nil
+local currentHudBitTilt = CFrame.Angles(math.rad(14), 0, math.rad(-18))
+
+local function setEquippedBitPreview(bitId: string)
+	if currentHudBitId == bitId and currentHudBitModel and currentHudBitModel.Parent then
+		return
+	end
+	currentHudBitId = bitId
+	for _, child in ipairs(bitVp:GetChildren()) do
+		if child:IsA("Model") or child:IsA("BasePart") then
+			child:Destroy()
+		end
+	end
+	currentHudBitModel = nil
+	local ok, bitModel = pcall(function()
+		return ModelFactory.buildDrillBitModel(bitId, CFrame.new(), {
+			previewMode = true,
+			includeVfx = false,
+		})
+	end)
+	if ok and bitModel then
+		bitModel.Parent = bitVp
+		bitModel:PivotTo(currentHudBitTilt)
+		local cf, sz = bitModel:GetBoundingBox()
+		local maxSpan = math.max(sz.X, sz.Y, sz.Z, 4)
+		local dist = (maxSpan * 0.5) / math.tan(math.rad(19)) * 1.20
+		bitVpCam.CFrame = CFrame.lookAt(Vector3.new(0, cf.Position.Y, dist), Vector3.new(0, cf.Position.Y, 0))
+		currentHudBitModel = bitModel
+	end
+end
+setEquippedBitPreview(GameConfig.DRILL_BITS[1].id)
 
 local bitLbl = Instance.new("TextLabel")
 bitLbl.Name = "BitName"
@@ -455,6 +511,69 @@ end
 local stopAutoScale = Instance.new("UIScale")
 stopAutoScale.Parent = stopAutoBtn
 
+-- Drill Area Floating "Touch / Click Screen to Dig" Indicator
+local digPrompt = Instance.new("Frame")
+digPrompt.Name = "DrillAreaDigPrompt"
+digPrompt.Size = UDim2.fromOffset(360, 52)
+digPrompt.Position = UDim2.new(0.5, 0, 1, -152)
+digPrompt.AnchorPoint = Vector2.new(0.5, 1)
+digPrompt.BackgroundTransparency = 1
+digPrompt.BorderSizePixel = 0
+digPrompt.Visible = false
+digPrompt.ZIndex = 14
+digPrompt.Parent = screenGui
+
+local digPromptScale = Instance.new("UIScale")
+digPromptScale.Scale = 1
+digPromptScale.Parent = digPrompt
+local digPromptBaseScale = 1
+
+local digPromptMain = UiKit.makeLabel({
+	name = "DigPromptTitle",
+	size = UDim2.new(1, 0, 0, 30),
+	position = UDim2.fromOffset(0, 0),
+	text = if UserInputService.TouchEnabled then "TAP SCREEN TO DIG!" else "CLICK SCREEN TO DIG!",
+	color = Color3.fromRGB(255, 232, 76),
+	fontFace = FontTheme.Heavy,
+	textSize = 24,
+	textStroke = true,
+	textStrokeThickness = 3.0,
+	parent = digPrompt,
+})
+digPromptMain.ZIndex = 15
+
+local digPromptSub = UiKit.makeLabel({
+	name = "DigPromptHint",
+	size = UDim2.new(1, 0, 0, 20),
+	position = UDim2.fromOffset(0, 30),
+	text = if UserInputService.TouchEnabled then "Touch anywhere to drop your drill" else "Click anywhere to drop your drill",
+	color = Color3.new(1, 1, 1),
+	fontFace = FontTheme.ExtraBold,
+	textSize = 13,
+	textStroke = true,
+	textStrokeThickness = 2.0,
+	parent = digPrompt,
+})
+digPromptSub.ZIndex = 15
+
+-- Mobile / Touch Run Toggle Button (shown on Touch devices; PC/Laptop uses Shift)
+local mobileRunBtn = UiKit.makeButton({
+	name = "MobileRunBtn",
+	size = UDim2.fromOffset(82, 44),
+	position = UDim2.new(1, -14, 1, -210),
+	anchorPoint = Vector2.new(1, 1),
+	text = "RUN",
+	gradient = UiKit.Gradients.Dark,
+	textSize = 15,
+	radius = 6,
+	strokeThickness = 2.8,
+	parent = screenGui,
+})
+mobileRunBtn.Visible = UserInputService.TouchEnabled
+mobileRunBtn.ZIndex = 12
+local mobileRunScale = Instance.new("UIScale")
+mobileRunScale.Parent = mobileRunBtn
+
 -- Responsive HUD Scaling & Safe-Area Positioning (Phones, Tablets, Laptops & Desktops)
 local quickNavScale = Instance.new("UIScale")
 quickNavScale.Parent = quickNav
@@ -494,14 +613,18 @@ UiKit.bindResponsive(screenGui, function(vp: Vector2)
 	local navBottomY = topNavY + math.floor(56 * qScale)
 	toastHolder.Position = UDim2.new(0.5, 0, 0, navBottomY + 8)
 
-	-- 3. Left SideRail (2x3 icon grid): compact on phones, stays clear of thumbstick & bottom stats
-	local sScale = math.clamp(math.min(hudScale, (vp.Y * 0.48) / 244, (vp.X * 0.34) / 158), 0.50, 1.05)
+	-- 3. Left SideRail (2x3 icon grid): bigger & punchier on laptops/tablets, stays clear on phones
+	local sScale = math.clamp(math.min(hudScale * 1.12, (vp.Y * 0.54) / 276, (vp.X * 0.36) / 180), 0.50, 1.18)
 	sideRailScale.Scale = sScale
 	local sideYFrac = if isPhoneTouch or minDim <= 460 then 0.43 else 0.48
 	sideRail.Position = UDim2.new(0, edgePad, sideYFrac, 0)
 
-	-- 4. Currency StatStack: top-right on touch phones (avoids virtual thumbstick), bottom-left on tablets/laptops
-	local stScale = math.clamp(math.min(hudScale, (vp.X * 0.42) / 240), 0.56, 1.08)
+	-- 3b. Right-edge Admin Tile (Developers/Admins only)
+	adminRailScale.Scale = sScale
+	adminRail.Position = UDim2.new(1, -edgePad, sideYFrac, 0)
+
+	-- 4. Currency StatStack: bigger cash/power stack; top-right on phones, bottom-left on tablets/laptops
+	local stScale = math.clamp(math.min(hudScale * 1.10, (vp.X * 0.44) / 260), 0.54, 1.18)
 	statStackScale.Scale = stScale
 	if isPhoneTouch then
 		statStack.AnchorPoint = Vector2.new(1, 0)
@@ -515,38 +638,38 @@ UiKit.bindResponsive(screenGui, function(vp: Vector2)
 		statLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
 	end
 
-	-- 5. BottomTray & TrainBar stacked dynamically right above the scaled Hotbar
-	local hotbarH = math.floor(74 * hotbarScale)
-	local tScale = math.clamp(math.min(hudScale, (vp.X * (if isPortrait then 0.94 else 0.60)) / 360), 0.54, 1.05)
+	-- 5. BottomTray & TrainBar stacked dynamically right above the bigger scaled Hotbar
+	local hotbarH = math.floor(88 * hotbarScale)
+	local tScale = math.clamp(math.min(hudScale * 1.05, (vp.X * (if isPortrait then 0.94 else 0.60)) / 360), 0.54, 1.10)
 	bottomTrayScale.Scale = tScale
 	local trayBottomY = bottomPad + hotbarH + 8
 	bottomTray.Position = UDim2.new(0.5, 0, 1, -trayBottomY)
 
 	local trScale = math.clamp(math.min(hudScale, (vp.X * (if isPortrait then 0.95 else 0.72)) / 360), 0.50, 1.05)
 	trainBarScale.Scale = trScale
-	local trainBottomY = trayBottomY + math.floor(44 * tScale) + 8
+	local trainBottomY = trayBottomY + math.floor(46 * tScale) + 8
 	trainBar.Position = UDim2.new(0.5, 0, 1, -trainBottomY)
 
-	-- Keep the right corner clear of the centered hotbar and touch controls.
-	local seasonalScale = math.clamp(hudScale, 0.72, 1)
-	local hotbarWidth = 436 * hotbarScale
+	-- Keep the right corner clear of the centered hotbar and touch controls (enlarged Season & Buffs!)
+	local seasonalScale = math.clamp(hudScale * 1.38, 0.88, 1.48)
+	local hotbarWidth = 520 * hotbarScale
 	local rightGutter = (vp.X - hotbarWidth) / 2
 	local overHud = rightGutter < 36 * seasonalScale + edgePad + 8
 	local seasonInset = if overHud then trainBottomY + math.floor(42 * trScale) + 10 else bottomPad + 5
 	if UserInputService.TouchEnabled then
-		seasonInset = math.max(seasonInset, 142)
+		seasonInset = math.max(seasonInset, 146)
 	end
 	seasonalHud.setLayout(edgePad + 4, seasonInset, seasonalScale)
 
 	-- Active HUD Buffs (Set Bonus, etc.) sit in the bottom-right alongside the Season badge
-	local buffScale = math.clamp(hudScale, 0.66, 1.0)
+	local buffScale = math.clamp(hudScale * 1.14, 0.72, 1.22)
 	buffStackScale.Scale = buffScale
 	local seasonBtnPx = math.ceil(36 * seasonalScale)
-	local fitsBesideSeason = (not overHud) and (rightGutter >= seasonBtnPx + edgePad + 16 + math.ceil(215 * buffScale))
+	local fitsBesideSeason = (not overHud) and (rightGutter >= seasonBtnPx + edgePad + 18 + math.ceil(260 * buffScale))
 	if fitsBesideSeason then
-		buffStack.Position = UDim2.new(1, -(edgePad + 4 + seasonBtnPx + 10), 1, -(seasonInset + math.floor(6 * seasonalScale)))
+		buffStack.Position = UDim2.new(1, -(edgePad + 4 + seasonBtnPx + 12), 1, -(seasonInset + math.floor(8 * seasonalScale)))
 	else
-		buffStack.Position = UDim2.new(1, -(edgePad + 4), 1, -(seasonInset + seasonBtnPx + 6))
+		buffStack.Position = UDim2.new(1, -(edgePad + 4), 1, -(seasonInset + seasonBtnPx + 8))
 	end
 
 	-- Stop Auto-Drill button: bottom-center on normal screens, top-right on ultra-short landscape phones
@@ -558,6 +681,19 @@ UiKit.bindResponsive(screenGui, function(vp: Vector2)
 		stopAutoBtn.AnchorPoint = Vector2.new(0.5, 1)
 		stopAutoBtn.Position = UDim2.new(0.5, 0, 1, -(bottomPad + 10))
 	end
+
+	-- Drill Area Dig Prompt: stacked cleanly right above BottomTray
+	digPromptBaseScale = math.clamp(math.min(hudScale, (vp.X * 0.92) / 360), 0.62, 1.08)
+	digPromptScale.Scale = digPromptBaseScale
+	digPrompt.Position = UDim2.new(0.5, 0, 1, -(trayBottomY + math.floor(46 * tScale) + 14))
+
+	-- Mobile Run button: right side above Season / Buffs, completely clear of Jump & Hotbar
+	local runScale = math.clamp(hudScale, 0.76, 1.08)
+	mobileRunScale.Scale = runScale
+	local runBottomY = if fitsBesideSeason
+		then (seasonInset + seasonBtnPx + 14)
+		else (seasonInset + seasonBtnPx + math.ceil(36 * buffScale) + 14)
+	mobileRunBtn.Position = UDim2.new(1, -(edgePad + 4), 1, -runBottomY)
 end)
 
 local clientState: { [string]: any } = {
@@ -579,7 +715,54 @@ DrillVFXController.start(function()
 	return isDrilling
 end)
 local lastDrillFinishedAt = 0
-local wasOnStrip = false
+local isInDrillArea = false
+local isMovementLocked = false
+local shiftHeld = false
+local mobileRunOn = false
+local WALK_SPEED = 16
+local RUN_SPEED = 28
+local BASE_FOV = 70
+local RUN_FOV = 78
+
+local function applySprintState()
+	if isMovementLocked or isDrilling or clientState.isTraining == true then
+		return
+	end
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.WalkSpeed = if (shiftHeld or mobileRunOn) then RUN_SPEED else WALK_SPEED
+	end
+end
+
+local function refreshMobileRunBtnVisual()
+	mobileRunBtn.Text = if mobileRunOn then "RUN ON" else "RUN"
+	UiKit.applyPreset(mobileRunBtn, if mobileRunOn then UiKit.Gradients.Green else UiKit.Gradients.Dark)
+	local lip = mobileRunBtn:FindFirstChild("BottomLip")
+	if lip and lip:IsA("Frame") then
+		lip.BackgroundColor3 = if mobileRunOn then UiKit.Gradients.Green.lip else UiKit.Gradients.Dark.lip
+	end
+	local stroke = mobileRunBtn:FindFirstChildOfClass("UIStroke")
+	if stroke then
+		stroke.Color = if mobileRunOn then Color3.new(1, 1, 1) else UiKit.Colors.Stroke
+		stroke.Thickness = if mobileRunOn then 3.2 else 2.8
+	end
+end
+
+mobileRunBtn.Activated:Connect(function()
+	mobileRunOn = not mobileRunOn
+	playUiSfx("rbxassetid://9126029394", 0.34, if mobileRunOn then 1.18 else 0.92)
+	refreshMobileRunBtnVisual()
+	applySprintState()
+end)
+
+player.CharacterAdded:Connect(function(char: Model)
+	local hum = char:WaitForChild("Humanoid", 5) :: Humanoid?
+	if hum then
+		task.defer(applySprintState)
+	end
+end)
+
 local modalCtrl: any = nil
 local hotbarCtrl: any = nil
 local isModalOpen = false
@@ -591,11 +774,14 @@ local rebirthBadgeLbl: TextLabel? = nil
 
 local function syncHudVisibility()
 	local showHud = not isModalOpen and not isOfflineModalOpen and not isDrilling
+	local isDevOrAdmin = (clientState.isAdmin == true) or (clientState.canStartSeason == true)
 	quickNav.Visible = showHud
 	sideRail.Visible = showHud
+	adminRail.Visible = showHud and isDevOrAdmin
 	statStack.Visible = showHud
 	buffStack.Visible = showHud
 	bottomTray.Visible = showHud
+	mobileRunBtn.Visible = UserInputService.TouchEnabled and showHud
 	if hotbarCtrl then
 		hotbarCtrl.setVisible(showHud)
 	end
@@ -605,6 +791,7 @@ local function syncHudVisibility()
 		and clientState.profile.passes.AutoDrill == true
 		and clientState.profile.autoDrill == true
 	stopAutoBtn.Visible = isAutoOn and isDrilling and not isModalOpen and not isOfflineModalOpen
+	digPrompt.Visible = showHud and isInDrillArea and (clientState.profile ~= nil) and not isAutoOn
 end
 
 local function isAnyWindowOpen(): boolean
@@ -785,8 +972,7 @@ local function updateHud()
 
 	local bitDef = GameConfig.BitsById[profile.equippedBitId] or GameConfig.DRILL_BITS[1]
 	bitLbl.Text = bitDef.name
-	bitDot.BackgroundColor3 = bitDef.color
-	bitInnerDot.BackgroundColor3 = bitDef.accentColor
+	setEquippedBitPreview(bitDef.id)
 	if bitDef.infinite then
 		bitQtyLbl.Text = "Inf"
 		bitQtyLbl.TextColor3 = UiKit.Colors.TextMuted
@@ -819,6 +1005,7 @@ local function updateHud()
 	stopAutoBtn.Visible = isAutoActive and isDrilling and not isModalOpen and not isOfflineModalOpen
 
 	trainBar.Visible = (not isAnyWindowOpen()) and (clientState.isTraining == true)
+	adminRail.Visible = (not isAnyWindowOpen()) and ((clientState.isAdmin == true) or (clientState.canStartSeason == true))
 	if clientState.isTraining then
 		local activeTier = profile.equippedRigTier or profile.rigTier or 1
 		local rigDef = GameConfig.RigsByTier[activeTier] or GameConfig.RIG_TIERS[1]
@@ -868,11 +1055,10 @@ local function triggerDrillFlow(autoMode: boolean)
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 
-	local savedWalkSpeed: number? = nil
 	local savedJumpPower: number? = nil
 	local savedJumpHeight: number? = nil
 	if not autoMode and hum then
-		savedWalkSpeed = hum.WalkSpeed
+		isMovementLocked = true
 		savedJumpPower = hum.JumpPower
 		savedJumpHeight = hum.JumpHeight
 		hum.WalkSpeed = 0
@@ -883,14 +1069,15 @@ local function triggerDrillFlow(autoMode: boolean)
 	local postDrillToast: string? = nil
 
 	local function restoreMovement()
-		if hum and hum.Parent and savedWalkSpeed ~= nil then
-			hum.WalkSpeed = savedWalkSpeed
+		isMovementLocked = false
+		if hum and hum.Parent and savedJumpPower ~= nil then
 			hum.JumpPower = savedJumpPower :: number
 			hum.JumpHeight = savedJumpHeight :: number
 		end
 		CutawayDirector.restoreCamera()
 		lastDrillFinishedAt = os.clock()
 		isDrilling = false
+		applySprintState()
 		cliffRig.setBusy(false)
 		syncHudVisibility()
 		if postDrillToast then
@@ -1220,10 +1407,16 @@ fuseTile.Activated:Connect(function()
 	end
 end)
 
+adminTile.Activated:Connect(function()
+	if clientState.profile and (clientState.isAdmin == true or clientState.canStartSeason == true) then
+		modalCtrl.open("Admin", clientState)
+	end
+end)
+
 -- Auto-Drill toggle in BottomTray
 autoBtn = UiKit.makeButton({
 	name = "AutoDrillBtn",
-	size = UDim2.fromOffset(112, 42),
+	size = UDim2.fromOffset(112, 46),
 	text = "Auto [Lock]",
 	color = UiKit.Colors.Purple,
 	textSize = 14,
@@ -1549,7 +1742,7 @@ task.spawn(function()
 	end
 end)
 
--- Cross past 2nd white line onto Grass surface to auto-trigger drill (edge-triggered so player must step back across to re-launch)
+-- Track Drill Area presence (shows "TAP / CLICK SCREEN TO DIG!" — no jumping needed to dig again!)
 RunService.Heartbeat:Connect(function()
 	local world = Workspace:FindFirstChild("DropADrillWorld")
 	local site = world and world:FindFirstChild("SharedDrillSite")
@@ -1565,17 +1758,74 @@ RunService.Heartbeat:Connect(function()
 		local minZ = whiteFront.Position.Z + whiteFront.Size.Z * 0.5
 		local maxZ = surfacePart.Position.Z + surfacePart.Size.Z * 0.5
 		local topY = surfacePart.Position.Y + surfacePart.Size.Y * 0.5
-		if pos.Z > minZ and pos.Z <= maxZ and math.abs(pos.X - surfacePart.Position.X) <= surfacePart.Size.X * 0.5 and math.abs(pos.Y - topY) <= 10 then
+		if pos.Z > minZ and pos.Z <= maxZ and math.abs(pos.X - surfacePart.Position.X) <= surfacePart.Size.X * 0.5 and math.abs(pos.Y - topY) <= 14 then
 			onLaunchZone = true
 		end
 	end
 
-	if onLaunchZone and not wasOnStrip and not isAnyWindowOpen() and clientState.profile ~= nil and (os.clock() - lastDrillFinishedAt) > 0.45 then
-		wasOnStrip = true
-		task.spawn(triggerDrillFlow, false)
-	elseif not isDrilling then
-		wasOnStrip = onLaunchZone
+	isInDrillArea = onLaunchZone
+	local isAutoOn = clientState.profile ~= nil
+		and clientState.profile.passes.AutoDrill == true
+		and clientState.profile.autoDrill == true
+	local shouldShowDig = onLaunchZone and not isAnyWindowOpen() and clientState.profile ~= nil and not isAutoOn
+	if digPrompt.Visible ~= shouldShowDig then
+		digPrompt.Visible = shouldShowDig
 	end
+end)
+
+-- PC/Laptop Shift-to-Run + Click/Tap Screen to Dig in Drill Area
+local digTouchStartPos: Vector3? = nil
+local digTouchObj: InputObject? = nil
+
+UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+	-- PC / Laptop Sprint (hold LeftShift or RightShift)
+	if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
+		if not gameProcessed then
+			shiftHeld = true
+			applySprintState()
+		end
+		return
+	end
+
+	if gameProcessed or not isInDrillArea or isAnyWindowOpen() or clientState.profile == nil then
+		return
+	end
+	if (os.clock() - lastDrillFinishedAt) <= 0.45 then
+		return
+	end
+
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		task.spawn(triggerDrillFlow, false)
+	elseif input.UserInputType == Enum.UserInputType.Touch then
+		digTouchStartPos = input.Position
+		digTouchObj = input
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input: InputObject, _gameProcessed: boolean)
+	if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
+		shiftHeld = false
+		applySprintState()
+		return
+	end
+
+	if input.UserInputType == Enum.UserInputType.Touch and input == digTouchObj and digTouchStartPos then
+		local moved = (input.Position - digTouchStartPos).Magnitude
+		digTouchStartPos = nil
+		digTouchObj = nil
+		if moved <= 24 and isInDrillArea and not isAnyWindowOpen() and clientState.profile ~= nil and (os.clock() - lastDrillFinishedAt) > 0.45 then
+			task.spawn(triggerDrillFlow, false)
+		end
+	end
+end)
+
+UserInputService.WindowFocusReleased:Connect(function()
+	if shiftHeld then
+		shiftHeld = false
+		applySprintState()
+	end
+	digTouchStartPos = nil
+	digTouchObj = nil
 end)
 
 -- Gently spin & hover the 3 showcase drill bits at the BitShopStall and high-tier Quarry boulder crowns when nearby
@@ -1695,6 +1945,29 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 	local now = os.clock()
 	showcaseElapsed += dt
+
+	-- Spin equipped 3D drill bit model inside BottomTray HUD
+	if currentHudBitModel and currentHudBitModel.Parent and bottomTray.Visible then
+		currentHudBitModel:PivotTo(CFrame.Angles(0, showcaseElapsed * 1.4, 0) * currentHudBitTilt)
+	end
+
+	-- Gentle pulse on Drill Area "TAP / CLICK SCREEN TO DIG!" prompt
+	if digPrompt.Visible then
+		digPromptScale.Scale = digPromptBaseScale * (1 + math.sin(showcaseElapsed * 5.2) * 0.05)
+	end
+
+	-- Smooth sprint FOV feedback (only when free-roaming, never during plunges/cutscenes)
+	if not isDrilling and not isMovementLocked then
+		local cam = Workspace.CurrentCamera
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if cam and cam.CameraType == Enum.CameraType.Custom and hum then
+			local isActivelyRunning = (shiftHeld or mobileRunOn) and hum.MoveDirection.Magnitude > 0.08 and not clientState.isTraining
+			local targetFov = if isActivelyRunning then RUN_FOV else BASE_FOV
+			if math.abs(cam.FieldOfView - targetFov) > 0.05 then
+				cam.FieldOfView = cam.FieldOfView + (targetFov - cam.FieldOfView) * math.min(1, dt * 10)
+			end
+		end
+	end
 
 	if cachedBitShop == nil or cachedBitShop.Parent == nil then
 		if now >= nextBitShopSearchAt then

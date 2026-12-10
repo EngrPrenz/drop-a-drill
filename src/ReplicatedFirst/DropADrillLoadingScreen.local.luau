@@ -377,70 +377,6 @@ createCloudCluster(0.89, 0.91, 1.10, 2.1)
 createCloudCluster(0.06, 0.17, 0.72, 1.3)
 createCloudCluster(0.93, 0.21, 0.68, 3.6)
 
--- Floating Classic Colorful Roblox Mini Stud Bricks in outer margins
-local brickDefs = {
-	{ x = 0.065, y = 0.30, size = 48, rot = -16, top = Color3.fromRGB(255, 92, 92), bot = Color3.fromRGB(224, 24, 38), phase = 0.4 },
-	{ x = 0.125, y = 0.45, size = 38, rot = 14, top = Color3.fromRGB(255, 232, 68), bot = Color3.fromRGB(245, 162, 10), phase = 1.1 },
-	{ x = 0.055, y = 0.60, size = 54, rot = -10, top = Color3.fromRGB(118, 255, 72), bot = Color3.fromRGB(24, 188, 34), phase = 2.0 },
-	{ x = 0.135, y = 0.74, size = 42, rot = 18, top = Color3.fromRGB(108, 235, 255), bot = Color3.fromRGB(14, 146, 245), phase = 2.9 },
-	{ x = 0.085, y = 0.10, size = 34, rot = 22, top = Color3.fromRGB(204, 114, 255), bot = Color3.fromRGB(122, 34, 230), phase = 3.7 },
-	{ x = 0.155, y = 0.21, size = 32, rot = -24, top = Color3.fromRGB(255, 168, 52), bot = Color3.fromRGB(235, 92, 12), phase = 4.4 },
-
-	{ x = 0.935, y = 0.32, size = 50, rot = 15, top = Color3.fromRGB(255, 232, 68), bot = Color3.fromRGB(245, 162, 10), phase = 0.8 },
-	{ x = 0.875, y = 0.47, size = 40, rot = -18, top = Color3.fromRGB(255, 104, 212), bot = Color3.fromRGB(214, 24, 148), phase = 1.7 },
-	{ x = 0.945, y = 0.62, size = 52, rot = 11, top = Color3.fromRGB(108, 235, 255), bot = Color3.fromRGB(14, 146, 245), phase = 2.6 },
-	{ x = 0.865, y = 0.75, size = 42, rot = -14, top = Color3.fromRGB(255, 92, 92), bot = Color3.fromRGB(224, 24, 38), phase = 3.5 },
-	{ x = 0.805, y = 0.12, size = 36, rot = -20, top = Color3.fromRGB(118, 255, 72), bot = Color3.fromRGB(24, 188, 34), phase = 4.2 },
-	{ x = 0.845, y = 0.24, size = 32, rot = 24, top = Color3.fromRGB(204, 114, 255), bot = Color3.fromRGB(122, 34, 230), phase = 5.0 },
-}
-
-for idx, bd in ipairs(brickDefs) do
-	local brick = Instance.new("Frame")
-	brick.Name = "StudBrick" .. tostring(idx)
-	brick.Size = UDim2.fromOffset(bd.size, bd.size)
-	brick.Position = UDim2.fromScale(bd.x, bd.y)
-	brick.AnchorPoint = Vector2.new(0.5, 0.5)
-	brick.Rotation = bd.rot
-	brick.BackgroundColor3 = Color3.new(1, 1, 1)
-	brick.BorderSizePixel = 0
-	brick.ZIndex = 6
-	brick.Parent = backdrop
-	addCorner(brick, 0, 7)
-	addStroke(brick, 3, Color3.new(0, 0, 0), 0.08)
-
-	local bGrad = Instance.new("UIGradient")
-	bGrad.Rotation = 90
-	bGrad.Color = ColorSequence.new(bd.top, bd.bot)
-	bGrad.Parent = brick
-
-	-- Mini 2x2 embossed stud dots
-	for r = 0, 1 do
-		for c = 0, 1 do
-			local dot = Instance.new("Frame")
-			dot.Size = UDim2.fromScale(0.28, 0.28)
-			dot.Position = UDim2.fromScale(0.29 + c * 0.42, 0.29 + r * 0.42)
-			dot.AnchorPoint = Vector2.new(0.5, 0.5)
-			dot.BackgroundColor3 = Color3.new(1, 1, 1)
-			dot.BackgroundTransparency = 0.62
-			dot.BorderSizePixel = 0
-			dot.ZIndex = 7
-			dot.Parent = brick
-			addCorner(dot, 1, 0)
-			addStroke(dot, 1.5, Color3.new(0, 0, 0), 0.72)
-		end
-	end
-
-	table.insert(bobItems, {
-		frame = brick,
-		basePos = brick.Position,
-		baseRot = bd.rot,
-		ampY = 10,
-		ampRot = 7,
-		speed = 1.35 + (idx % 3) * 0.22,
-		phase = bd.phase,
-	})
-end
-
 -- ============================================================================
 -- 2. RESPONSIVE CENTER STAGE (UIScale)
 -- ============================================================================
@@ -496,12 +432,12 @@ bindCameraViewport()
 local camChangedConn = Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindCameraViewport)
 
 -- ============================================================================
--- 3. HERO 3D CLASSIC STUD DRILL MEDALLION (ViewportFrame)
+-- 3. HERO LOGO GROUP & 3D DRILL MEDALLION (Embedded inside the "O" of DROP!)
 -- ============================================================================
 local heroGroup = Instance.new("Frame")
 heroGroup.Name = "HeroLogoGroup"
-heroGroup.Size = UDim2.fromOffset(920, 480)
-heroGroup.Position = UDim2.fromOffset(540, 240)
+heroGroup.Size = UDim2.fromOffset(960, 480)
+heroGroup.Position = UDim2.fromOffset(540, 232)
 heroGroup.AnchorPoint = Vector2.new(0.5, 0.5)
 heroGroup.BackgroundTransparency = 1
 heroGroup.ClipsDescendants = false
@@ -512,30 +448,60 @@ local heroScale = Instance.new("UIScale")
 heroScale.Scale = 1
 heroScale.Parent = heroGroup
 
+-- Scaled Title Lockup container (1.48x UIScale bypasses Roblox's 100px TextSize cap for giant chunky lettering!)
+local titleLockup = Instance.new("Frame")
+titleLockup.Name = "TitleLockup"
+titleLockup.Size = UDim2.fromOffset(640, 240)
+titleLockup.Position = UDim2.fromOffset(480, 212)
+titleLockup.AnchorPoint = Vector2.new(0.5, 0.5)
+titleLockup.BackgroundTransparency = 1
+titleLockup.ClipsDescendants = false
+titleLockup.ZIndex = 18
+titleLockup.Parent = heroGroup
+
+local titleLockupScale = Instance.new("UIScale")
+titleLockupScale.Scale = 1.48
+titleLockupScale.Parent = titleLockup
+
+-- Container for the Drill-Logo "O" inside "DROP" (positioned automatically by layoutWordRow)
+local drillOContainer = Instance.new("Frame")
+drillOContainer.Name = "Char_O_DrillLogo"
+drillOContainer.Size = UDim2.fromOffset(98, 98)
+drillOContainer.Position = UDim2.fromOffset(320, 64)
+drillOContainer.AnchorPoint = Vector2.new(0.5, 0.5)
+drillOContainer.BackgroundTransparency = 1
+drillOContainer.ClipsDescendants = false
+drillOContainer.ZIndex = 24
+drillOContainer.Parent = titleLockup
+
+local drillOScale = Instance.new("UIScale")
+drillOScale.Scale = 0.01
+drillOScale.Parent = drillOContainer
+
 local medallionLip = Instance.new("Frame")
 medallionLip.Name = "MedallionLip"
-medallionLip.Size = UDim2.fromOffset(172, 172)
-medallionLip.Position = UDim2.fromOffset(460, 90)
+medallionLip.Size = UDim2.fromOffset(94, 94)
+medallionLip.Position = UDim2.new(0.5, 3, 0.5, 5)
 medallionLip.AnchorPoint = Vector2.new(0.5, 0.5)
 medallionLip.BackgroundColor3 = Color3.fromRGB(168, 84, 0)
 medallionLip.BorderSizePixel = 0
-medallionLip.ZIndex = 12
-medallionLip.Parent = heroGroup
+medallionLip.ZIndex = 24
+medallionLip.Parent = drillOContainer
 addCorner(medallionLip, 1, 0)
-addStroke(medallionLip, 4.5, Color3.new(0, 0, 0))
+addStroke(medallionLip, 4.4, TEXT_STROKE_INK)
 
 local medallion = Instance.new("Frame")
 medallion.Name = "Medallion"
-medallion.Size = UDim2.fromOffset(172, 172)
-medallion.Position = UDim2.fromOffset(460, 82)
+medallion.Size = UDim2.fromOffset(94, 94)
+medallion.Position = UDim2.fromScale(0.5, 0.5)
 medallion.AnchorPoint = Vector2.new(0.5, 0.5)
 medallion.BackgroundColor3 = Color3.new(1, 1, 1)
 medallion.BorderSizePixel = 0
 medallion.ClipsDescendants = true
-medallion.ZIndex = 13
-medallion.Parent = heroGroup
+medallion.ZIndex = 25
+medallion.Parent = drillOContainer
 addCorner(medallion, 1, 0)
-addStroke(medallion, 4.5, Color3.new(0, 0, 0))
+addStroke(medallion, 4.4, TEXT_STROKE_INK)
 
 local medGrad = Instance.new("UIGradient")
 medGrad.Rotation = 90
@@ -552,57 +518,57 @@ medStud.BackgroundTransparency = 1
 medStud.Image = STUD_TEXTURE_ID
 medStud.ImageTransparency = 0.78
 medStud.ScaleType = Enum.ScaleType.Tile
-medStud.TileSize = UDim2.fromOffset(46, 46)
-medStud.ZIndex = 14
+medStud.TileSize = UDim2.fromOffset(30, 30)
+medStud.ZIndex = 26
 medStud.Parent = medallion
 
 local medGloss = Instance.new("Frame")
-medGloss.Size = UDim2.fromScale(0.78, 0.42)
+medGloss.Size = UDim2.fromScale(0.76, 0.40)
 medGloss.Position = UDim2.fromScale(0.5, 0.10)
 medGloss.AnchorPoint = Vector2.new(0.5, 0)
 medGloss.BackgroundColor3 = Color3.new(1, 1, 1)
 medGloss.BackgroundTransparency = 0.65
 medGloss.BorderSizePixel = 0
-medGloss.ZIndex = 14
+medGloss.ZIndex = 26
 medGloss.Parent = medallion
 addCorner(medGloss, 1, 0)
 
--- Orbiting Ring of Sparkle Dots around Medallion
+-- Orbiting Ring of Sparkle Dots around the Drill-O Medallion
 local medallionRing = Instance.new("Frame")
 medallionRing.Name = "MedallionRing"
-medallionRing.Size = UDim2.fromOffset(202, 202)
-medallionRing.Position = UDim2.fromOffset(460, 82)
+medallionRing.Size = UDim2.fromOffset(112, 112)
+medallionRing.Position = UDim2.fromScale(0.5, 0.5)
 medallionRing.AnchorPoint = Vector2.new(0.5, 0.5)
 medallionRing.BackgroundTransparency = 1
-medallionRing.ZIndex = 13
-medallionRing.Parent = heroGroup
+medallionRing.ZIndex = 25
+medallionRing.Parent = drillOContainer
 
 for i = 1, 8 do
 	local ang = (i - 1) * (math.pi * 2 / 8)
 	local dot = Instance.new("Frame")
-	dot.Size = UDim2.fromOffset(if i % 2 == 0 then 12 else 9, if i % 2 == 0 then 12 else 9)
+	dot.Size = UDim2.fromOffset(if i % 2 == 0 then 8 else 6, if i % 2 == 0 then 8 else 6)
 	dot.Position = UDim2.fromScale(0.5 + math.cos(ang) * 0.48, 0.5 + math.sin(ang) * 0.48)
 	dot.AnchorPoint = Vector2.new(0.5, 0.5)
 	dot.BackgroundColor3 = if i % 2 == 0 then Color3.fromRGB(255, 245, 92) else Color3.fromRGB(118, 245, 255)
 	dot.BorderSizePixel = 0
-	dot.ZIndex = 13
+	dot.ZIndex = 25
 	dot.Parent = medallionRing
 	addCorner(dot, 1, 0)
-	addStroke(dot, 2, Color3.new(0, 0, 0))
+	addStroke(dot, 1.5, Color3.new(0, 0, 0))
 end
 
--- ViewportFrame with Procedural Classic Stud Drill
+-- ViewportFrame with Procedural Classic Stud Drill inside the "O"
 local drillViewport = Instance.new("ViewportFrame")
 drillViewport.Name = "DrillViewport"
-drillViewport.Size = UDim2.fromOffset(206, 206)
-drillViewport.Position = UDim2.fromOffset(460, 80)
+drillViewport.Size = UDim2.fromOffset(114, 114)
+drillViewport.Position = UDim2.fromScale(0.5, 0.5)
 drillViewport.AnchorPoint = Vector2.new(0.5, 0.5)
 drillViewport.BackgroundTransparency = 1
 drillViewport.LightColor = Color3.fromRGB(255, 250, 232)
 drillViewport.Ambient = Color3.fromRGB(170, 205, 248)
 drillViewport.LightDirection = Vector3.new(-0.65, -1, -0.55)
-drillViewport.ZIndex = 16
-drillViewport.Parent = heroGroup
+drillViewport.ZIndex = 28
+drillViewport.Parent = drillOContainer
 
 local worldModel = Instance.new("WorldModel")
 worldModel.Parent = drillViewport
@@ -745,21 +711,21 @@ type LetterSpec = {
 }
 
 local row1Specs: { LetterSpec } = {
-	{ char = "D", w = 86, h = 98, textSize = 86, rot = -7, topCol = Color3.fromRGB(255, 136, 146), midCol = Color3.fromRGB(255, 52, 68), botCol = Color3.fromRGB(214, 16, 32), lipCol = Color3.fromRGB(122, 9, 18), advance = 74, yOffset = 2, glint = true },
-	{ char = "R", w = 84, h = 98, textSize = 86, rot = 4, topCol = Color3.fromRGB(255, 206, 84), midCol = Color3.fromRGB(255, 134, 18), botCol = Color3.fromRGB(224, 82, 0), lipCol = Color3.fromRGB(132, 42, 0), advance = 72, yOffset = -3, glint = false },
-	{ char = "O", w = 88, h = 98, textSize = 86, rot = -11, topCol = Color3.fromRGB(255, 248, 118), midCol = Color3.fromRGB(255, 206, 20), botCol = Color3.fromRGB(242, 148, 0), lipCol = Color3.fromRGB(142, 86, 0), advance = 76, yOffset = 3, glint = true },
-	{ char = "P", w = 82, h = 98, textSize = 86, rot = 5, topCol = Color3.fromRGB(152, 255, 98), midCol = Color3.fromRGB(58, 224, 48), botCol = Color3.fromRGB(18, 174, 34), lipCol = Color3.fromRGB(10, 102, 20), advance = 72, yOffset = -2, glint = true },
-	{ char = " ", w = 28, h = 98, textSize = 86, rot = 0, topCol = Color3.new(1, 1, 1), midCol = Color3.new(1, 1, 1), botCol = Color3.new(1, 1, 1), lipCol = Color3.new(0, 0, 0), advance = 26, yOffset = 0, glint = false },
-	{ char = "A", w = 88, h = 98, textSize = 86, rot = -8, topCol = Color3.fromRGB(128, 246, 255), midCol = Color3.fromRGB(28, 184, 255), botCol = Color3.fromRGB(0, 128, 242), lipCol = Color3.fromRGB(0, 68, 146), advance = 76, yOffset = 1, glint = true },
+	{ char = "D", w = 88, h = 98, textSize = 90, rot = -7, topCol = Color3.fromRGB(255, 136, 146), midCol = Color3.fromRGB(255, 52, 68), botCol = Color3.fromRGB(214, 16, 32), lipCol = Color3.fromRGB(122, 9, 18), advance = 74, yOffset = 2, glint = true },
+	{ char = "R", w = 86, h = 98, textSize = 90, rot = 4, topCol = Color3.fromRGB(255, 206, 84), midCol = Color3.fromRGB(255, 134, 18), botCol = Color3.fromRGB(224, 82, 0), lipCol = Color3.fromRGB(132, 42, 0), advance = 72, yOffset = -3, glint = false },
+	{ char = "O_DRILL", w = 98, h = 98, textSize = 90, rot = 0, topCol = Color3.fromRGB(255, 248, 118), midCol = Color3.fromRGB(255, 206, 20), botCol = Color3.fromRGB(242, 148, 0), lipCol = Color3.fromRGB(142, 86, 0), advance = 98, yOffset = 0, glint = false },
+	{ char = "P", w = 84, h = 98, textSize = 90, rot = 5, topCol = Color3.fromRGB(152, 255, 98), midCol = Color3.fromRGB(58, 224, 48), botCol = Color3.fromRGB(18, 174, 34), lipCol = Color3.fromRGB(10, 102, 20), advance = 72, yOffset = -2, glint = true },
+	{ char = " ", w = 28, h = 98, textSize = 90, rot = 0, topCol = Color3.new(1, 1, 1), midCol = Color3.new(1, 1, 1), botCol = Color3.new(1, 1, 1), lipCol = Color3.new(0, 0, 0), advance = 26, yOffset = 0, glint = false },
+	{ char = "A", w = 88, h = 98, textSize = 90, rot = -8, topCol = Color3.fromRGB(128, 246, 255), midCol = Color3.fromRGB(28, 184, 255), botCol = Color3.fromRGB(0, 128, 242), lipCol = Color3.fromRGB(0, 68, 146), advance = 76, yOffset = 1, glint = true },
 }
 
 local row2Specs: { LetterSpec } = {
-	{ char = "D", w = 110, h = 124, textSize = 112, rot = -5, topCol = Color3.fromRGB(122, 186, 255), midCol = Color3.fromRGB(46, 122, 255), botCol = Color3.fromRGB(22, 74, 232), lipCol = Color3.fromRGB(11, 38, 138), advance = 92, yOffset = 2, glint = true },
-	{ char = "R", w = 108, h = 124, textSize = 112, rot = 4, topCol = Color3.fromRGB(216, 142, 255), midCol = Color3.fromRGB(156, 68, 255), botCol = Color3.fromRGB(112, 32, 222), lipCol = Color3.fromRGB(60, 14, 132), advance = 92, yOffset = -3, glint = false },
-	{ char = "I", w = 68, h = 124, textSize = 112, rot = -4, topCol = Color3.fromRGB(255, 142, 238), midCol = Color3.fromRGB(255, 58, 194), botCol = Color3.fromRGB(212, 22, 146), lipCol = Color3.fromRGB(122, 10, 84), advance = 58, yOffset = 2, glint = true },
-	{ char = "L", w = 98, h = 124, textSize = 112, rot = 5, topCol = Color3.fromRGB(255, 134, 96), midCol = Color3.fromRGB(255, 62, 42), botCol = Color3.fromRGB(224, 22, 22), lipCol = Color3.fromRGB(132, 10, 10), advance = 82, yOffset = -2, glint = false },
-	{ char = "L", w = 98, h = 124, textSize = 112, rot = -5, topCol = Color3.fromRGB(255, 246, 102), midCol = Color3.fromRGB(255, 194, 18), botCol = Color3.fromRGB(244, 138, 0), lipCol = Color3.fromRGB(144, 78, 0), advance = 84, yOffset = 3, glint = true },
-	{ char = "!", w = 74, h = 132, textSize = 122, rot = 12, topCol = Color3.fromRGB(116, 255, 184), midCol = Color3.fromRGB(24, 228, 128), botCol = Color3.fromRGB(0, 174, 86), lipCol = Color3.fromRGB(0, 98, 48), advance = 62, yOffset = -4, glint = true },
+	{ char = "D", w = 104, h = 114, textSize = 100, rot = -5, topCol = Color3.fromRGB(122, 186, 255), midCol = Color3.fromRGB(46, 122, 255), botCol = Color3.fromRGB(22, 74, 232), lipCol = Color3.fromRGB(11, 38, 138), advance = 86, yOffset = 2, glint = true },
+	{ char = "R", w = 102, h = 114, textSize = 100, rot = 4, topCol = Color3.fromRGB(216, 142, 255), midCol = Color3.fromRGB(156, 68, 255), botCol = Color3.fromRGB(112, 32, 222), lipCol = Color3.fromRGB(60, 14, 132), advance = 84, yOffset = -3, glint = false },
+	{ char = "I", w = 64, h = 114, textSize = 100, rot = -4, topCol = Color3.fromRGB(255, 142, 238), midCol = Color3.fromRGB(255, 58, 194), botCol = Color3.fromRGB(212, 22, 146), lipCol = Color3.fromRGB(122, 10, 84), advance = 52, yOffset = 2, glint = true },
+	{ char = "L", w = 92, h = 114, textSize = 100, rot = 5, topCol = Color3.fromRGB(255, 134, 96), midCol = Color3.fromRGB(255, 62, 42), botCol = Color3.fromRGB(224, 22, 22), lipCol = Color3.fromRGB(132, 10, 10), advance = 76, yOffset = -2, glint = false },
+	{ char = "L", w = 92, h = 114, textSize = 100, rot = -5, topCol = Color3.fromRGB(255, 246, 102), midCol = Color3.fromRGB(255, 194, 18), botCol = Color3.fromRGB(244, 138, 0), lipCol = Color3.fromRGB(144, 78, 0), advance = 78, yOffset = 3, glint = true },
+	{ char = "!", w = 70, h = 118, textSize = 100, rot = 12, topCol = Color3.fromRGB(116, 255, 184), midCol = Color3.fromRGB(24, 228, 128), botCol = Color3.fromRGB(0, 174, 86), lipCol = Color3.fromRGB(0, 98, 48), advance = 56, yOffset = -4, glint = true },
 }
 
 type AnimatedLetter = {
@@ -773,6 +739,17 @@ local animatedLetters: { AnimatedLetter } = {}
 
 local function makeGfxLetter(parent: Frame, spec: LetterSpec, xCenter: number, yCenter: number, zBase: number, waveIdx: number)
 	if spec.char == " " then
+		return
+	end
+	if spec.char == "O_DRILL" then
+		drillOContainer.Position = UDim2.fromOffset(xCenter, yCenter + spec.yOffset)
+		table.insert(animatedLetters, {
+			container = drillOContainer,
+			scale = drillOScale,
+			basePos = drillOContainer.Position,
+			baseRot = 0,
+			waveIndex = waveIdx,
+		})
 		return
 	end
 
@@ -885,12 +862,12 @@ local function layoutWordRow(specs: { LetterSpec }, yCenter: number, startWaveId
 	for _, s in ipairs(specs) do
 		totalAdvance += s.advance
 	end
-	local cursorX = 460 - totalAdvance * 0.5
+	local cursorX = 320 - totalAdvance * 0.5
 	local wIdx = startWaveIdx
 	for i, s in ipairs(specs) do
 		local xCenter = cursorX + s.advance * 0.5
 		local z = 20 + (i % 2 == 1 and 4 or 0)
-		makeGfxLetter(heroGroup, s, xCenter, yCenter, z, wIdx)
+		makeGfxLetter(titleLockup, s, xCenter, yCenter, z, wIdx)
 		cursorX += s.advance
 		if s.char ~= " " then
 			wIdx += 1
@@ -899,8 +876,8 @@ local function layoutWordRow(specs: { LetterSpec }, yCenter: number, startWaveId
 	return wIdx
 end
 
-local nextWave = layoutWordRow(row1Specs, 244, 1)
-layoutWordRow(row2Specs, 348, nextWave)
+local nextWave = layoutWordRow(row1Specs, 64, 1)
+layoutWordRow(row2Specs, 166, nextWave)
 
 -- Staggered Back.Out elastic pop-in for every letter
 for i, item in ipairs(animatedLetters) do
@@ -920,14 +897,14 @@ end
 type SparkleItem = { img: ImageLabel, baseSize: number, phase: number, speed: number }
 local sparkles: { SparkleItem } = {}
 local sparkleCoords = {
-	{ x = 228, y = 200, size = 28, phase = 0.0 },
-	{ x = 685, y = 196, size = 32, phase = 1.2 },
-	{ x = 164, y = 330, size = 34, phase = 2.3 },
-	{ x = 758, y = 324, size = 36, phase = 0.7 },
-	{ x = 350, y = 92, size = 26, phase = 3.1 },
-	{ x = 572, y = 86, size = 28, phase = 4.0 },
-	{ x = 250, y = 398, size = 24, phase = 1.9 },
-	{ x = 668, y = 396, size = 26, phase = 2.8 },
+	{ x = 152, y = 96, size = 30, phase = 0.0 },
+	{ x = 804, y = 94, size = 34, phase = 1.2 },
+	{ x = 114, y = 278, size = 36, phase = 2.3 },
+	{ x = 848, y = 274, size = 38, phase = 0.7 },
+	{ x = 352, y = 44, size = 28, phase = 3.1 },
+	{ x = 620, y = 44, size = 28, phase = 4.0 },
+	{ x = 216, y = 382, size = 26, phase = 1.9 },
+	{ x = 744, y = 380, size = 28, phase = 2.8 },
 }
 for i, sc in ipairs(sparkleCoords) do
 	local sp = Instance.new("ImageLabel")
@@ -951,8 +928,8 @@ end
 -- Classic Stud Subtitle Ribbon
 local ribbonLip = Instance.new("Frame")
 ribbonLip.Name = "SubtitleRibbonLip"
-ribbonLip.Size = UDim2.fromOffset(500, 44)
-ribbonLip.Position = UDim2.fromOffset(460, 444)
+ribbonLip.Size = UDim2.fromOffset(532, 46)
+ribbonLip.Position = UDim2.fromOffset(480, 422)
 ribbonLip.AnchorPoint = Vector2.new(0.5, 0.5)
 ribbonLip.BackgroundColor3 = Color3.fromRGB(218, 134, 8)
 ribbonLip.BorderSizePixel = 0
@@ -963,8 +940,8 @@ addStroke(ribbonLip, 3.5, Color3.new(0, 0, 0))
 
 local ribbon = Instance.new("Frame")
 ribbon.Name = "SubtitleRibbon"
-ribbon.Size = UDim2.fromOffset(500, 44)
-ribbon.Position = UDim2.fromOffset(460, 438)
+ribbon.Size = UDim2.fromOffset(532, 46)
+ribbon.Position = UDim2.fromOffset(480, 416)
 ribbon.AnchorPoint = Vector2.new(0.5, 0.5)
 ribbon.BackgroundColor3 = Color3.new(1, 1, 1)
 ribbon.BorderSizePixel = 0
@@ -1691,6 +1668,8 @@ task.spawn(function()
 	for _, desc in ipairs(backdrop:GetDescendants()) do
 		if desc:IsA("Frame") then
 			TweenService:Create(desc, fadeInfo, { BackgroundTransparency = 1 }):Play()
+		elseif desc:IsA("ViewportFrame") then
+			TweenService:Create(desc, fadeInfo, { ImageTransparency = 1 }):Play()
 		elseif desc:IsA("UIStroke") then
 			TweenService:Create(desc, fadeInfo, { Transparency = 1 }):Play()
 		end

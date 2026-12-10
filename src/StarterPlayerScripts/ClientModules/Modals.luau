@@ -91,6 +91,11 @@ local TAB_CONFIGS: { [string]: TabConfig } = {
 		icon = UiKit.Icons.buildFusion,
 		windowTransparency = 0.08,
 	},
+	Admin = {
+		gradient = UiKit.Gradients.Danger,
+		icon = UiKit.Icons.buildVip,
+		windowTransparency = 0.08,
+	},
 }
 
 local RARITY_SIDEBAR_ORDER: { { id: string, label: string, gradient: UiKit.GradientPreset } } = {
@@ -2300,9 +2305,38 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		end
 	end
 
+	local bitShopCanvasY = 0
+	local bitShopScrollConn: RBXScriptConnection? = nil
+	local quarryCanvasY = 0
+	local quarryScrollConn: RBXScriptConnection? = nil
+	local quarryPreviewEntries: { { model: Model, basePivot: CFrame, phase: number } } = {}
+	local quarryPreviewConn: RBXScriptConnection? = nil
+	local quarryPreviewElapsed = 0
+
+	local function stopBitShopScroll()
+		if bitShopScrollConn then
+			bitShopScrollConn:Disconnect()
+			bitShopScrollConn = nil
+		end
+	end
+
+	local function stopQuarryPreviews()
+		if quarryScrollConn then
+			quarryScrollConn:Disconnect()
+			quarryScrollConn = nil
+		end
+		if quarryPreviewConn then
+			quarryPreviewConn:Disconnect()
+			quarryPreviewConn = nil
+		end
+		table.clear(quarryPreviewEntries)
+	end
+
 	local function stopShopPreviews()
 		stopMuseumConnections()
 		stopFusionConnections()
+		stopBitShopScroll()
+		stopQuarryPreviews()
 		if shopPreviewConn then
 			shopPreviewConn:Disconnect()
 			shopPreviewConn = nil
@@ -2352,32 +2386,10 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		close()
 	end)
 
-	local BIT_SHOP_WIDTH = 920
-	local BIT_SHOP_STD_COLS = 4
-	local BIT_SHOP_CARD_H = 134
-	local BIT_SHOP_GRID_GAP = 8
-	local BIT_SHOP_TOP_ROW_H = 36
-	local BIT_SHOP_SECTION_GAP = 7
-
-	local function getBitShopLayoutMetrics(): (number, number, number, number)
-		local stdCount = 0
-		local spcCount = 0
-		for _, bitDef in ipairs(GameConfig.DRILL_BITS) do
-			if bitDef.isSpecial then
-				spcCount += 1
-			else
-				stdCount += 1
-			end
-		end
-		local stdRows = math.max(1, math.ceil(stdCount / BIT_SHOP_STD_COLS))
-		local spcCols = if spcCount > 0 then math.min(4, spcCount) else 0
-		local spcRows = if spcCount > 0 then math.ceil(spcCount / spcCols) else 0
-		local stdH = stdRows * BIT_SHOP_CARD_H + math.max(0, stdRows - 1) * BIT_SHOP_GRID_GAP
-		local spcH = if spcRows > 0 then (spcRows * BIT_SHOP_CARD_H + math.max(0, spcRows - 1) * BIT_SHOP_GRID_GAP) else 0
-		local bodyInnerH = 5 + BIT_SHOP_TOP_ROW_H + BIT_SHOP_SECTION_GAP + stdH + (if spcH > 0 then (BIT_SHOP_SECTION_GAP + spcH) else 0) + 6
-		local totalH = 68 + bodyInnerH + 4
-		return BIT_SHOP_WIDTH, totalH, stdH, spcH
-	end
+	local BIT_SHOP_WIDTH = 560
+	local BIT_SHOP_HEIGHT = 505
+	local BIT_SHOP_CARD_H = 104
+	local BIT_SHOP_TOP_ROW_H = 38
 
 	local function applyModalResponsiveLayout(vp: Vector2?)
 		local size = vp or UiKit.getViewportSize()
@@ -2396,11 +2408,10 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			-- Center [Index Window + right RaritySidebar] mathematically dead-center on any aspect ratio
 			shell.Position = UDim2.new(0.5, -math.floor(67 * s), 0.5, math.floor(topInset * 0.2))
 		elseif activeTab == "BitShop" then
-			local shopW, shopH = getBitShopLayoutMetrics()
-			shell.Size = UDim2.fromOffset(shopW, shopH)
-			local availW = size.X * (if isNarrow then 0.96 else 0.92)
-			local shopAvailH = math.max(220, (size.Y - topInset - 14) * 0.90)
-			local s = math.clamp(math.min(availW / shopW, shopAvailH / shopH), 0.38, 1.12)
+			shell.Size = UDim2.fromOffset(BIT_SHOP_WIDTH, BIT_SHOP_HEIGHT)
+			local availW = size.X * (if isNarrow then 0.94 else 0.74)
+			local shopAvailH = math.max(220, (size.Y - topInset - 14) * 0.88)
+			local s = math.clamp(math.min(availW / BIT_SHOP_WIDTH, shopAvailH / BIT_SHOP_HEIGHT), 0.44, 1.10)
 			targetModalScale = s
 			shellScale.Scale = s
 			shell.Position = UDim2.new(0.5, 0, 0.5, math.floor(topInset * 0.2))
@@ -2447,29 +2458,20 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		subtitleLbl.Text = subtitleText
 
 		local showIndexRail = (tabId == "Index")
-		local isBitShop = (tabId == "BitShop")
 		local isMuseum = (tabId == "Museum")
 		local isFusion = (tabId == "Fusion")
 		raritySidebar.Visible = showIndexRail
-		if isBitShop or isMuseum or isFusion then
+		if isMuseum or isFusion then
 			body.ScrollingEnabled = false
 			body.ScrollBarThickness = 0
 			body.AutomaticCanvasSize = Enum.AutomaticSize.None
 			body.CanvasSize = UDim2.new(0, 0, 0, 0)
 			body.CanvasPosition = Vector2.zero
-			if isBitShop then
-				bodyPadding.PaddingTop = UDim.new(0, 5)
-				bodyPadding.PaddingRight = UDim.new(0, 5)
-				bodyPadding.PaddingBottom = UDim.new(0, 6)
-				bodyPadding.PaddingLeft = UDim.new(0, 5)
-				layout.Padding = UDim.new(0, BIT_SHOP_SECTION_GAP)
-			else
-				bodyPadding.PaddingTop = UDim.new(0, 6)
-				bodyPadding.PaddingRight = UDim.new(0, 6)
-				bodyPadding.PaddingBottom = UDim.new(0, 6)
-				bodyPadding.PaddingLeft = UDim.new(0, 6)
-				layout.Padding = UDim.new(0, 8)
-			end
+			bodyPadding.PaddingTop = UDim.new(0, 6)
+			bodyPadding.PaddingRight = UDim.new(0, 6)
+			bodyPadding.PaddingBottom = UDim.new(0, 6)
+			bodyPadding.PaddingLeft = UDim.new(0, 6)
+			layout.Padding = UDim.new(0, 8)
 		else
 			body.ScrollingEnabled = true
 			body.ScrollBarThickness = 6
@@ -2572,174 +2574,194 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			end
 		end
 
-		local function buildBitCard(parent: Instance, bitDef: GameConfig.DrillBitDef, isSpecialRow: boolean)
+		stopBitShopScroll()
+		local BIT_TIER_STYLES: { [number]: ExaggeratedTierStyle } = {
+			[1] = {
+				top = Color3.fromRGB(252, 254, 255),
+				mid = Color3.fromRGB(214, 224, 240),
+				bottom = Color3.fromRGB(148, 162, 188),
+				glow = Color3.fromRGB(255, 255, 255),
+				stroke = Color3.fromRGB(255, 255, 255),
+			},
+			[2] = {
+				top = Color3.fromRGB(118, 255, 108),
+				mid = Color3.fromRGB(36, 214, 78),
+				bottom = Color3.fromRGB(10, 122, 42),
+				glow = Color3.fromRGB(184, 255, 172),
+				stroke = Color3.fromRGB(108, 255, 134),
+			},
+			[3] = {
+				top = Color3.fromRGB(102, 224, 255),
+				mid = Color3.fromRGB(30, 148, 255),
+				bottom = Color3.fromRGB(14, 62, 196),
+				glow = Color3.fromRGB(174, 240, 255),
+				stroke = Color3.fromRGB(96, 208, 255),
+			},
+			[4] = {
+				top = Color3.fromRGB(168, 255, 255),
+				mid = Color3.fromRGB(22, 220, 255),
+				bottom = Color3.fromRGB(10, 102, 204),
+				glow = Color3.fromRGB(214, 255, 255),
+				stroke = Color3.fromRGB(132, 246, 255),
+			},
+			[5] = {
+				top = Color3.fromRGB(236, 122, 255),
+				mid = Color3.fromRGB(172, 44, 255),
+				bottom = Color3.fromRGB(84, 14, 178),
+				glow = Color3.fromRGB(246, 188, 255),
+				stroke = Color3.fromRGB(224, 124, 255),
+			},
+			[6] = {
+				top = Color3.fromRGB(255, 248, 96),
+				mid = Color3.fromRGB(255, 176, 18),
+				bottom = Color3.fromRGB(204, 82, 4),
+				glow = Color3.fromRGB(255, 254, 184),
+				stroke = Color3.fromRGB(255, 228, 76),
+			},
+			[7] = {
+				top = Color3.fromRGB(112, 255, 246),
+				mid = Color3.fromRGB(12, 214, 204),
+				bottom = Color3.fromRGB(8, 74, 102),
+				glow = Color3.fromRGB(190, 255, 250),
+				stroke = Color3.fromRGB(96, 255, 244),
+			},
+			[8] = {
+				top = Color3.fromRGB(255, 114, 174),
+				mid = Color3.fromRGB(250, 26, 98),
+				bottom = Color3.fromRGB(136, 8, 56),
+				glow = Color3.fromRGB(255, 192, 218),
+				stroke = Color3.fromRGB(255, 108, 158),
+			},
+		}
+
+		local function getBitTierStyle(bitDef: GameConfig.DrillBitDef): (ExaggeratedTierStyle, boolean)
+			if bitDef.isSpecial then
+				local lid = string.lower(bitDef.id)
+				if string.find(lid, "prismatic") then
+					return {
+						top = Color3.fromRGB(255, 86, 192),
+						mid = Color3.fromRGB(72, 255, 200),
+						bottom = Color3.fromRGB(168, 84, 255),
+						glow = Color3.fromRGB(255, 255, 255),
+						stroke = Color3.fromRGB(255, 228, 120),
+					}, true
+				elseif string.find(lid, "titan") then
+					return {
+						top = Color3.fromRGB(255, 252, 128),
+						mid = Color3.fromRGB(255, 194, 20),
+						bottom = Color3.fromRGB(194, 88, 4),
+						glow = Color3.fromRGB(255, 255, 200),
+						stroke = Color3.fromRGB(255, 236, 92),
+					}, false
+				elseif string.find(lid, "deep") then
+					return {
+						top = Color3.fromRGB(255, 214, 68),
+						mid = Color3.fromRGB(255, 78, 16),
+						bottom = Color3.fromRGB(178, 12, 8),
+						glow = Color3.fromRGB(255, 224, 148),
+						stroke = Color3.fromRGB(255, 168, 56),
+					}, false
+				end
+				return getExaggeratedTierStyle(nil, bitDef.color), false
+			end
+			return BIT_TIER_STYLES[bitDef.order] or getExaggeratedTierStyle(nil, bitDef.color), false
+		end
+
+		local function buildBitRow(bitDef: GameConfig.DrillBitDef, rowOrder: number, isSpecialRow: boolean)
 			local stockCount = (shop.stock and shop.stock[bitDef.id]) or 0
 			local owned = if bitDef.infinite then 999 else (profile.bits[bitDef.id] or 0)
 			local isEquipped = profile.equippedBitId == bitDef.id
 			local isSoldOut = (not bitDef.infinite) and stockCount == 0
 			local isInStockLimited = (not bitDef.infinite) and stockCount > 0
 			local isHighTier = bitDef.order >= 5 or bitDef.isSpecial == true
-			local isMythicTier = bitDef.order >= 8 or bitDef.isSpecial == true
+			local tierStyle, isRainbow = getBitTierStyle(bitDef)
 
-			local cardBg: Color3
-			local cardStroke: Color3
-			local cardStrokeW: number
-			local vpTransparency: number
-
-			if isEquipped then
-				cardBg = Color3.fromRGB(44, 86, 54):Lerp(bitDef.color, 0.10)
-				cardStroke = UiKit.Colors.Cash
-				cardStrokeW = 3.2
-				vpTransparency = 0
-			elseif isSoldOut then
-				cardBg = Color3.fromRGB(36, 38, 44):Lerp(bitDef.color, 0.04)
-				cardStroke = Color3.fromRGB(28, 30, 36)
-				cardStrokeW = 2.0
-				vpTransparency = if owned > 0 then 0.18 else 0.45
-			elseif isInStockLimited then
-				cardBg = Color3.fromRGB(48, 54, 66):Lerp(
-					bitDef.color,
-					if isMythicTier then 0.28 elseif isHighTier then 0.22 else 0.14
-				)
-				cardStroke = if bitDef.isSpecial
-					then bitDef.accentColor
-					elseif isMythicTier then Color3.fromRGB(220, 125, 255)
-					elseif isHighTier then UiKit.Colors.Gold
-					else UiKit.Colors.Cash
-				cardStrokeW = if isMythicTier then 3.2 elseif isHighTier then 3.0 else 2.6
-				vpTransparency = 0
-			else
-				cardBg = Color3.fromRGB(46, 50, 58)
-				cardStroke = UiKit.Colors.Stroke
-				cardStrokeW = 2.2
-				vpTransparency = 0
-			end
+			local cardStroke = if isEquipped then UiKit.Colors.Cash else tierStyle.stroke
+			local cardStrokeW = if isEquipped then 3.6 else 3.0
 
 			local card = UiKit.makeFrame({
 				name = "BitRow_" .. bitDef.id,
-				size = UDim2.fromOffset(210, BIT_SHOP_CARD_H),
-				color = cardBg,
-				radius = 4,
+				size = UDim2.new(1, 0, 0, BIT_SHOP_CARD_H),
+				color = Color3.new(1, 1, 1),
+				radius = 6,
 				strokeColor = cardStroke,
 				strokeThickness = cardStrokeW,
-				parent = parent,
+				gloss = false,
+				parent = body,
 			})
-			card.ClipsDescendants = false
-			card.LayoutOrder = bitDef.order
+			card.ClipsDescendants = true
+			card.LayoutOrder = rowOrder
 
-			-- Top strip: Tier + Owned tag on left, Stock status on right
-			local topLeft = Instance.new("Frame")
-			topLeft.Name = "TopLeft"
-			topLeft.Size = UDim2.new(0.52, -6, 0, 18)
-			topLeft.Position = UDim2.fromOffset(6, 5)
-			topLeft.BackgroundTransparency = 1
-			topLeft.ClipsDescendants = true
-			topLeft.Parent = card
-
-			local topLeftLayout = Instance.new("UIListLayout")
-			topLeftLayout.FillDirection = Enum.FillDirection.Horizontal
-			topLeftLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-			topLeftLayout.SortOrder = Enum.SortOrder.LayoutOrder
-			topLeftLayout.Padding = UDim.new(0, 5)
-			topLeftLayout.Parent = topLeft
-
-			local tierLabelText = if bitDef.isSpecial
-				then "SPC"
-				else ("T" .. bitDef.order)
-			local tierLabelColor = if bitDef.isSpecial
-				then bitDef.accentColor
-				elseif bitDef.order >= 8 then Color3.fromRGB(228, 140, 255)
-				elseif bitDef.order >= 6 then UiKit.Colors.Gold
-				elseif bitDef.order >= 4 then Color3.fromRGB(110, 232, 255)
-				else Color3.fromRGB(190, 198, 212)
-
-			local tierTag = UiKit.makeLabel({
-				name = "TierTag",
-				size = UDim2.fromOffset(0, 18),
-				text = tierLabelText,
-				color = tierLabelColor,
-				fontFace = UiKit.Fonts.Heavy,
-				textSize = 11,
-				alignX = Enum.TextXAlignment.Left,
-				textStroke = true,
-				textStrokeThickness = 1.8,
-				parent = topLeft,
-			})
-			tierTag.AutomaticSize = Enum.AutomaticSize.X
-			tierTag.LayoutOrder = 1
-
-			local ownedText = if isEquipped
-				then "EQUIP"
-				elseif bitDef.infinite then ""
-				elseif owned > 0 then ("x" .. owned)
-				else ""
-			if ownedText ~= "" then
-				local ownedLbl = UiKit.makeLabel({
-					name = "OwnedTag",
-					size = UDim2.fromOffset(0, 18),
-					text = ownedText,
-					color = if isEquipped then UiKit.Colors.Cash else UiKit.Colors.Luck,
-					fontFace = UiKit.Fonts.Heavy,
-					textSize = 10,
-					alignX = Enum.TextXAlignment.Left,
-					textStroke = true,
-					textStrokeThickness = 1.6,
-					parent = topLeft,
+			-- Exaggerated vivid tier gradient background (always vivid, never muted dark mud)
+			local bgGrad = Instance.new("UIGradient")
+			bgGrad.Name = "TierBgGradient"
+			if isRainbow then
+				bgGrad.Rotation = 18
+				bgGrad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 76, 186)),
+					ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 234, 68)),
+					ColorSequenceKeypoint.new(0.50, Color3.fromRGB(64, 255, 192)),
+					ColorSequenceKeypoint.new(0.75, Color3.fromRGB(84, 164, 255)),
+					ColorSequenceKeypoint.new(1.00, Color3.fromRGB(218, 84, 255)),
 				})
-				ownedLbl.AutomaticSize = Enum.AutomaticSize.X
-				ownedLbl.LayoutOrder = 2
+			else
+				bgGrad.Rotation = 90
+				bgGrad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, tierStyle.top),
+					ColorSequenceKeypoint.new(0.52, tierStyle.mid),
+					ColorSequenceKeypoint.new(1, tierStyle.bottom),
+				})
 			end
+			bgGrad.Parent = card
 
-			local stockText = if bitDef.infinite
-				then "Inf"
-				elseif stockCount > 0 then ("Stock: " .. stockCount)
-				else "Sold Out"
-			local stockColor = if bitDef.infinite
-				then Color3.fromRGB(145, 235, 170)
-				elseif isInStockLimited and (isHighTier or bitDef.isSpecial) then UiKit.Colors.Gold
-				elseif isInStockLimited then UiKit.Colors.Cash
-				else UiKit.Colors.Danger
-
-			UiKit.makeLabel({
-				name = "StockLabel",
-				size = UDim2.new(0.48, -6, 0, 18),
-				position = UDim2.new(1, -6, 0, 5),
-				anchorPoint = Vector2.new(1, 0),
-				text = stockText,
-				color = stockColor,
-				fontFace = UiKit.Fonts.Heavy,
-				textSize = 11,
-				alignX = Enum.TextXAlignment.Right,
-				textStroke = true,
-				textStrokeThickness = 1.8,
-				truncate = true,
-				parent = card,
+			-- Subtle top glossy highlight sheen
+			local gloss = Instance.new("Frame")
+			gloss.Name = "TierBgGloss"
+			gloss.Size = UDim2.new(1, 0, 0.42, 0)
+			gloss.BackgroundColor3 = Color3.new(1, 1, 1)
+			gloss.BackgroundTransparency = 0.80
+			gloss.BorderSizePixel = 0
+			gloss.ZIndex = 2
+			gloss.Parent = card
+			local glossGrad = Instance.new("UIGradient")
+			glossGrad.Rotation = 90
+			glossGrad.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.15),
+				NumberSequenceKeypoint.new(1, 1),
 			})
+			glossGrad.Parent = gloss
 
-			-- Left: 58x58 3D ViewportFrame using shared camera distance
+			-- Left: Unclipped circular radial aura + big 82x82 transparent 3D spinning drill bit
+			local vpGlow = Instance.new("Frame")
+			vpGlow.Name = "BitAura"
+			vpGlow.Size = UDim2.fromOffset(76, 76)
+			vpGlow.Position = UDim2.new(0, 50, 0.5, 0)
+			vpGlow.AnchorPoint = Vector2.new(0.5, 0.5)
+			vpGlow.BackgroundColor3 = tierStyle.glow
+			vpGlow.BackgroundTransparency = 0.56
+			vpGlow.BorderSizePixel = 0
+			vpGlow.ZIndex = 2
+			vpGlow.Parent = card
+			local glowCorner = Instance.new("UICorner")
+			glowCorner.CornerRadius = UDim.new(1, 0)
+			glowCorner.Parent = vpGlow
+
 			local vp = Instance.new("ViewportFrame")
 			vp.Name = "BitViewport"
-			vp.Size = UDim2.fromOffset(58, 58)
-			vp.Position = UDim2.fromOffset(6, 26)
-			vp.BackgroundColor3 = Color3.fromRGB(28, 32, 40):Lerp(
-				bitDef.color,
-				if isSoldOut and owned == 0 then 0.08 else (0.14 + math.min(bitDef.order, 10) * 0.018)
-			)
-			vp.Ambient = Color3.fromRGB(205, 210, 222)
-			vp.LightColor = Color3.fromRGB(255, 250, 240)
+			vp.Size = UDim2.fromOffset(84, 84)
+			vp.Position = UDim2.new(0, 8, 0.5, 0)
+			vp.AnchorPoint = Vector2.new(0, 0.5)
+			vp.BackgroundTransparency = 1
+			vp.BorderSizePixel = 0
+			vp.Ambient = Color3.fromRGB(215, 220, 232)
+			vp.LightColor = Color3.fromRGB(255, 252, 242)
 			vp.LightDirection = Vector3.new(-1, -1.2, -1)
-			vp.ImageTransparency = vpTransparency
+			vp.ImageTransparency = if isSoldOut and owned == 0 then 0.22 else 0
+			vp.ZIndex = 4
 			vp.Parent = card
-			UiKit.addCorner(vp, 4)
-			UiKit.addStroke(
-				vp,
-				if isMythicTier or isEquipped then 2.4 else 1.8,
-				if isEquipped then UiKit.Colors.Cash elseif isHighTier and not isSoldOut then bitDef.color else UiKit.Colors.Stroke
-			)
 
 			local vpCam = Instance.new("Camera")
-			vpCam.FieldOfView = 42
-			vpCam.CFrame = CFrame.lookAt(Vector3.new(0, -0.35, 13.4), Vector3.new(0, -0.55, 0))
+			vpCam.FieldOfView = 38
 			vpCam.Parent = vp
 			vp.CurrentCamera = vpCam
 
@@ -2750,33 +2772,95 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			})
 			bitModel.Parent = vp
 			bitModel:PivotTo(baseTilt)
+			local bcf, bsz = bitModel:GetBoundingBox()
+			local maxSpan = math.max(bsz.X, bsz.Y, bsz.Z, 4)
+			local camDist = (maxSpan * 0.5) / math.tan(math.rad(19)) * 1.18
+			vpCam.CFrame = CFrame.lookAt(Vector3.new(0, bcf.Position.Y, camDist), Vector3.new(0, bcf.Position.Y, 0))
 			table.insert(shopPreviewEntries, {
 				model = bitModel,
 				baseTilt = baseTilt,
 				phase = bitDef.order * 0.7,
 			})
 
-			-- Right of viewport: Name + Compact Stats
-			local infoX = 70
-			local nameColor = if isSoldOut and owned == 0 then UiKit.Colors.TextMuted else UiKit.Colors.TextOnColor
-			local statsColor = if isSoldOut and owned == 0 then Color3.fromRGB(150, 158, 172) else Color3.fromRGB(165, 232, 255)
+			-- Middle Info Column: Tier badge ("Tier 1" .. "Tier 8" / "Special") + Owned + Name + Stats
+			local infoX = 100
+			local rightColW = 148
+			local infoWOffset = -(infoX + rightColW + 18)
 
-			if isSpecialRow then
-				UiKit.makeLabel({
-					name = "BitName",
-					size = UDim2.new(1, -(infoX + 6), 0, 20),
-					position = UDim2.fromOffset(infoX, 26),
-					text = bitDef.name,
-					color = nameColor,
+			local topMeta = Instance.new("Frame")
+			topMeta.Name = "TopMeta"
+			topMeta.Size = UDim2.new(1, infoWOffset, 0, 20)
+			topMeta.Position = UDim2.fromOffset(infoX, 9)
+			topMeta.BackgroundTransparency = 1
+			topMeta.ZIndex = 5
+			topMeta.Parent = card
+
+			local topMetaLayout = Instance.new("UIListLayout")
+			topMetaLayout.FillDirection = Enum.FillDirection.Horizontal
+			topMetaLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+			topMetaLayout.SortOrder = Enum.SortOrder.LayoutOrder
+			topMetaLayout.Padding = UDim.new(0, 8)
+			topMetaLayout.Parent = topMeta
+
+			local tierLabelText = if bitDef.isSpecial
+				then "SPECIAL"
+				else ("Tier " .. tostring(bitDef.order))
+			local tierTag = UiKit.makeLabel({
+				name = "TierTag",
+				size = UDim2.fromOffset(0, 20),
+				text = tierLabelText,
+				color = if bitDef.isSpecial then Color3.fromRGB(255, 246, 128) else Color3.new(1, 1, 1),
+				fontFace = UiKit.Fonts.Heavy,
+				textSize = 13,
+				alignX = Enum.TextXAlignment.Left,
+				textStroke = true,
+				textStrokeThickness = 2.2,
+				parent = topMeta,
+			})
+			tierTag.AutomaticSize = Enum.AutomaticSize.X
+			tierTag.LayoutOrder = 1
+			tierTag.ZIndex = 6
+
+			local ownedText = if isEquipped
+				then "• EQUIPPED"
+				elseif bitDef.infinite then ""
+				elseif owned > 0 then ("• x" .. owned .. " OWNED")
+				else ""
+			if ownedText ~= "" then
+				local ownedLbl = UiKit.makeLabel({
+					name = "OwnedTag",
+					size = UDim2.fromOffset(0, 20),
+					text = ownedText,
+					color = if isEquipped then Color3.fromRGB(118, 255, 128) else Color3.fromRGB(168, 242, 255),
 					fontFace = UiKit.Fonts.Heavy,
-					textSize = 13,
+					textSize = 12,
 					alignX = Enum.TextXAlignment.Left,
 					textStroke = true,
-					textStrokeThickness = 1.8,
-					truncate = true,
-					parent = card,
+					textStrokeThickness = 2.0,
+					parent = topMeta,
 				})
+				ownedLbl.AutomaticSize = Enum.AutomaticSize.X
+				ownedLbl.LayoutOrder = 2
+				ownedLbl.ZIndex = 6
+			end
 
+			local nameLbl = UiKit.makeLabel({
+				name = "BitName",
+				size = UDim2.new(1, infoWOffset, 0, 26),
+				position = UDim2.fromOffset(infoX, 30),
+				text = bitDef.name,
+				color = UiKit.Colors.TextOnColor,
+				fontFace = UiKit.Fonts.Heavy,
+				textSize = 18,
+				alignX = Enum.TextXAlignment.Left,
+				textStroke = true,
+				textStrokeThickness = 2.4,
+				truncate = true,
+				parent = card,
+			})
+			nameLbl.ZIndex = 5
+
+			if isSpecialRow then
 				local statsText = string.format(
 					"x%.1f Luck • x%.2f Depth • +%d%% Mut",
 					bitDef.luckMult,
@@ -2785,98 +2869,107 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				)
 				UiKit.makeLabel({
 					name = "StatsLine",
-					size = UDim2.new(1, -(infoX + 6), 0, 16),
-					position = UDim2.fromOffset(infoX, 48),
+					size = UDim2.new(1, infoWOffset, 0, 18),
+					position = UDim2.fromOffset(infoX, 58),
 					text = statsText,
-					color = statsColor,
-					fontFace = UiKit.Fonts.Heavy,
-					textSize = 11,
-					alignX = Enum.TextXAlignment.Left,
-					textStroke = true,
-					textStrokeThickness = 1.5,
-					truncate = true,
-					parent = card,
-				})
-
-				local perkText = bitDef.specialTag or bitDef.description
-				local perkColor = if isSoldOut and owned == 0
-					then UiKit.darken(bitDef.accentColor, 0.35)
-					else bitDef.accentColor
-				UiKit.makeLabel({
-					name = "SpecialTagLine",
-					size = UDim2.new(1, -(infoX + 6), 0, 18),
-					position = UDim2.fromOffset(infoX, 66),
-					text = perkText,
-					color = perkColor,
-					fontFace = UiKit.Fonts.Heavy,
-					textSize = 11,
-					alignX = Enum.TextXAlignment.Left,
-					textStroke = true,
-					textStrokeThickness = 1.6,
-					truncate = true,
-					parent = card,
-				})
-			else
-				UiKit.makeLabel({
-					name = "BitName",
-					size = UDim2.new(1, -(infoX + 6), 0, 29),
-					position = UDim2.fromOffset(infoX, 24),
-					text = bitDef.name,
-					color = nameColor,
+					color = Color3.new(1, 1, 1),
 					fontFace = UiKit.Fonts.Heavy,
 					textSize = 12,
 					alignX = Enum.TextXAlignment.Left,
-					alignY = Enum.TextYAlignment.Center,
 					textStroke = true,
 					textStrokeThickness = 1.8,
 					truncate = true,
 					parent = card,
-				})
+				}).ZIndex = 5
 
+				local perkText = bitDef.specialTag or bitDef.description
+				UiKit.makeLabel({
+					name = "SpecialTagLine",
+					size = UDim2.new(1, infoWOffset, 0, 18),
+					position = UDim2.fromOffset(infoX, 77),
+					text = perkText,
+					color = Color3.fromRGB(255, 246, 128),
+					fontFace = UiKit.Fonts.Heavy,
+					textSize = 12,
+					alignX = Enum.TextXAlignment.Left,
+					textStroke = true,
+					textStrokeThickness = 1.8,
+					truncate = true,
+					parent = card,
+				}).ZIndex = 5
+			else
 				local statsLine1 = string.format("x%.1f Luck • x%.2f Depth", bitDef.luckMult, bitDef.depthMult)
 				UiKit.makeLabel({
 					name = "StatsLine1",
-					size = UDim2.new(1, -(infoX + 6), 0, 15),
-					position = UDim2.fromOffset(infoX, 54),
+					size = UDim2.new(1, infoWOffset, 0, 18),
+					position = UDim2.fromOffset(infoX, 58),
 					text = statsLine1,
-					color = statsColor,
+					color = Color3.new(1, 1, 1),
 					fontFace = UiKit.Fonts.Heavy,
-					textSize = 10,
+					textSize = 12,
 					alignX = Enum.TextXAlignment.Left,
 					textStroke = true,
-					textStrokeThickness = 1.4,
+					textStrokeThickness = 1.8,
 					truncate = true,
 					parent = card,
-				})
+				}).ZIndex = 5
 
 				local statsLine2 = if bitDef.mutationBonus > 0
-					then string.format("+%d%% Mutation", math.floor(bitDef.mutationBonus * 100))
+					then string.format("+%d%% Mutation Chance", math.floor(bitDef.mutationBonus * 100))
 					else "Free Unlimited Starter"
 				local statsLine2Color = if bitDef.mutationBonus > 0
-					then (if isSoldOut and owned == 0 then Color3.fromRGB(165, 145, 200) else Color3.fromRGB(224, 170, 255))
-					else (if isEquipped then Color3.fromRGB(190, 255, 200) else UiKit.Colors.TextMuted)
+					then Color3.fromRGB(255, 244, 152)
+					else Color3.fromRGB(224, 255, 228)
 				UiKit.makeLabel({
 					name = "StatsLine2",
-					size = UDim2.new(1, -(infoX + 6), 0, 15),
-					position = UDim2.fromOffset(infoX, 70),
+					size = UDim2.new(1, infoWOffset, 0, 18),
+					position = UDim2.fromOffset(infoX, 77),
 					text = statsLine2,
 					color = statsLine2Color,
 					fontFace = UiKit.Fonts.ExtraBold,
-					textSize = 10,
+					textSize = 12,
 					alignX = Enum.TextXAlignment.Left,
 					textStroke = true,
-					textStrokeThickness = 1.4,
+					textStrokeThickness = 1.8,
 					truncate = true,
 					parent = card,
-				})
+				}).ZIndex = 5
 			end
 
-			-- Bottom ActionBox (Equip / Buy / Sold Out)
+			-- Right Action Column: Stock label on top + big Equip / Buy buttons below
+			local stockText = if bitDef.infinite
+				then "Inf Stock"
+				elseif stockCount > 0 then ("Stock: " .. stockCount)
+				else "Sold Out"
+			local stockColor = if bitDef.infinite
+				then Color3.fromRGB(162, 255, 174)
+				elseif isInStockLimited and (isHighTier or bitDef.isSpecial) then Color3.fromRGB(255, 244, 108)
+				elseif isInStockLimited then Color3.fromRGB(128, 255, 138)
+				else Color3.fromRGB(255, 118, 118)
+
+			UiKit.makeLabel({
+				name = "StockLabel",
+				size = UDim2.fromOffset(rightColW, 20),
+				position = UDim2.new(1, -10, 0, 9),
+				anchorPoint = Vector2.new(1, 0),
+				text = stockText,
+				color = stockColor,
+				fontFace = UiKit.Fonts.Heavy,
+				textSize = 12,
+				alignX = Enum.TextXAlignment.Right,
+				textStroke = true,
+				textStrokeThickness = 2.0,
+				truncate = true,
+				parent = card,
+			}).ZIndex = 5
+
 			local actionBox = Instance.new("Frame")
 			actionBox.Name = "ActionBox"
-			actionBox.Size = UDim2.new(1, -12, 0, 34)
-			actionBox.Position = UDim2.fromOffset(6, 94)
+			actionBox.Size = UDim2.fromOffset(rightColW, 60)
+			actionBox.Position = UDim2.new(1, -10, 1, -10)
+			actionBox.AnchorPoint = Vector2.new(1, 1)
 			actionBox.BackgroundTransparency = 1
+			actionBox.ZIndex = 5
 			actionBox.Parent = card
 
 			if bitDef.infinite then
@@ -2884,116 +2977,107 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 					UiKit.makeLabel({
 						size = UDim2.fromScale(1, 1),
 						text = "ACTIVE BIT",
-						color = UiKit.Colors.Cash,
+						color = Color3.fromRGB(128, 255, 138),
 						fontFace = UiKit.Fonts.Heavy,
-						textSize = 13,
+						textSize = 15,
 						textStroke = true,
-						textStrokeThickness = 2.0,
+						textStrokeThickness = 2.2,
 						parent = actionBox,
-					})
+					}).ZIndex = 6
 				else
 					local eqBtn = UiKit.makeButton({
-						size = UDim2.fromScale(1, 1),
+						size = UDim2.new(1, 0, 0, 44),
+						position = UDim2.fromScale(0, 0.5),
+						anchorPoint = Vector2.new(0, 0.5),
 						text = "Equip",
 						gradient = UiKit.Gradients.Cyan,
-						textSize = 13,
-						radius = 3,
-						strokeThickness = 2.2,
+						textSize = 15,
+						radius = 4,
+						strokeThickness = 2.4,
 						parent = actionBox,
 					})
+					eqBtn.ZIndex = 6
 					eqBtn.Activated:Connect(function()
 						actions.selectBit(bitDef.id)
 					end)
 				end
 			else
 				local hasEquipBtn = owned > 0 and not isEquipped
+				local canBuy = stockCount > 0 and profile.cash >= bitDef.cost
 				if hasEquipBtn then
 					local eqBtn = UiKit.makeButton({
-						size = UDim2.new(0.42, -2, 1, 0),
-						position = UDim2.fromScale(0, 0),
+						size = UDim2.new(1, 0, 0, 27),
+						position = UDim2.fromOffset(0, 0),
 						text = "Equip",
 						gradient = UiKit.Gradients.Cyan,
-						textSize = 12,
-						radius = 3,
+						textSize = 13,
+						radius = 4,
 						strokeThickness = 2.2,
 						parent = actionBox,
 					})
+					eqBtn.ZIndex = 6
 					eqBtn.Activated:Connect(function()
 						actions.selectBit(bitDef.id)
 					end)
-				end
 
-				local canBuy = stockCount > 0 and profile.cash >= bitDef.cost
-				local buyBtn = UiKit.makeButton({
-					size = if hasEquipBtn then UDim2.new(0.58, -2, 1, 0) else UDim2.fromScale(1, 1),
-					position = UDim2.fromScale(1, 0),
-					anchorPoint = Vector2.new(1, 0),
-					text = if stockCount == 0
-						then "Sold Out"
-						elseif hasEquipBtn then ("$" .. DrillMath.formatNumber(bitDef.cost))
-						else ("Buy $" .. DrillMath.formatNumber(bitDef.cost)),
-					gradient = if canBuy then UiKit.Gradients.Green else UiKit.Gradients.Grey,
-					textSize = if hasEquipBtn then 12 else 13,
-					radius = 3,
-					strokeThickness = 2.2,
-					parent = actionBox,
-				})
-				buyBtn.Activated:Connect(function()
-					actions.buyBit(bitDef.id, 1)
-				end)
+					local buyBtn = UiKit.makeButton({
+						size = UDim2.new(1, 0, 0, 28),
+						position = UDim2.new(0, 0, 1, 0),
+						anchorPoint = Vector2.new(0, 1),
+						text = if stockCount == 0 then "Sold Out" else ("Buy $" .. DrillMath.formatNumber(bitDef.cost)),
+						gradient = if canBuy then UiKit.Gradients.Green else UiKit.Gradients.Grey,
+						textSize = 13,
+						radius = 4,
+						strokeThickness = 2.2,
+						parent = actionBox,
+					})
+					buyBtn.ZIndex = 6
+					buyBtn.Activated:Connect(function()
+						actions.buyBit(bitDef.id, 1)
+					end)
+				else
+					local buyBtn = UiKit.makeButton({
+						size = UDim2.new(1, 0, 0, 44),
+						position = UDim2.fromScale(0, 0.5),
+						anchorPoint = Vector2.new(0, 0.5),
+						text = if stockCount == 0 then "Sold Out" else ("Buy $" .. DrillMath.formatNumber(bitDef.cost)),
+						gradient = if canBuy then UiKit.Gradients.Green else UiKit.Gradients.Grey,
+						textSize = 15,
+						radius = 4,
+						strokeThickness = 2.4,
+						parent = actionBox,
+					})
+					buyBtn.ZIndex = 6
+					buyBtn.Activated:Connect(function()
+						actions.buyBit(bitDef.id, 1)
+					end)
+				end
 			end
 		end
 
-		local _, _, stdH, spcH = getBitShopLayoutMetrics()
-
-		local standardGrid = Instance.new("Frame")
-		standardGrid.Name = "StandardBitGrid"
-		standardGrid.Size = UDim2.new(1, 0, 0, stdH)
-		standardGrid.BackgroundTransparency = 1
-		standardGrid.LayoutOrder = 2
-		standardGrid.Parent = body
-
-		local stdGridLayout = Instance.new("UIGridLayout")
-		stdGridLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-		stdGridLayout.CellSize = UDim2.new(
-			1 / BIT_SHOP_STD_COLS,
-			-math.ceil((BIT_SHOP_STD_COLS - 1) * BIT_SHOP_GRID_GAP / BIT_SHOP_STD_COLS),
-			0,
-			BIT_SHOP_CARD_H
-		)
-		stdGridLayout.CellPadding = UDim2.fromOffset(BIT_SHOP_GRID_GAP, BIT_SHOP_GRID_GAP)
-		stdGridLayout.SortOrder = Enum.SortOrder.LayoutOrder
-		stdGridLayout.Parent = standardGrid
-
+		local rowOrder = 2
 		for _, bitDef in ipairs(standardBits) do
-			buildBitCard(standardGrid, bitDef, false)
+			buildBitRow(bitDef, rowOrder, false)
+			rowOrder += 1
 		end
 
 		if #specialBits > 0 then
-			local spcCols = math.min(4, #specialBits)
-			local specialGrid = Instance.new("Frame")
-			specialGrid.Name = "SpecialBitGrid"
-			specialGrid.Size = UDim2.new(1, 0, 0, spcH)
-			specialGrid.BackgroundTransparency = 1
-			specialGrid.LayoutOrder = 3
-			specialGrid.Parent = body
-
-			local spcGridLayout = Instance.new("UIGridLayout")
-			spcGridLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-			spcGridLayout.CellSize = UDim2.new(
-				1 / spcCols,
-				-math.ceil((spcCols - 1) * BIT_SHOP_GRID_GAP / spcCols),
-				0,
-				BIT_SHOP_CARD_H
-			)
-			spcGridLayout.CellPadding = UDim2.fromOffset(BIT_SHOP_GRID_GAP, BIT_SHOP_GRID_GAP)
-			spcGridLayout.SortOrder = Enum.SortOrder.LayoutOrder
-			spcGridLayout.Parent = specialGrid
-
+			local spcHeader = makeSectionHeader(body, "★ SPECIAL DRILLS", Color3.fromRGB(255, 232, 92))
+			spcHeader.LayoutOrder = rowOrder
+			rowOrder += 1
 			for _, bitDef in ipairs(specialBits) do
-				buildBitCard(specialGrid, bitDef, true)
+				buildBitRow(bitDef, rowOrder, true)
+				rowOrder += 1
 			end
 		end
+
+		-- Preserve scroll position when buying/equipping inside Bit Shop
+		body.CanvasPosition = Vector2.new(0, bitShopCanvasY)
+		bitShopScrollConn = body:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+			if activeTab == "BitShop" then
+				bitShopCanvasY = body.CanvasPosition.Y
+			end
+		end)
 
 		if #shopPreviewEntries > 0 then
 			shopPreviewConn = RunService.RenderStepped:Connect(function(dt: number)
@@ -4219,97 +4303,460 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 	end
 
 	-- =========================================================================
-	-- 3. UPGRADES / QUARRY BOULDERS
+	-- 3. UPGRADES / QUARRY BOULDERS (Exaggerated Tiers + 3D Quarry Block Models)
 	-- =========================================================================
+	local QUARRY_TIER_STYLES: { [number]: ExaggeratedTierStyle } = {
+		[1] = {
+			top = Color3.fromRGB(255, 224, 156),
+			mid = Color3.fromRGB(220, 152, 74),
+			bottom = Color3.fromRGB(142, 82, 32),
+			glow = Color3.fromRGB(255, 244, 204),
+			stroke = Color3.fromRGB(255, 214, 134),
+		},
+		[2] = {
+			top = Color3.fromRGB(242, 248, 255),
+			mid = Color3.fromRGB(168, 184, 208),
+			bottom = Color3.fromRGB(92, 106, 134),
+			glow = Color3.fromRGB(255, 255, 255),
+			stroke = Color3.fromRGB(228, 238, 255),
+		},
+		[3] = {
+			top = Color3.fromRGB(255, 252, 108),
+			mid = Color3.fromRGB(255, 186, 18),
+			bottom = Color3.fromRGB(198, 92, 4),
+			glow = Color3.fromRGB(255, 254, 192),
+			stroke = Color3.fromRGB(255, 232, 84),
+		},
+		[4] = {
+			top = Color3.fromRGB(255, 214, 68),
+			mid = Color3.fromRGB(255, 84, 16),
+			bottom = Color3.fromRGB(182, 16, 8),
+			glow = Color3.fromRGB(255, 226, 148),
+			stroke = Color3.fromRGB(255, 166, 56),
+		},
+		[5] = {
+			top = Color3.fromRGB(124, 255, 142),
+			mid = Color3.fromRGB(28, 214, 96),
+			bottom = Color3.fromRGB(10, 114, 52),
+			glow = Color3.fromRGB(192, 255, 204),
+			stroke = Color3.fromRGB(112, 255, 148),
+		},
+		[6] = {
+			top = Color3.fromRGB(132, 255, 248),
+			mid = Color3.fromRGB(20, 216, 212),
+			bottom = Color3.fromRGB(10, 90, 124),
+			glow = Color3.fromRGB(206, 255, 252),
+			stroke = Color3.fromRGB(118, 255, 248),
+		},
+		[7] = {
+			top = Color3.fromRGB(202, 255, 255),
+			mid = Color3.fromRGB(64, 224, 255),
+			bottom = Color3.fromRGB(18, 112, 234),
+			glow = Color3.fromRGB(234, 255, 255),
+			stroke = Color3.fromRGB(168, 248, 255),
+		},
+		[8] = {
+			top = Color3.fromRGB(238, 122, 255),
+			mid = Color3.fromRGB(156, 36, 255),
+			bottom = Color3.fromRGB(66, 8, 174),
+			glow = Color3.fromRGB(246, 196, 255),
+			stroke = Color3.fromRGB(224, 128, 255),
+		},
+	}
+
+	local function buildQuarryBoulderPreview(rigDef: GameConfig.RigTierDef): Model
+		local m = Instance.new("Model")
+		m.Name = "QuarryBoulderPreview_T" .. rigDef.tier
+		local tier = rigDef.tier
+		local coreS = 2.6
+		local halfS = coreS * 0.5
+
+		local function mkPart(size: Vector3, cf: CFrame, col: Color3, mat: Enum.Material, shape: Enum.PartType?, transp: number?, refl: number?): Part
+			local p = Instance.new("Part")
+			p.Size = size
+			p.CFrame = cf
+			p.Color = col
+			p.Material = mat
+			if shape then
+				p.Shape = shape
+			end
+			p.Transparency = transp or 0
+			p.Reflectance = refl or 0
+			p.TopSurface = Enum.SurfaceType.Smooth
+			p.BottomSurface = Enum.SurfaceType.Smooth
+			p.Anchored = true
+			p.CanCollide = false
+			p.Parent = m
+			return p
+		end
+
+		local function mkWedge(size: Vector3, cf: CFrame, col: Color3, mat: Enum.Material, transp: number?, refl: number?): WedgePart
+			local w = Instance.new("WedgePart")
+			w.Size = size
+			w.CFrame = cf
+			w.Color = col
+			w.Material = mat
+			w.Transparency = transp or 0
+			w.Reflectance = refl or 0
+			w.TopSurface = Enum.SurfaceType.Smooth
+			w.BottomSurface = Enum.SurfaceType.Smooth
+			w.Anchored = true
+			w.CanCollide = false
+			w.Parent = m
+			return w
+		end
+
+		local function mkSpire(baseCF: CFrame, w: number, h: number, col: Color3, mat: Enum.Material, tipCol: Color3, transp: number?)
+			mkPart(Vector3.new(w, h, w), baseCF, col, mat, nil, transp, 0.15)
+			local tipH = w * 0.9
+			local tipY = h * 0.5 + tipH * 0.5
+			mkWedge(Vector3.new(w, tipH, w * 0.5), baseCF * CFrame.new(0, tipY, -w * 0.25), tipCol, mat, transp, 0.15)
+			mkWedge(Vector3.new(w, tipH, w * 0.5), baseCF * CFrame.new(0, tipY, w * 0.25) * CFrame.Angles(0, math.pi, 0), tipCol, mat, transp, 0.15)
+		end
+
+		-- Main Quarry Boulder Block Core
+		local core = mkPart(Vector3.new(coreS, coreS, coreS), CFrame.new(0, 0, 0), rigDef.color, rigDef.material)
+		m.PrimaryPart = core
+
+		-- Octagonal stepped base + beveled top crown (matches in-world Quarry Train blocks)
+		local baseCol = rigDef.color:Lerp(Color3.fromRGB(24, 24, 30), 0.28)
+		mkPart(Vector3.new(coreS + 0.52, 0.36, coreS + 0.52), CFrame.new(0, -halfS + 0.16, 0), baseCol, rigDef.material)
+		mkPart(Vector3.new(coreS + 0.32, 0.30, coreS + 0.32), CFrame.new(0, -halfS + 0.14, 0) * CFrame.Angles(0, math.rad(45), 0), baseCol, rigDef.material)
+		mkPart(Vector3.new(coreS * 0.66, 0.40, coreS * 0.66), CFrame.new(0, halfS + 0.18, 0), rigDef.color, rigDef.material)
+
+		-- Tier-specific iconic Quarry Train details
+		if tier == 1 then
+			-- Sandstone corner ribs & cap stone
+			mkPart(Vector3.new(1.15, 0.24, 1.05), CFrame.new(0.12, halfS + 0.46, -0.08) * CFrame.Angles(0, math.rad(18), 0), rigDef.accentColor, Enum.Material.Sandstone)
+			for i = 1, 4 do
+				local a = (i - 1) * math.pi * 0.5 + math.pi * 0.25
+				local r = halfS * 1.32
+				mkPart(Vector3.new(0.46, coreS * 0.80, 0.40), CFrame.Angles(0, a, 0) * CFrame.new(0, -0.06, r), rigDef.accentColor, Enum.Material.Sandstone)
+			end
+		elseif tier == 2 then
+			-- Iron-Vein metallic ore nuggets & vertical veins
+			for i = 1, 4 do
+				local a = (i - 1) * math.pi * 0.5 + math.pi * 0.25
+				local r = halfS * 1.38
+				mkPart(Vector3.new(0.24, coreS * 0.72, 0.24), CFrame.Angles(0, a, 0) * CFrame.new(0, 0, r), rigDef.accentColor, Enum.Material.Metal, nil, 0, 0.35)
+				mkPart(Vector3.new(0.54, 0.54, 0.48), CFrame.Angles(0, a, 0) * CFrame.new(0, 0.48, r) * CFrame.Angles(0.3, 0.4, -0.2), rigDef.accentColor, Enum.Material.Metal, nil, 0, 0.35)
+			end
+			mkPart(Vector3.new(0.76, 0.64, 0.68), CFrame.new(0, halfS + 0.54, 0) * CFrame.Angles(0.25, 0.5, -0.2), rigDef.accentColor, Enum.Material.Metal, nil, 0, 0.38)
+		elseif tier == 3 then
+			-- Golden Ore Mass: gold rim band, nuggets & central gold crystal crown
+			mkPart(Vector3.new(coreS + 0.44, 0.16, coreS + 0.44), CFrame.new(0, -halfS + 0.42, 0), rigDef.accentColor, Enum.Material.Metal, nil, 0, 0.38)
+			for i = 1, 4 do
+				local a = (i - 1) * math.pi * 0.5 + math.pi * 0.25
+				local r = halfS * 1.38
+				mkPart(Vector3.new(0.62, 0.64, 0.56), CFrame.Angles(0, a, 0) * CFrame.new(0, 0.45, r) * CFrame.Angles(0.25, 0.4, -0.2), rigDef.accentColor, Enum.Material.Metal, nil, 0, 0.38)
+			end
+			mkSpire(CFrame.new(0, halfS + 0.78, 0), 0.54, 1.05, rigDef.accentColor, Enum.Material.Metal, Color3.fromRGB(255, 246, 152))
+		elseif tier == 4 then
+			-- Molten Magma Core: charred obsidian pillars, glowing neon fissures & lava caldera
+			local charCol = Color3.fromRGB(54, 48, 58)
+			mkPart(Vector3.new(coreS * 0.56, 0.16, coreS * 0.56), CFrame.new(0, halfS + 0.42, 0), Color3.fromRGB(255, 168, 42), Enum.Material.Neon)
+			mkPart(Vector3.new(coreS + 0.44, 0.14, coreS + 0.44), CFrame.new(0, -halfS + 0.40, 0), rigDef.accentColor, Enum.Material.Neon)
+			for i = 1, 4 do
+				local a = (i - 1) * math.pi * 0.5 + math.pi * 0.25
+				local r = halfS * 1.34
+				mkPart(Vector3.new(0.56, coreS * 0.94, 0.48), CFrame.Angles(0, a, 0) * CFrame.new(0, 0.06, r), charCol, Enum.Material.Basalt)
+				mkPart(Vector3.new(0.18, coreS * 0.80, 0.18), CFrame.Angles(0, a, 0) * CFrame.new(0, 0.08, r + 0.22), Color3.fromRGB(255, 134, 28), Enum.Material.Neon)
+			end
+		elseif tier == 5 then
+			-- Emerald Monolith: temple gold trim + glowing emerald crystal cluster
+			local goldCol = Color3.fromRGB(255, 212, 74)
+			mkPart(Vector3.new(coreS + 0.46, 0.16, coreS + 0.46), CFrame.new(0, -halfS + 0.44, 0), goldCol, Enum.Material.Metal, nil, 0, 0.35)
+			mkPart(Vector3.new(1.55, 0.16, 1.55), CFrame.new(0, halfS + 0.40, 0), goldCol, Enum.Material.Metal, nil, 0, 0.35)
+			mkSpire(CFrame.new(0, halfS + 0.92, 0), 0.58, 1.15, rigDef.accentColor, Enum.Material.Neon, Color3.fromRGB(190, 255, 210), 0.12)
+			mkSpire(CFrame.new(-0.48, halfS + 0.68, 0.18) * CFrame.Angles(0.15, 0, 0.36), 0.34, 0.72, rigDef.accentColor, Enum.Material.Neon, Color3.fromRGB(190, 255, 210), 0.15)
+			mkSpire(CFrame.new(0.48, halfS + 0.64, -0.14) * CFrame.Angles(-0.12, 0, -0.38), 0.32, 0.68, rigDef.accentColor, Enum.Material.Neon, Color3.fromRGB(190, 255, 210), 0.15)
+		elseif tier == 6 then
+			-- Adamantium Node: cyber alloy fins + glowing cyan core & energy ring
+			mkPart(Vector3.new(coreS + 0.42, 0.18, coreS + 0.42), CFrame.new(0, 0, 0), rigDef.accentColor, Enum.Material.Neon)
+			for i = 1, 4 do
+				local a = (i - 1) * math.pi * 0.5 + math.pi * 0.25
+				local r = halfS * 1.40
+				mkPart(Vector3.new(0.42, coreS * 1.05, 0.54), CFrame.Angles(0, a, 0) * CFrame.new(0, 0.12, r), Color3.fromRGB(48, 132, 146), Enum.Material.Metal, nil, 0, 0.32)
+			end
+			mkPart(Vector3.new(0.92, 0.92, 0.92), CFrame.new(0, halfS + 0.88, 0) * CFrame.Angles(math.rad(45), math.rad(45), 0), rigDef.accentColor, Enum.Material.Neon)
+		elseif tier == 7 then
+			-- Diamond Geode: dark crust framing + radiant translucent diamond spires
+			local crust = Color3.fromRGB(46, 56, 76)
+			for i = 1, 4 do
+				local a = (i - 1) * math.pi * 0.5 + math.pi * 0.25
+				local r = halfS * 1.32
+				mkPart(Vector3.new(0.56, coreS * 0.88, 0.48), CFrame.Angles(0, a, 0) * CFrame.new(0, -0.05, r), crust, Enum.Material.Basalt)
+			end
+			mkSpire(CFrame.new(0, halfS + 0.98, 0), 0.64, 1.28, Color3.fromRGB(142, 244, 255), Enum.Material.Ice, Color3.fromRGB(235, 255, 255), 0.14)
+			mkSpire(CFrame.new(-0.56, halfS + 0.72, 0.22) * CFrame.Angles(0.18, 0, 0.40), 0.40, 0.86, Color3.fromRGB(98, 224, 255), Enum.Material.Ice, Color3.fromRGB(235, 255, 255), 0.14)
+			mkSpire(CFrame.new(0.56, halfS + 0.68, -0.18) * CFrame.Angles(-0.14, 0, -0.42), 0.38, 0.82, Color3.fromRGB(168, 250, 255), Enum.Material.Neon, Color3.fromRGB(255, 255, 255), 0.22)
+		else
+			-- Tier 8: Void Monolith — obsidian monolith + glowing neon violet fissures + floating void crystal & ring
+			local voidDark = Color3.fromRGB(28, 16, 48)
+			mkPart(Vector3.new(coreS + 0.46, 0.16, coreS + 0.46), CFrame.new(0, -halfS + 0.42, 0), rigDef.accentColor, Enum.Material.Neon)
+			for i = 1, 4 do
+				local a = (i - 1) * math.pi * 0.5 + math.pi * 0.25
+				local r = halfS * 1.36
+				mkPart(Vector3.new(0.52, coreS * 1.06, 0.48), CFrame.Angles(0, a, 0) * CFrame.new(0, 0.14, r), voidDark, Enum.Material.Basalt)
+				mkPart(Vector3.new(0.18, coreS * 0.88, 0.18), CFrame.Angles(0, a, 0) * CFrame.new(0, 0.14, r + 0.22), rigDef.accentColor, Enum.Material.Neon)
+			end
+			mkSpire(CFrame.new(0, halfS + 1.06, 0), 0.60, 1.24, rigDef.accentColor, Enum.Material.Neon, Color3.fromRGB(255, 212, 255), 0.08)
+			for s = 1, 8 do
+				local sa = (s - 1) * (math.pi * 2 / 8)
+				mkPart(Vector3.new(0.74, 0.14, 0.14), CFrame.new(0, halfS + 0.96, 0) * CFrame.Angles(0.28, sa, 0) * CFrame.new(0, 0, 1.38), Color3.fromRGB(238, 142, 255), Enum.Material.Neon)
+			end
+		end
+
+		return m
+	end
+
 	local function renderQuarry(state: { [string]: any })
+		stopQuarryPreviews()
 		local profile = state.profile
 		local activeTier = profile.equippedRigTier or profile.rigTier or 1
-		setHeader("Quarry", "Upgrades", string.format("Active T%d • Unlocked %d/%d", activeTier, profile.rigTier, #GameConfig.RIG_TIERS))
+		setHeader("Quarry", "Upgrades", string.format("Active Tier %d • Unlocked %d/%d", activeTier, profile.rigTier, #GameConfig.RIG_TIERS))
 
 		for _, rigDef in ipairs(GameConfig.RIG_TIERS) do
 			local owned = profile.rigTier >= rigDef.tier
 			local isEquipped = owned and (activeTier == rigDef.tier)
 			local isNext = profile.rigTier + 1 == rigDef.tier
+			local tierStyle = QUARRY_TIER_STYLES[rigDef.tier] or getExaggeratedTierStyle(nil, rigDef.color)
+
 			local card = UiKit.makeFrame({
-				size = UDim2.new(1, 0, 0, 82),
-				color = if isEquipped then Color3.fromRGB(54, 86, 58) elseif owned then Color3.fromRGB(46, 60, 74) else UiKit.Colors.CardBg,
-				radius = 3,
-				strokeColor = if isEquipped then UiKit.Colors.Cash elseif isNext then UiKit.Colors.Gold elseif owned then UiKit.Colors.Blue else UiKit.Colors.Stroke,
-				strokeThickness = if isEquipped or isNext then 3 else 2.5,
+				name = "QuarryRow_T" .. rigDef.tier,
+				size = UDim2.new(1, 0, 0, 102),
+				color = Color3.new(1, 1, 1),
+				radius = 6,
+				strokeColor = if isEquipped then UiKit.Colors.Cash elseif isNext then UiKit.Colors.Gold else tierStyle.stroke,
+				strokeThickness = if isEquipped then 3.6 elseif isNext then 3.2 else 2.8,
+				gloss = false,
 				parent = body,
 			})
+			card.ClipsDescendants = true
+			card.LayoutOrder = rigDef.tier
 
-			local boulderBadge = UiKit.makeFrame({
-				size = UDim2.fromOffset(52, 52),
-				position = UDim2.fromOffset(14, 15),
-				color = rigDef.color,
-				radius = 3,
-				strokeThickness = 2.5,
-				gloss = true,
-				parent = card,
+			-- Exaggerated vivid tier gradient background
+			local bgGrad = Instance.new("UIGradient")
+			bgGrad.Name = "TierBgGradient"
+			bgGrad.Rotation = 90
+			bgGrad.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, tierStyle.top),
+				ColorSequenceKeypoint.new(0.52, tierStyle.mid),
+				ColorSequenceKeypoint.new(1, tierStyle.bottom),
 			})
-			UiKit.makeLabel({
-				size = UDim2.fromScale(1, 1),
-				text = "T" .. rigDef.tier,
-				color = UiKit.Colors.TextOnColor,
-				textSize = 18,
+			bgGrad.Parent = card
+
+			-- Subtle top glossy highlight
+			local gloss = Instance.new("Frame")
+			gloss.Name = "TierBgGloss"
+			gloss.Size = UDim2.new(1, 0, 0.42, 0)
+			gloss.BackgroundColor3 = Color3.new(1, 1, 1)
+			gloss.BackgroundTransparency = 0.80
+			gloss.BorderSizePixel = 0
+			gloss.ZIndex = 2
+			gloss.Parent = card
+			local glossGrad = Instance.new("UIGradient")
+			glossGrad.Rotation = 90
+			glossGrad.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.15),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			glossGrad.Parent = gloss
+
+			-- 3D Quarry Train Block Model Viewport (background of the Tier badge & left hero showcase)
+			local blockStage = Instance.new("Frame")
+			blockStage.Name = "QuarryBlockStage"
+			blockStage.Size = UDim2.fromOffset(86, 86)
+			blockStage.Position = UDim2.new(0, 10, 0.5, 0)
+			blockStage.AnchorPoint = Vector2.new(0, 0.5)
+			blockStage.BackgroundTransparency = 1
+			blockStage.BorderSizePixel = 0
+			blockStage.ZIndex = 3
+			blockStage.Parent = card
+
+			local blockAura = Instance.new("Frame")
+			blockAura.Name = "BlockAura"
+			blockAura.Size = UDim2.fromOffset(74, 74)
+			blockAura.Position = UDim2.fromScale(0.5, 0.5)
+			blockAura.AnchorPoint = Vector2.new(0.5, 0.5)
+			blockAura.BackgroundColor3 = tierStyle.glow
+			blockAura.BackgroundTransparency = 0.56
+			blockAura.BorderSizePixel = 0
+			blockAura.ZIndex = 3
+			blockAura.Parent = blockStage
+			UiKit.addCorner(blockAura, 37)
+
+			local vp = Instance.new("ViewportFrame")
+			vp.Name = "QuarryBlockViewport"
+			vp.Size = UDim2.fromScale(1, 1)
+			vp.Position = UDim2.fromScale(0.5, 0.5)
+			vp.AnchorPoint = Vector2.new(0.5, 0.5)
+			vp.BackgroundTransparency = 1
+			vp.BorderSizePixel = 0
+			vp.Ambient = Color3.fromRGB(210, 216, 228)
+			vp.LightColor = Color3.fromRGB(255, 250, 238)
+			vp.LightDirection = Vector3.new(-0.8, -1.1, -0.9)
+			vp.ZIndex = 4
+			vp.Parent = blockStage
+
+			local bModel = buildQuarryBoulderPreview(rigDef)
+			bModel.Parent = vp
+			local bcf, bsz = bModel:GetBoundingBox()
+			local maxSpan = math.max(bsz.X, bsz.Y, bsz.Z, 3.2)
+			local dist = (maxSpan * 0.5) / math.tan(math.rad(19)) * 1.24
+			local vpCam = Instance.new("Camera")
+			vpCam.FieldOfView = 38
+			vpCam.CFrame = CFrame.lookAt(Vector3.new(dist * 0.42, bcf.Position.Y + dist * 0.36, dist * 0.88), Vector3.new(0, bcf.Position.Y, 0))
+			vpCam.Parent = vp
+			vp.CurrentCamera = vpCam
+
+			table.insert(quarryPreviewEntries, {
+				model = bModel,
+				basePivot = bModel:GetPivot(),
+				phase = rigDef.tier * 0.8,
+			})
+
+			-- Bold "Tier X" label overlaid cleanly over the bottom of the 3D Quarry Train block
+			local tierBadgeLbl = UiKit.makeLabel({
+				name = "TierOverlayLabel",
+				size = UDim2.new(1, 4, 0, 22),
+				position = UDim2.new(0.5, 0, 1, -2),
+				anchorPoint = Vector2.new(0.5, 1),
+				text = "Tier " .. tostring(rigDef.tier),
+				color = Color3.new(1, 1, 1),
+				fontFace = UiKit.Fonts.Heavy,
+				textSize = 14,
 				textStroke = true,
-				textStrokeThickness = 2.2,
-				parent = boulderBadge,
+				textStrokeThickness = 2.4,
+				parent = blockStage,
 			})
+			tierBadgeLbl.ZIndex = 6
 
-			UiKit.makeLabel({
-				size = UDim2.new(1, -250, 0, 26),
-				position = UDim2.fromOffset(78, 12),
-				text = rigDef.name,
-				color = UiKit.Colors.TextOnColor,
-				textSize = 18,
+			-- Middle Info Column: Tier tag + Boulder Name + Power/sec + Req
+			local infoX = 104
+			local infoWOffset = -(infoX + 168)
+
+			local topRow = Instance.new("Frame")
+			topRow.Size = UDim2.new(1, infoWOffset, 0, 20)
+			topRow.Position = UDim2.fromOffset(infoX, 11)
+			topRow.BackgroundTransparency = 1
+			topRow.ZIndex = 5
+			topRow.Parent = card
+
+			local topRowLayout = Instance.new("UIListLayout")
+			topRowLayout.FillDirection = Enum.FillDirection.Horizontal
+			topRowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+			topRowLayout.Padding = UDim.new(0, 8)
+			topRowLayout.SortOrder = Enum.SortOrder.LayoutOrder
+			topRowLayout.Parent = topRow
+
+			local tierHdr = UiKit.makeLabel({
+				size = UDim2.fromOffset(0, 20),
+				text = "Tier " .. tostring(rigDef.tier),
+				color = Color3.fromRGB(255, 248, 148),
+				fontFace = UiKit.Fonts.Heavy,
+				textSize = 13,
 				alignX = Enum.TextXAlignment.Left,
 				textStroke = true,
 				textStrokeThickness = 2.2,
-				parent = card,
+				parent = topRow,
 			})
+			tierHdr.AutomaticSize = Enum.AutomaticSize.X
+			tierHdr.LayoutOrder = 1
+			tierHdr.ZIndex = 6
+
+			if isEquipped then
+				local eqTag = UiKit.makeLabel({
+					size = UDim2.fromOffset(0, 20),
+					text = "• ACTIVE",
+					color = Color3.fromRGB(122, 255, 134),
+					fontFace = UiKit.Fonts.Heavy,
+					textSize = 12,
+					alignX = Enum.TextXAlignment.Left,
+					textStroke = true,
+					textStrokeThickness = 2.0,
+					parent = topRow,
+				})
+				eqTag.AutomaticSize = Enum.AutomaticSize.X
+				eqTag.LayoutOrder = 2
+				eqTag.ZIndex = 6
+			elseif owned then
+				local ownTag = UiKit.makeLabel({
+					size = UDim2.fromOffset(0, 20),
+					text = "• UNLOCKED",
+					color = Color3.fromRGB(178, 244, 255),
+					fontFace = UiKit.Fonts.Heavy,
+					textSize = 12,
+					alignX = Enum.TextXAlignment.Left,
+					textStroke = true,
+					textStrokeThickness = 2.0,
+					parent = topRow,
+				})
+				ownTag.AutomaticSize = Enum.AutomaticSize.X
+				ownTag.LayoutOrder = 2
+				ownTag.ZIndex = 6
+			end
+
+			UiKit.makeLabel({
+				name = "BoulderName",
+				size = UDim2.new(1, infoWOffset, 0, 28),
+				position = UDim2.fromOffset(infoX, 32),
+				text = rigDef.name,
+				color = UiKit.Colors.TextOnColor,
+				fontFace = UiKit.Fonts.Heavy,
+				textSize = 18,
+				alignX = Enum.TextXAlignment.Left,
+				textStroke = true,
+				textStrokeThickness = 2.4,
+				truncate = true,
+				parent = card,
+			}).ZIndex = 5
+
 			local minPower = rigDef.minPower or 0
 			local hasPower = (profile.power or 0) >= minPower
 
 			local pillRow = Instance.new("Frame")
-			pillRow.Size = UDim2.new(1, -245, 0, 24)
-			pillRow.Position = UDim2.fromOffset(78, 44)
+			pillRow.Size = UDim2.new(1, infoWOffset, 0, 24)
+			pillRow.Position = UDim2.fromOffset(infoX, 64)
 			pillRow.BackgroundTransparency = 1
 			pillRow.BorderSizePixel = 0
+			pillRow.ZIndex = 5
 			pillRow.Parent = card
 
 			local pillLayout = Instance.new("UIListLayout")
 			pillLayout.FillDirection = Enum.FillDirection.Horizontal
 			pillLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-			pillLayout.Padding = UDim.new(0, 6)
+			pillLayout.Padding = UDim.new(0, 8)
 			pillLayout.Parent = pillRow
 
-			UiKit.makePill({
-				height = 24,
+			local pwrLbl = UiKit.makeLabel({
+				size = UDim2.fromOffset(0, 22),
 				text = string.format("+%s Power/sec", DrillMath.formatNumber(rigDef.powerPerSec)),
-				color = UiKit.Colors.PowerDark,
-				textColor = UiKit.Colors.TextOnColor,
-				strokeThickness = 1.8,
-				textSize = 12,
+				color = Color3.fromRGB(255, 232, 92),
+				fontFace = UiKit.Fonts.Heavy,
+				textSize = 13,
+				alignX = Enum.TextXAlignment.Left,
 				textStroke = true,
-				paddingX = 10,
-				radius = 2,
+				textStrokeThickness = 2.0,
 				parent = pillRow,
 			})
+			pwrLbl.AutomaticSize = Enum.AutomaticSize.X
+			pwrLbl.ZIndex = 6
+
 			if minPower > 0 and not owned then
-				UiKit.makePill({
-					height = 24,
+				local reqLbl = UiKit.makeLabel({
+					size = UDim2.fromOffset(0, 22),
 					text = string.format("Req: %s Pwr", DrillMath.formatNumber(minPower)),
-					color = if hasPower then Color3.fromRGB(48, 140, 76) else Color3.fromRGB(150, 52, 58),
-					textColor = UiKit.Colors.TextOnColor,
-					strokeThickness = 1.8,
+					color = if hasPower then Color3.fromRGB(128, 255, 138) else Color3.fromRGB(255, 128, 128),
+					fontFace = UiKit.Fonts.Heavy,
 					textSize = 12,
+					alignX = Enum.TextXAlignment.Left,
 					textStroke = true,
-					paddingX = 10,
-					radius = 2,
+					textStrokeThickness = 2.0,
 					parent = pillRow,
 				})
+				reqLbl.AutomaticSize = Enum.AutomaticSize.X
+				reqLbl.ZIndex = 6
 			end
 
 			local btnText = if isEquipped
@@ -4320,21 +4767,22 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			local canBuy = isNext and hasPower and (profile.cash or 0) >= rigDef.cost
 			local btnGrad = if isEquipped
 				then UiKit.Gradients.Green
-				elseif owned then UiKit.Gradients.Blue
+				elseif owned then UiKit.Gradients.Cyan
 				elseif canBuy then UiKit.Gradients.Orange
 				else UiKit.Gradients.Grey
 
 			local btn = UiKit.makeButton({
-				size = UDim2.fromOffset(150, 44),
-				position = UDim2.new(1, -14, 0.5, 0),
+				size = UDim2.fromOffset(146, 46),
+				position = UDim2.new(1, -12, 0.5, 0),
 				anchorPoint = Vector2.new(1, 0.5),
 				text = btnText,
 				gradient = btnGrad,
-				textSize = 16,
-				radius = 3,
+				textSize = if isNext and not hasPower then 12 else 15,
+				radius = 4,
 				strokeThickness = 2.6,
 				parent = card,
 			})
+			btn.ZIndex = 6
 			btn.Activated:Connect(function()
 				if owned and not isEquipped then
 					actions.equipRig(rigDef.tier)
@@ -4343,6 +4791,24 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				end
 			end)
 		end
+
+		if #quarryPreviewEntries > 0 then
+			quarryPreviewConn = RunService.RenderStepped:Connect(function(dt: number)
+				quarryPreviewElapsed += dt
+				for _, entry in ipairs(quarryPreviewEntries) do
+					if entry.model.Parent then
+						entry.model:PivotTo(CFrame.Angles(0, quarryPreviewElapsed * 0.85 + entry.phase, 0) * entry.basePivot)
+					end
+				end
+			end)
+		end
+
+		body.CanvasPosition = Vector2.new(0, quarryCanvasY)
+		quarryScrollConn = body:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+			if activeTab == "Quarry" then
+				quarryCanvasY = body.CanvasPosition.Y
+			end
+		end)
 	end
 
 	-- =========================================================================
@@ -4919,73 +5385,6 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			actions.meta({ action = "RedeemCode", code = codeBox.Text })
 		end)
 
-		if state.isAdmin == true or state.canStartSeason == true then
-			local adminHeader = makeSectionHeader(body, "Admin Tools", UiKit.Colors.Coral)
-			adminHeader.LayoutOrder = ord
-			ord += 1
-		end
-		if state.isAdmin == true then
-			local restock = UiKit.makeButton({
-				name = "AdminRestockBtn",
-				size = UDim2.fromOffset(154, 36),
-				text = "Restock Bit Shop",
-				gradient = UiKit.Gradients.Green,
-				textSize = 13,
-				radius = 3,
-				strokeThickness = 2.0,
-				parent = body,
-			})
-			restock.LayoutOrder = ord
-			ord += 1
-			restock.Activated:Connect(function()
-				actions.meta({ action = "AdminRestock" })
-			end)
-		end
-
-		if state.canStartSeason == true then
-			local seasonHeader = makeSectionHeader(body, "Start a Season", UiKit.Colors.Gold)
-			seasonHeader.LayoutOrder = ord
-			ord += 1
-			local seasonButtons = Instance.new("Frame")
-			seasonButtons.Name = "AdminSeasonButtons"
-			seasonButtons.BackgroundTransparency = 1
-			seasonButtons.Size = UDim2.new(1, 0, 0, 82)
-			seasonButtons.LayoutOrder = ord
-			seasonButtons.Parent = body
-			ord += 1
-
-			local grid = Instance.new("UIGridLayout")
-			grid.CellSize = UDim2.new(0.5, -4, 0, 37)
-			grid.CellPadding = UDim2.fromOffset(8, 8)
-			grid.FillDirectionMaxCells = 2
-			grid.SortOrder = Enum.SortOrder.LayoutOrder
-			grid.Parent = seasonButtons
-
-			local gradients = {
-				GoldenHour = UiKit.Gradients.Gold,
-				Summer = UiKit.Gradients.Green,
-				Winter = UiKit.Gradients.Cyan,
-				BloodMoon = UiKit.Gradients.Purple,
-			}
-			for index, id in ipairs(SeasonConfig.Order) do
-				local event = SeasonConfig.Events[id]
-				local button = UiKit.makeButton({
-					name = "StartSeason_" .. id,
-					size = UDim2.fromScale(1, 1),
-					text = event.Name,
-					gradient = gradients[id] or UiKit.Gradients.Gold,
-					textSize = 13,
-					radius = 3,
-					strokeThickness = 2,
-					parent = seasonButtons,
-				})
-				button.LayoutOrder = index
-				button.Activated:Connect(function()
-					actions.meta({ action = "AdminStartSeason", seasonId = id })
-				end)
-			end
-		end
-
 		local depthHdr = makeSectionHeader(body, "Depth Milestones (Auto-Claimed on Plunge)", UiKit.Colors.Luck)
 		depthHdr.LayoutOrder = ord
 		ord += 1
@@ -5100,6 +5499,107 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				radius = 3,
 				parent = row,
 			})
+		end
+	end
+
+	local function renderAdmin(state: { [string]: any })
+		if state.isAdmin ~= true and state.canStartSeason ~= true then
+			close()
+			return
+		end
+		setHeader("Admin", "Admin Tools", "Developer Only")
+		local ord = 1
+
+		if state.isAdmin == true then
+			local shopHdr = makeSectionHeader(body, "Bit Shop Controls", UiKit.Colors.Coral)
+			shopHdr.LayoutOrder = ord
+			ord += 1
+
+			local shopCard = UiKit.makeFrame({
+				name = "AdminShopCard",
+				size = UDim2.new(1, 0, 0, 62),
+				color = UiKit.Colors.CardBg,
+				radius = 4,
+				strokeColor = UiKit.Colors.Cash,
+				strokeThickness = 2.6,
+				parent = body,
+			})
+			shopCard.LayoutOrder = ord
+			ord += 1
+
+			UiKit.makeLabel({
+				size = UDim2.new(1, -184, 1, 0),
+				position = UDim2.fromOffset(12, 0),
+				text = "Force immediate Bit Shop restock for the server",
+				color = UiKit.Colors.TextOnColor,
+				fontFace = UiKit.Fonts.ExtraBold,
+				textSize = 13,
+				alignX = Enum.TextXAlignment.Left,
+				textStroke = true,
+				textStrokeThickness = 1.8,
+				parent = shopCard,
+			})
+
+			local restock = UiKit.makeButton({
+				name = "AdminRestockBtn",
+				size = UDim2.fromOffset(162, 42),
+				position = UDim2.new(1, -10, 0.5, 0),
+				anchorPoint = Vector2.new(1, 0.5),
+				text = "Restock Bit Shop",
+				gradient = UiKit.Gradients.Green,
+				textSize = 14,
+				radius = 4,
+				strokeThickness = 2.4,
+				parent = shopCard,
+			})
+			restock.Activated:Connect(function()
+				actions.meta({ action = "AdminRestock" })
+			end)
+		end
+
+		if state.canStartSeason == true then
+			local seasonHeader = makeSectionHeader(body, "Start a Season Event", UiKit.Colors.Gold)
+			seasonHeader.LayoutOrder = ord
+			ord += 1
+
+			local seasonButtons = Instance.new("Frame")
+			seasonButtons.Name = "AdminSeasonButtons"
+			seasonButtons.BackgroundTransparency = 1
+			seasonButtons.Size = UDim2.new(1, 0, 0, 108)
+			seasonButtons.LayoutOrder = ord
+			seasonButtons.Parent = body
+			ord += 1
+
+			local grid = Instance.new("UIGridLayout")
+			grid.CellSize = UDim2.new(0.5, -5, 0, 48)
+			grid.CellPadding = UDim2.fromOffset(10, 10)
+			grid.FillDirectionMaxCells = 2
+			grid.SortOrder = Enum.SortOrder.LayoutOrder
+			grid.Parent = seasonButtons
+
+			local gradients = {
+				GoldenHour = UiKit.Gradients.Gold,
+				Summer = UiKit.Gradients.Green,
+				Winter = UiKit.Gradients.Cyan,
+				BloodMoon = UiKit.Gradients.Purple,
+			}
+			for index, id in ipairs(SeasonConfig.Order) do
+				local event = SeasonConfig.Events[id]
+				local button = UiKit.makeButton({
+					name = "StartSeason_" .. id,
+					size = UDim2.fromScale(1, 1),
+					text = event.Name,
+					gradient = gradients[id] or UiKit.Gradients.Gold,
+					textSize = 15,
+					radius = 4,
+					strokeThickness = 2.4,
+					parent = seasonButtons,
+				})
+				button.LayoutOrder = index
+				button.Activated:Connect(function()
+					actions.meta({ action = "AdminStartSeason", seasonId = id })
+				end)
+			end
 		end
 	end
 
@@ -6408,6 +6908,8 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			renderStore(state)
 		elseif activeTab == "Fusion" then
 			renderFusion(state)
+		elseif activeTab == "Admin" then
+			renderAdmin(state)
 		end
 	end
 
@@ -6424,6 +6926,9 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		if backdrop.Visible then
 			return
 		end
+		if tabName == "Admin" and state.isAdmin ~= true and state.canStartSeason ~= true then
+			return
+		end
 		if tabName == "Museum" then
 			museumCanvasY = 0
 			museumLastSig = nil
@@ -6436,6 +6941,11 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			end
 		elseif slotOverride then
 			selectedSlot = slotOverride
+		end
+		if tabName == "BitShop" then
+			bitShopCanvasY = 0
+		elseif tabName == "Quarry" then
+			quarryCanvasY = 0
 		end
 		if tabName == "Index" then
 			selectedIndexRarity = "Common"

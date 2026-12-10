@@ -652,8 +652,8 @@ function UiKit.makeIconTile(props: {
 
 	local iconHolder = Instance.new("Frame")
 	iconHolder.Name = "IconHolder"
-	iconHolder.Size = UDim2.fromOffset(48, 44)
-	iconHolder.Position = UDim2.new(0.5, 0, 0.44, 0)
+	iconHolder.Size = UDim2.fromScale(0.70, 0.64)
+	iconHolder.Position = UDim2.new(0.5, 0, 0.43, 0)
 	iconHolder.AnchorPoint = Vector2.new(0.5, 0.5)
 	iconHolder.BackgroundTransparency = 1
 	iconHolder.ZIndex = tile.ZIndex + 3
@@ -675,15 +675,15 @@ function UiKit.makeIconTile(props: {
 
 	local lbl = UiKit.makeLabel({
 		name = "TileLabel",
-		size = UDim2.new(1, 14, 0, 22),
+		size = UDim2.new(1, 14, 0, 24),
 		position = UDim2.new(0.5, 0, 1, 2),
 		anchorPoint = Vector2.new(0.5, 1),
 		text = props.label,
 		color = UiKit.Colors.TextOnColor,
 		fontFace = FontTheme.Heavy,
-		textSize = 16,
+		textSize = 17,
 		textStroke = true,
-		textStrokeThickness = 2.8,
+		textStrokeThickness = 3.0,
 		parent = tile,
 	})
 	lbl.ZIndex = tile.ZIndex + 5
@@ -900,10 +900,10 @@ end
 function UiKit.getHotbarScale(vp: Vector2?): number
 	local size = vp or UiKit.getViewportSize()
 	local isPortrait = size.Y > size.X
-	local maxFracX = if isPortrait then 0.94 elseif size.X <= 860 then 0.54 else 0.62
+	local maxFracX = if isPortrait then 0.96 elseif size.X <= 860 then 0.62 else 0.72
 	local hud = UiKit.getHudScale(size)
-	local widthFit = (size.X * maxFracX) / 436
-	return math.clamp(math.min(hud, widthFit), 0.50, 1.05)
+	local widthFit = (size.X * maxFracX) / 520
+	return math.clamp(math.min(hud * 1.08, widthFit), 0.50, 1.15)
 end
 
 function UiKit.fitScale(
