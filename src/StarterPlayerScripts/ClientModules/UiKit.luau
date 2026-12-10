@@ -748,31 +748,12 @@ local function iconPart(parent: Instance, size: UDim2, pos: UDim2, color: Color3
 	return f
 end
 
--- Rebirth: Dual pink & white circular arrows
-function UiKit.Icons.buildRebirth(holder: Frame)
-	local ring = iconPart(holder, UDim2.fromOffset(32, 32), UDim2.fromScale(0.5, 0.5), Color3.fromRGB(255, 76, 134), 16, 0, 2.5, 1)
-	local lowerHalf = iconPart(ring, UDim2.fromScale(1, 0.52), UDim2.fromScale(0.5, 0.74), Color3.fromRGB(245, 248, 255), 8, 0, 0, 1)
-	lowerHalf.ClipsDescendants = true
-	iconPart(ring, UDim2.fromOffset(14, 14), UDim2.fromScale(0.5, 0.5), Color3.fromRGB(72, 204, 255), 7, 0, 2, 2)
-	-- Arrowheads
-	iconPart(holder, UDim2.fromOffset(10, 10), UDim2.new(0.5, 13, 0.5, -6), Color3.fromRGB(255, 76, 134), 2, 45, 2, 3)
-	iconPart(holder, UDim2.fromOffset(10, 10), UDim2.new(0.5, -13, 0.5, 6), Color3.fromRGB(245, 248, 255), 2, 45, 2, 3)
-end
-
--- Museum / Pedestal: Golden museum pedestal with glowing cyan gem
-function UiKit.Icons.buildMuseum(holder: Frame)
-	-- Pedestal base
-	iconPart(holder, UDim2.fromOffset(32, 8), UDim2.new(0.5, 0, 0.5, 14), Color3.fromRGB(238, 232, 218), 2, 0, 2, 1)
-	-- Pedestal pillar
-	iconPart(holder, UDim2.fromOffset(22, 14), UDim2.new(0.5, 0, 0.5, 5), Color3.fromRGB(255, 248, 234), 2, 0, 2, 2)
-	-- Glowing relic gem on top
-	iconPart(holder, UDim2.fromOffset(18, 18), UDim2.new(0.5, 0, 0.5, -10), Color3.fromRGB(64, 214, 255), 4, 45, 2.2, 3)
-	iconPart(holder, UDim2.fromOffset(7, 7), UDim2.new(0.5, -2, 0.5, -12), Color3.fromRGB(220, 252, 255), 2, 45, 0, 4)
-end
-
 -- Uploaded custom icon assets (transparent cutouts)
 UiKit.IconAssets = {
+	Rebirth = "rbxassetid://80158352359064",
+	Museum = "rbxassetid://131558478696239",
 	Index = "rbxassetid://135571623564676",
+	Shop = "rbxassetid://109512739250770",
 	Cash = "rbxassetid://117611898742694",
 }
 
@@ -789,6 +770,16 @@ local function makeIconImage(holder: Frame, name: string, assetId: string, scale
 	img.ZIndex = holder.ZIndex + 1
 	img.Parent = holder
 	return img
+end
+
+-- Rebirth: Custom dual pink & white circular arrows icon
+function UiKit.Icons.buildRebirth(holder: Frame)
+	makeIconImage(holder, "RebirthIconImage", UiKit.IconAssets.Rebirth, 1.06)
+end
+
+-- Museum & Bag: Custom classical museum temple icon
+function UiKit.Icons.buildMuseum(holder: Frame)
+	makeIconImage(holder, "MuseumIconImage", UiKit.IconAssets.Museum, 1.24)
 end
 
 -- Index: Custom blue hardcover book icon with golden pages & ribbon bookmark
@@ -814,16 +805,9 @@ function UiKit.Icons.buildInvite(holder: Frame)
 	iconPart(frontHead, UDim2.fromOffset(8, 3), UDim2.fromScale(0.51, 0.72), Color3.fromRGB(145, 58, 12), 2, 0, 0, 1)
 end
 
--- Shop: Vivid red shopping basket with handle (matches reference Shop icon & header!)
+-- Shop: Custom red shopping basket icon with blue handle
 function UiKit.Icons.buildShop(holder: Frame)
-	-- Handle bar
-	iconPart(holder, UDim2.fromOffset(20, 14), UDim2.new(0.5, 0, 0.5, -9), Color3.fromRGB(245, 245, 250), 4, 0, 2.4, 1)
-	iconPart(holder, UDim2.fromOffset(12, 8), UDim2.new(0.5, 0, 0.5, -8), Color3.fromRGB(220, 62, 180), 2, 0, 0, 2)
-	-- Basket body
-	local body = iconPart(holder, UDim2.fromOffset(30, 20), UDim2.new(0.5, 0, 0.5, 4), Color3.fromRGB(244, 58, 72), 3, -6, 2.4, 3)
-	UiKit.addGradient(body, Color3.fromRGB(255, 96, 108), Color3.fromRGB(204, 24, 42))
-	-- Basket top rim
-	iconPart(holder, UDim2.fromOffset(34, 6), UDim2.new(0.5, 0, 0.5, -5), Color3.fromRGB(255, 118, 126), 2, -6, 2, 4)
+	makeIconImage(holder, "ShopIconImage", UiKit.IconAssets.Shop, 1.12)
 end
 
 -- VIP: Golden crown with purple velvet dome (matches reference VIP icon!)
@@ -863,6 +847,14 @@ end
 function UiKit.Icons.buildUpgrades(holder: Frame)
 	iconPart(holder, UDim2.fromOffset(12, 16), UDim2.new(0.5, 0, 0.5, 6), Color3.fromRGB(255, 232, 62), 2, 0, 2.2, 1)
 	iconPart(holder, UDim2.fromOffset(18, 18), UDim2.new(0.5, 0, 0.5, -5), Color3.fromRGB(255, 232, 62), 2, 45, 2.2, 2)
+end
+
+-- Fusion icon: Converging cyan & magenta crystals around a bright core (for Fuse tile & header)
+function UiKit.Icons.buildFusion(holder: Frame)
+	iconPart(holder, UDim2.fromOffset(14, 18), UDim2.new(0.5, -9, 0.5, 2), Color3.fromRGB(80, 238, 255), 3, -18, 2.2, 1)
+	iconPart(holder, UDim2.fromOffset(14, 18), UDim2.new(0.5, 9, 0.5, 2), Color3.fromRGB(255, 102, 242), 3, 18, 2.2, 1)
+	local core = iconPart(holder, UDim2.fromOffset(16, 16), UDim2.new(0.5, 0, 0.5, -2), Color3.fromRGB(255, 245, 130), 4, 45, 2.4, 3)
+	iconPart(core, UDim2.fromOffset(7, 7), UDim2.fromScale(0.5, 0.5), Color3.new(1, 1, 1), 2, 0, 0, 4)
 end
 
 -- ============================================================================

@@ -733,12 +733,8 @@ local function startTrainingFor(player: Player)
 		end
 		if localJumpConn then
 			localJumpConn:Disconnect()
+			localJumpConn = nil
 		end
-		localJumpConn = UserInputService.JumpRequest:Connect(function()
-			if localLockActive and (os.clock() - enteredAt) > 0.35 then
-				TrainingAnimator.requestUnlock(true)
-			end
-		end)
 		if onLocalTrainingChanged then
 			onLocalTrainingChanged(true, boulder)
 		end

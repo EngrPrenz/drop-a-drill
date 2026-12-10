@@ -184,8 +184,8 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 	bagBtn.ZIndex = 10
 
 	local bagIcon = Instance.new("Frame")
-	bagIcon.Size = UDim2.fromOffset(30, 30)
-	bagIcon.Position = UDim2.new(0.5, 0, 0, 8)
+	bagIcon.Size = UDim2.fromOffset(42, 34)
+	bagIcon.Position = UDim2.new(0.5, 0, 0, 6)
 	bagIcon.AnchorPoint = Vector2.new(0.5, 0)
 	bagIcon.BackgroundTransparency = 1
 	bagIcon.ZIndex = 11
