@@ -70,6 +70,11 @@ UiKit.Gradients = {
 		bottom = Color3.fromRGB(124, 124, 130),
 		lip = Color3.fromRGB(82, 82, 88),
 	},
+	White = {
+		top = Color3.fromRGB(255, 255, 255),
+		bottom = Color3.fromRGB(228, 232, 240),
+		lip = Color3.fromRGB(178, 184, 198),
+	},
 	Mythic = {
 		top = Color3.fromRGB(255, 86, 148),
 		bottom = Color3.fromRGB(216, 20, 74),
@@ -765,15 +770,30 @@ function UiKit.Icons.buildMuseum(holder: Frame)
 	iconPart(holder, UDim2.fromOffset(7, 7), UDim2.new(0.5, -2, 0.5, -12), Color3.fromRGB(220, 252, 255), 2, 45, 0, 4)
 end
 
--- Index: Angled blue hardcover book with white pages (matches reference Index icon!)
+-- Uploaded custom icon assets (transparent cutouts)
+UiKit.IconAssets = {
+	Index = "rbxassetid://135571623564676",
+	Cash = "rbxassetid://117611898742694",
+}
+
+local function makeIconImage(holder: Frame, name: string, assetId: string, scale: number): ImageLabel
+	local img = Instance.new("ImageLabel")
+	img.Name = name
+	img.Size = UDim2.fromScale(scale, scale)
+	img.Position = UDim2.fromScale(0.5, 0.5)
+	img.AnchorPoint = Vector2.new(0.5, 0.5)
+	img.BackgroundTransparency = 1
+	img.BorderSizePixel = 0
+	img.Image = assetId
+	img.ScaleType = Enum.ScaleType.Fit
+	img.ZIndex = holder.ZIndex + 1
+	img.Parent = holder
+	return img
+end
+
+-- Index: Custom blue hardcover book icon with golden pages & ribbon bookmark
 function UiKit.Icons.buildIndex(holder: Frame)
-	-- White pages block underneath
-	iconPart(holder, UDim2.fromOffset(28, 24), UDim2.new(0.5, 2, 0.5, 4), Color3.fromRGB(245, 248, 255), 3, -24, 2.2, 1)
-	-- Blue front cover
-	local cover = iconPart(holder, UDim2.fromOffset(28, 22), UDim2.new(0.5, 0, 0.5, -2), Color3.fromRGB(48, 152, 255), 3, -24, 2.2, 2)
-	UiKit.addGradient(cover, Color3.fromRGB(92, 188, 255), Color3.fromRGB(24, 108, 232))
-	-- Bookmark tab
-	iconPart(holder, UDim2.fromOffset(6, 10), UDim2.new(0.5, -11, 0.5, 11), Color3.fromRGB(168, 222, 255), 1, -24, 1.8, 3)
+	makeIconImage(holder, "IndexIconImage", UiKit.IconAssets.Index, 1.12)
 end
 
 -- Invite: Two cheerful orange-yellow Roblox friend faces (matches reference Invite icon!)
@@ -821,15 +841,9 @@ function UiKit.Icons.buildVip(holder: Frame)
 	iconPart(band, UDim2.fromOffset(6, 6), UDim2.fromScale(0.5, 0.5), Color3.fromRGB(168, 62, 255), 3, 0, 1.5, 1)
 end
 
--- Cash Stack: Tilted green bills bundle with gold band (matches reference bottom-left $ icon!)
+-- Cash Stack: Custom green bills bundle icon with orange-gold band
 function UiKit.Icons.buildCashStack(holder: Frame)
-	-- Lower stack depth
-	iconPart(holder, UDim2.fromOffset(32, 20), UDim2.new(0.5, 1, 0.5, 5), Color3.fromRGB(32, 148, 42), 3, -18, 2.4, 1)
-	-- Top crisp green bill
-	local bill = iconPart(holder, UDim2.fromOffset(32, 18), UDim2.new(0.5, 0, 0.5, -1), Color3.fromRGB(102, 236, 44), 3, -18, 2.4, 2)
-	UiKit.addGradient(bill, Color3.fromRGB(150, 255, 68), Color3.fromRGB(48, 198, 32))
-	-- Yellow-orange currency strap
-	iconPart(bill, UDim2.fromOffset(9, 18), UDim2.fromScale(0.5, 0.5), Color3.fromRGB(255, 208, 32), 1, 0, 1.8, 1)
+	makeIconImage(holder, "CashIconImage", UiKit.IconAssets.Cash, 1.18)
 end
 
 -- Power Bolt: Golden-amber stylized power emblem for bottom-left Power HUD

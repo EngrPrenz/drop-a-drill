@@ -306,13 +306,13 @@ type RevealDrama = {
 
 local REVEAL_PALETTES: { [string]: RevealPalette } = {
 	Common = {
-		outer = Color3.fromRGB(165, 195, 225),
-		mid = Color3.fromRGB(205, 224, 245),
-		core = Color3.fromRGB(242, 248, 255),
-		ray = Color3.fromRGB(215, 232, 252),
-		flash = Color3.fromRGB(235, 246, 255),
-		sparkA = Color3.fromRGB(220, 238, 255),
-		sparkB = Color3.fromRGB(160, 192, 226),
+		outer = Color3.fromRGB(228, 232, 240),
+		mid = Color3.fromRGB(246, 248, 252),
+		core = Color3.fromRGB(255, 255, 255),
+		ray = Color3.fromRGB(255, 255, 255),
+		flash = Color3.fromRGB(255, 255, 255),
+		sparkA = Color3.fromRGB(255, 255, 255),
+		sparkB = Color3.fromRGB(235, 238, 246),
 	},
 	Uncommon = {
 		outer = Color3.fromRGB(36, 178, 86),

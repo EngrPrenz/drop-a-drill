@@ -71,7 +71,7 @@ local TAB_CONFIGS: { [string]: TabConfig } = {
 }
 
 local RARITY_SIDEBAR_ORDER: { { id: string, label: string, gradient: UiKit.GradientPreset } } = {
-	{ id = "Common", label = "Common", gradient = UiKit.Gradients.Grey },
+	{ id = "Common", label = "Common", gradient = UiKit.Gradients.White },
 	{ id = "Uncommon", label = "Uncommon", gradient = UiKit.Gradients.Green },
 	{ id = "Rare", label = "Rare", gradient = UiKit.Gradients.Blue },
 	{ id = "Epic", label = "Epic", gradient = UiKit.Gradients.Purple },
