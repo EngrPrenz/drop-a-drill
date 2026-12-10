@@ -431,6 +431,30 @@ leaveTrainBtn.Activated:Connect(function()
 	TrainingAnimator.requestUnlock(false)
 end)
 
+-- Persistent high-ZIndex "Stop Auto-Drill" button shown during Auto-Drill plunges & reveals
+local stopAutoBtn = UiKit.makeButton({
+	name = "StopAutoDrillBtn",
+	size = UDim2.fromOffset(192, 44),
+	position = UDim2.new(0.5, 0, 1, -18),
+	anchorPoint = Vector2.new(0.5, 1),
+	text = "■ Stop Auto-Drill",
+	gradient = UiKit.Gradients.Danger,
+	textSize = 16,
+	radius = 4,
+	strokeThickness = 3,
+	studs = { cols = 7, rows = 2 },
+	parent = screenGui,
+})
+stopAutoBtn.Visible = false
+stopAutoBtn.ZIndex = 60
+for _, desc in ipairs(stopAutoBtn:GetDescendants()) do
+	if desc:IsA("GuiObject") then
+		desc.ZIndex += 60
+	end
+end
+local stopAutoScale = Instance.new("UIScale")
+stopAutoScale.Parent = stopAutoBtn
+
 -- Responsive HUD Scaling & Safe-Area Positioning (Phones, Tablets, Laptops & Desktops)
 local quickNavScale = Instance.new("UIScale")
 quickNavScale.Parent = quickNav
@@ -524,6 +548,16 @@ UiKit.bindResponsive(screenGui, function(vp: Vector2)
 	else
 		buffStack.Position = UDim2.new(1, -(edgePad + 4), 1, -(seasonInset + seasonBtnPx + 6))
 	end
+
+	-- Stop Auto-Drill button: bottom-center on normal screens, top-right on ultra-short landscape phones
+	stopAutoScale.Scale = math.clamp(hudScale, 0.72, 1.05)
+	if vp.Y < 500 then
+		stopAutoBtn.AnchorPoint = Vector2.new(1, 0)
+		stopAutoBtn.Position = UDim2.new(1, -edgePad, 0, topInset + 6)
+	else
+		stopAutoBtn.AnchorPoint = Vector2.new(0.5, 1)
+		stopAutoBtn.Position = UDim2.new(0.5, 0, 1, -(bottomPad + 10))
+	end
 end)
 
 local clientState: { [string]: any } = {
@@ -567,6 +601,10 @@ local function syncHudVisibility()
 	end
 	seasonalHud.setVisible(showHud)
 	trainBar.Visible = showHud and (clientState.isTraining == true)
+	local isAutoOn = clientState.profile ~= nil
+		and clientState.profile.passes.AutoDrill == true
+		and clientState.profile.autoDrill == true
+	stopAutoBtn.Visible = isAutoOn and isDrilling and not isModalOpen and not isOfflineModalOpen
 end
 
 local function isAnyWindowOpen(): boolean
@@ -770,13 +808,15 @@ local function updateHud()
 
 	if autoBtn then
 		if profile.passes.AutoDrill then
-			autoBtn.Text = if profile.autoDrill then "Auto ON" else "Auto OFF"
-			autoBtn.BackgroundColor3 = if profile.autoDrill then UiKit.Colors.Cash else Color3.fromRGB(110, 110, 118)
+			autoBtn.Text = if profile.autoDrill then "Stop Auto" else "Auto OFF"
+			autoBtn.BackgroundColor3 = if profile.autoDrill then UiKit.Colors.Danger else Color3.fromRGB(110, 110, 118)
 		else
 			autoBtn.Text = "Auto [Lock]"
 			autoBtn.BackgroundColor3 = UiKit.Colors.Purple
 		end
 	end
+	local isAutoActive = profile.passes.AutoDrill == true and profile.autoDrill == true
+	stopAutoBtn.Visible = isAutoActive and isDrilling and not isModalOpen and not isOfflineModalOpen
 
 	trainBar.Visible = (not isAnyWindowOpen()) and (clientState.isTraining == true)
 	if clientState.isTraining then
@@ -1192,6 +1232,29 @@ autoBtn = UiKit.makeButton({
 	parent = bottomTray,
 })
 autoBtn.LayoutOrder = 2
+local isStoppingAuto = false
+local function stopAutoDrillNow()
+	if isStoppingAuto or not clientState.profile then
+		return
+	end
+	isStoppingAuto = true
+	playUiSfx("rbxassetid://9126029394", 0.36, 0.92)
+	clientState.profile.autoDrill = false
+	stopAutoBtn.Visible = false
+	if autoBtn then
+		autoBtn.Text = "Auto OFF"
+		autoBtn.BackgroundColor3 = Color3.fromRGB(110, 110, 118)
+	end
+	task.spawn(function()
+		pcall(function()
+			MetaAction:InvokeServer({ action = "ToggleAutoDrill", enabled = false })
+		end)
+		isStoppingAuto = false
+	end)
+end
+
+stopAutoBtn.Activated:Connect(stopAutoDrillNow)
+
 autoBtn.Activated:Connect(function()
 	if not clientState.profile then
 		return
@@ -1200,7 +1263,11 @@ autoBtn.Activated:Connect(function()
 		modalCtrl.open("Store", clientState)
 		return
 	end
-	MetaAction:InvokeServer({ action = "ToggleAutoDrill" })
+	if clientState.profile.autoDrill then
+		stopAutoDrillNow()
+	else
+		MetaAction:InvokeServer({ action = "ToggleAutoDrill", enabled = true })
+	end
 end)
 
 -- World ProximityPrompt routing

@@ -9,6 +9,58 @@ local UiKit = require(script.Parent.UiKit)
 
 local HotbarController = {}
 
+local EXAGGERATED_TIER_STYLES: { [string]: { top: Color3, mid: Color3, bottom: Color3, glow: Color3, stroke: Color3 } } = {
+	Common = {
+		top = Color3.fromRGB(255, 255, 255),
+		mid = Color3.fromRGB(224, 232, 248),
+		bottom = Color3.fromRGB(164, 178, 204),
+		glow = Color3.fromRGB(255, 255, 255),
+		stroke = Color3.fromRGB(255, 255, 255),
+	},
+	Uncommon = {
+		top = Color3.fromRGB(118, 255, 108),
+		mid = Color3.fromRGB(36, 214, 78),
+		bottom = Color3.fromRGB(10, 122, 42),
+		glow = Color3.fromRGB(184, 255, 172),
+		stroke = Color3.fromRGB(108, 255, 134),
+	},
+	Rare = {
+		top = Color3.fromRGB(102, 224, 255),
+		mid = Color3.fromRGB(30, 148, 255),
+		bottom = Color3.fromRGB(14, 62, 196),
+		glow = Color3.fromRGB(174, 240, 255),
+		stroke = Color3.fromRGB(96, 208, 255),
+	},
+	Epic = {
+		top = Color3.fromRGB(232, 122, 255),
+		mid = Color3.fromRGB(168, 46, 255),
+		bottom = Color3.fromRGB(84, 14, 178),
+		glow = Color3.fromRGB(246, 188, 255),
+		stroke = Color3.fromRGB(224, 124, 255),
+	},
+	Legendary = {
+		top = Color3.fromRGB(255, 248, 96),
+		mid = Color3.fromRGB(255, 176, 18),
+		bottom = Color3.fromRGB(204, 82, 4),
+		glow = Color3.fromRGB(255, 254, 184),
+		stroke = Color3.fromRGB(255, 228, 76),
+	},
+	Mythic = {
+		top = Color3.fromRGB(255, 120, 168),
+		mid = Color3.fromRGB(252, 28, 92),
+		bottom = Color3.fromRGB(148, 8, 46),
+		glow = Color3.fromRGB(255, 192, 216),
+		stroke = Color3.fromRGB(255, 108, 154),
+	},
+	Secret = {
+		top = Color3.fromRGB(112, 255, 246),
+		mid = Color3.fromRGB(12, 212, 204),
+		bottom = Color3.fromRGB(8, 72, 98),
+		glow = Color3.fromRGB(190, 255, 250),
+		stroke = Color3.fromRGB(96, 255, 244),
+	},
+}
+
 export type Callbacks = {
 	onToggleSlot: (slotIndex: number) -> (),
 	onStowSlot: (slotIndex: number) -> (),
@@ -18,6 +70,8 @@ export type Callbacks = {
 type SlotRefs = {
 	button: TextButton,
 	stroke: UIStroke,
+	tierGrad: UIGradient,
+	tierGlow: Frame,
 	viewport: ViewportFrame,
 	nameLabel: TextLabel,
 	stowBtn: TextButton,
@@ -66,10 +120,36 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 		slotBtn.BorderSizePixel = 0
 		slotBtn.LayoutOrder = i
 		slotBtn.ZIndex = 10
+		slotBtn.ClipsDescendants = true
 		slotBtn.Parent = container
-		UiKit.addCorner(slotBtn, 4)
+		UiKit.addCorner(slotBtn, 5)
 		local slotStroke = UiKit.addStroke(slotBtn, 2.6, UiKit.Colors.Stroke)
 		UiKit.attachSpring(slotBtn)
+
+		local tierGrad = Instance.new("UIGradient")
+		tierGrad.Name = "TierBgGradient"
+		tierGrad.Rotation = 90
+		tierGrad.Enabled = false
+		tierGrad.Parent = slotBtn
+
+		local tierGlow = Instance.new("Frame")
+		tierGlow.Name = "TierBgGlow"
+		tierGlow.Size = UDim2.fromScale(0.76, 0.76)
+		tierGlow.Position = UDim2.fromScale(0.5, 0.46)
+		tierGlow.AnchorPoint = Vector2.new(0.5, 0.5)
+		tierGlow.BackgroundColor3 = Color3.new(1, 1, 1)
+		tierGlow.BackgroundTransparency = 0.62
+		tierGlow.BorderSizePixel = 0
+		tierGlow.Visible = false
+		tierGlow.ZIndex = 10
+		tierGlow.Parent = slotBtn
+		local glowAspect = Instance.new("UIAspectRatioConstraint")
+		glowAspect.AspectRatio = 1
+		glowAspect.AspectType = Enum.AspectType.FitWithinMaxSize
+		glowAspect.Parent = tierGlow
+		local glowCorner = Instance.new("UICorner")
+		glowCorner.CornerRadius = UDim.new(1, 0)
+		glowCorner.Parent = tierGlow
 
 		local vp = Instance.new("ViewportFrame")
 		vp.Name = "Thumb3D"
@@ -162,6 +242,8 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 		slots[i] = {
 			button = slotBtn,
 			stroke = slotStroke,
+			tierGrad = tierGrad,
+			tierGlow = tierGlow,
 			viewport = vp,
 			nameLabel = nameLbl,
 			stowBtn = stowBtn,
@@ -263,16 +345,26 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 					ModelFactory.frameModelInViewport(slotRef.viewport, item.findId, item.mutationId, math.rad(25))
 				end
 
+				local rarId = if findDef then findDef.rarity else "Common"
+				local tierStyle = EXAGGERATED_TIER_STYLES[rarId] or EXAGGERATED_TIER_STYLES.Common
 				slotRef.viewport.Visible = true
 				slotRef.stowBtn.Visible = true
 				slotRef.emptyHint.Visible = false
 				slotRef.nameLabel.Visible = true
 				slotRef.nameLabel.Text = if findDef then findDef.name else item.findId
-				slotRef.nameLabel.TextColor3 = if item.mutationId ~= "Normal" then mutDef.color else rarDef.color
+				slotRef.nameLabel.TextColor3 = if item.mutationId ~= "Normal" then mutDef.color else UiKit.Colors.TextOnColor
 
-				slotRef.button.BackgroundColor3 = if isHeld then Color3.fromRGB(68, 86, 56) else Color3.fromRGB(54, 58, 68)
-				slotRef.stroke.Color = if isHeld then UiKit.Colors.Gold else rarDef.color
-				slotRef.stroke.Thickness = if isHeld then 3.4 else 2.6
+				slotRef.button.BackgroundColor3 = Color3.new(1, 1, 1)
+				slotRef.tierGrad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, tierStyle.top),
+					ColorSequenceKeypoint.new(0.52, tierStyle.mid),
+					ColorSequenceKeypoint.new(1, tierStyle.bottom),
+				})
+				slotRef.tierGrad.Enabled = true
+				slotRef.tierGlow.BackgroundColor3 = tierStyle.glow
+				slotRef.tierGlow.Visible = true
+				slotRef.stroke.Color = if isHeld then UiKit.Colors.Gold else tierStyle.stroke
+				slotRef.stroke.Thickness = if isHeld then 3.6 else 2.8
 			else
 				if slotRef.cachedKey ~= "" then
 					slotRef.cachedKey = ""
@@ -286,6 +378,8 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 				slotRef.stowBtn.Visible = false
 				slotRef.emptyHint.Visible = true
 				slotRef.nameLabel.Visible = false
+				slotRef.tierGrad.Enabled = false
+				slotRef.tierGlow.Visible = false
 				slotRef.button.BackgroundColor3 = Color3.fromRGB(46, 48, 56)
 				slotRef.stroke.Color = UiKit.Colors.Stroke
 				slotRef.stroke.Thickness = 2.4

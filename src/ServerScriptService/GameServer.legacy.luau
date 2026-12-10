@@ -2869,7 +2869,11 @@ MetaAction.OnServerInvoke = function(player: Player, req: any)
 				return { ok = false, message = "Unlock Auto-Drill in Store (Studio Dev Hook) first!" }
 			end
 		end
-		profile.autoDrill = not profile.autoDrill
+		if type(req.enabled) == "boolean" then
+			profile.autoDrill = req.enabled
+		else
+			profile.autoDrill = not profile.autoDrill
+		end
 		pushState(player)
 		return { ok = true, autoDrill = profile.autoDrill }
 

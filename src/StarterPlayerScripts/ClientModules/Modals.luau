@@ -4,6 +4,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -15,12 +16,29 @@ local UiKit = require(script.Parent.UiKit)
 
 local Modals = {}
 
+local FUSION_SFX_CHARGE = "rbxassetid://139131445232833"
+local FUSION_SFX_HUM = "rbxassetid://9114319095"
+local FUSION_SFX_PULSE = "rbxassetid://9126073001"
+local FUSION_SFX_SURGE = "rbxassetid://133068399068479"
+local FUSION_SFX_REVEAL_BIG = "rbxassetid://77246536805921"
+local FUSION_SFX_RARE = "rbxassetid://80777027985562"
+local FUSION_SFX_CHIME = "rbxassetid://85343009717356"
+local FUSION_SFX_JACKPOT = "rbxassetid://126452360116772"
+local FUSION_SFX_FANFARE = "rbxassetid://124020670395643"
+local FUSION_SFX_MUTATION = "rbxassetid://135385970610304"
+local FUSION_SFX_BLING = "rbxassetid://4612374036"
+local FUSION_SFX_SHATTER = "rbxassetid://139826391278483"
+local FUSION_SFX_CRACK = "rbxassetid://9125930310"
+local FUSION_SFX_POWER_DOWN = "rbxassetid://129195133833772"
+local FUSION_SFX_ELEC_FAIL = "rbxassetid://135847326073354"
+
 export type Actions = {
 	buyBit: (bitId: string, qty: number) -> (),
 	selectBit: (bitId: string) -> (),
 	buyRig: () -> (),
 	equipRig: (tier: number) -> (),
 	museum: (payload: { [string]: any }) -> (),
+	fuse: ((findUids: { string }) -> { [string]: any }?)?,
 	meta: (payload: { [string]: any }) -> (),
 	teleportPlot: () -> (),
 	onModalVisibilityChanged: ((isOpen: boolean) -> ())?,
@@ -68,6 +86,11 @@ local TAB_CONFIGS: { [string]: TabConfig } = {
 		icon = UiKit.Icons.buildVip,
 		windowTransparency = 0.08,
 	},
+	Fusion = {
+		gradient = UiKit.Gradients.Purple,
+		icon = UiKit.Icons.buildFusion,
+		windowTransparency = 0.08,
+	},
 }
 
 local RARITY_SIDEBAR_ORDER: { { id: string, label: string, gradient: UiKit.GradientPreset } } = {
@@ -79,6 +102,157 @@ local RARITY_SIDEBAR_ORDER: { { id: string, label: string, gradient: UiKit.Gradi
 	{ id = "Mythic", label = "Mythic", gradient = UiKit.Gradients.Mythic },
 	{ id = "Secret", label = "Secret", gradient = UiKit.Gradients.Secret },
 }
+
+type ExaggeratedTierStyle = {
+	top: Color3,
+	mid: Color3,
+	bottom: Color3,
+	glow: Color3,
+	stroke: Color3,
+}
+
+local EXAGGERATED_TIER_STYLES: { [string]: ExaggeratedTierStyle } = {
+	Common = {
+		top = Color3.fromRGB(255, 255, 255),
+		mid = Color3.fromRGB(224, 232, 248),
+		bottom = Color3.fromRGB(164, 178, 204),
+		glow = Color3.fromRGB(255, 255, 255),
+		stroke = Color3.fromRGB(255, 255, 255),
+	},
+	Uncommon = {
+		top = Color3.fromRGB(118, 255, 108),
+		mid = Color3.fromRGB(36, 214, 78),
+		bottom = Color3.fromRGB(10, 122, 42),
+		glow = Color3.fromRGB(184, 255, 172),
+		stroke = Color3.fromRGB(108, 255, 134),
+	},
+	Rare = {
+		top = Color3.fromRGB(102, 224, 255),
+		mid = Color3.fromRGB(30, 148, 255),
+		bottom = Color3.fromRGB(14, 62, 196),
+		glow = Color3.fromRGB(174, 240, 255),
+		stroke = Color3.fromRGB(96, 208, 255),
+	},
+	Epic = {
+		top = Color3.fromRGB(232, 122, 255),
+		mid = Color3.fromRGB(168, 46, 255),
+		bottom = Color3.fromRGB(84, 14, 178),
+		glow = Color3.fromRGB(246, 188, 255),
+		stroke = Color3.fromRGB(224, 124, 255),
+	},
+	Legendary = {
+		top = Color3.fromRGB(255, 248, 96),
+		mid = Color3.fromRGB(255, 176, 18),
+		bottom = Color3.fromRGB(204, 82, 4),
+		glow = Color3.fromRGB(255, 254, 184),
+		stroke = Color3.fromRGB(255, 228, 76),
+	},
+	Mythic = {
+		top = Color3.fromRGB(255, 120, 168),
+		mid = Color3.fromRGB(252, 28, 92),
+		bottom = Color3.fromRGB(148, 8, 46),
+		glow = Color3.fromRGB(255, 192, 216),
+		stroke = Color3.fromRGB(255, 108, 154),
+	},
+	Secret = {
+		top = Color3.fromRGB(112, 255, 246),
+		mid = Color3.fromRGB(12, 212, 204),
+		bottom = Color3.fromRGB(8, 72, 98),
+		glow = Color3.fromRGB(190, 255, 250),
+		stroke = Color3.fromRGB(96, 255, 244),
+	},
+}
+
+local function getExaggeratedTierStyle(rarityId: string?, fallbackColor: Color3?): ExaggeratedTierStyle
+	if rarityId and EXAGGERATED_TIER_STYLES[rarityId] then
+		return EXAGGERATED_TIER_STYLES[rarityId]
+	end
+	local c = fallbackColor or Color3.fromRGB(224, 232, 248)
+	return {
+		top = c:Lerp(Color3.new(1, 1, 1), 0.42),
+		mid = c,
+		bottom = c:Lerp(Color3.fromRGB(12, 16, 28), 0.44),
+		glow = c:Lerp(Color3.new(1, 1, 1), 0.62),
+		stroke = c:Lerp(Color3.new(1, 1, 1), 0.25),
+	}
+end
+
+local function applyExaggeratedTierBg(
+	frame: GuiObject,
+	rarityId: string?,
+	fallbackColor: Color3?,
+	baseZ: number?,
+	customColorOverride: Color3?
+): ExaggeratedTierStyle
+	local style = if customColorOverride
+		then {
+			top = customColorOverride:Lerp(Color3.new(1, 1, 1), 0.45),
+			mid = customColorOverride,
+			bottom = customColorOverride:Lerp(Color3.fromRGB(12, 16, 28), 0.46),
+			glow = customColorOverride:Lerp(Color3.new(1, 1, 1), 0.65),
+			stroke = customColorOverride:Lerp(Color3.new(1, 1, 1), 0.25),
+		}
+		else getExaggeratedTierStyle(rarityId, fallbackColor)
+
+	for _, tag in ipairs({ "TierBgGradient", "TierBgGlow", "TierBgGloss" }) do
+		local old = frame:FindFirstChild(tag)
+		if old then
+			old:Destroy()
+		end
+	end
+
+	frame.BackgroundColor3 = Color3.new(1, 1, 1)
+	frame.BackgroundTransparency = 0
+
+	local grad = Instance.new("UIGradient")
+	grad.Name = "TierBgGradient"
+	grad.Rotation = 90
+	grad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, style.top),
+		ColorSequenceKeypoint.new(0.52, style.mid),
+		ColorSequenceKeypoint.new(1, style.bottom),
+	})
+	grad.Parent = frame
+
+	local z = baseZ or frame.ZIndex
+
+	local glow = Instance.new("Frame")
+	glow.Name = "TierBgGlow"
+	glow.Size = UDim2.fromScale(0.76, 0.76)
+	glow.Position = UDim2.fromScale(0.5, 0.45)
+	glow.AnchorPoint = Vector2.new(0.5, 0.5)
+	glow.BackgroundColor3 = style.glow
+	glow.BackgroundTransparency = 0.62
+	glow.BorderSizePixel = 0
+	glow.ZIndex = z
+	glow.Parent = frame
+	local glowAspect = Instance.new("UIAspectRatioConstraint")
+	glowAspect.AspectRatio = 1
+	glowAspect.AspectType = Enum.AspectType.FitWithinMaxSize
+	glowAspect.Parent = glow
+	local glowCorner = Instance.new("UICorner")
+	glowCorner.CornerRadius = UDim.new(1, 0)
+	glowCorner.Parent = glow
+
+	local gloss = Instance.new("Frame")
+	gloss.Name = "TierBgGloss"
+	gloss.Size = UDim2.new(1, 0, 0.42, 0)
+	gloss.Position = UDim2.fromScale(0, 0)
+	gloss.BackgroundColor3 = Color3.new(1, 1, 1)
+	gloss.BackgroundTransparency = 0.80
+	gloss.BorderSizePixel = 0
+	gloss.ZIndex = z + 1
+	gloss.Parent = frame
+	local glossGrad = Instance.new("UIGradient")
+	glossGrad.Rotation = 90
+	glossGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.15),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	glossGrad.Parent = gloss
+
+	return style
+end
 
 local function clearChildren(parent: Instance)
 	for _, c in ipairs(parent:GetChildren()) do
@@ -410,6 +584,1054 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 	local indexScrollTween: Tween? = nil
 	local showcaseOverlay: Instance? = nil
 	local showcaseConns: { RBXScriptConnection } = {}
+	local selectedFusionUids: { [string]: boolean } = {}
+	local fusionLockedKey: string? = nil
+	local isFusing: boolean = false
+	local fusionSessionToken: number = 0
+	local lastFusionBanner: { succeeded: boolean, text: string, subtext: string, color: Color3 }? = nil
+	local lastFusionResultModel: { findId: string, mutationId: string }? = nil
+	local fusionSearchText: string = ""
+	local fusionMatchingOnly: boolean = false
+	local fusionCanvasY: number = 0
+	local fusionRenderToken: number = 0
+	local fusionPreviewConn: RBXScriptConnection? = nil
+	local fusionScrollConn: RBXScriptConnection? = nil
+	local fusionCinematicOverlay: Instance? = nil
+	local fusionCinematicConn: RBXScriptConnection? = nil
+	local fusionAudioFolder: Folder? = nil
+	local fusionConfirmOverlay: Instance? = nil
+	local suppressFusionDangerWarn: boolean = false
+
+	local function playModalSfx(soundId: string, volume: number?, speed: number?)
+		local s = Instance.new("Sound")
+		s.SoundId = soundId
+		s.Volume = volume or 0.4
+		s.PlaybackSpeed = speed or 1.0
+		s.Parent = SoundService
+		s:Play()
+		s.Ended:Connect(function()
+			if s.Parent then s:Destroy() end
+		end)
+		task.delay(3.0, function()
+			if s.Parent then s:Destroy() end
+		end)
+	end
+
+	local function cleanupFusionCinematic()
+		if fusionCinematicConn then
+			fusionCinematicConn:Disconnect()
+			fusionCinematicConn = nil
+		end
+		if fusionCinematicOverlay then
+			fusionCinematicOverlay:Destroy()
+			fusionCinematicOverlay = nil
+		end
+		if fusionAudioFolder then
+			fusionAudioFolder:Destroy()
+			fusionAudioFolder = nil
+		end
+		local leftover = SoundService:FindFirstChild("FusionRitualAudio")
+		if leftover then
+			leftover:Destroy()
+		end
+	end
+
+	local function playFusionAudio(
+		folder: Folder,
+		name: string,
+		soundId: string,
+		volume: number,
+		speed: number,
+		looped: boolean?,
+		delaySec: number?
+	): Sound?
+		local function createAndPlay(): Sound?
+			if not folder.Parent then
+				return nil
+			end
+			local s = Instance.new("Sound")
+			s.Name = name
+			s.SoundId = soundId
+			s.Volume = volume
+			s.PlaybackSpeed = speed
+			s.Looped = looped == true
+			s.Parent = folder
+			s:Play()
+			if not s.Looped then
+				s.Ended:Connect(function()
+					if s.Parent then
+						s:Destroy()
+					end
+				end)
+				task.delay(6.5, function()
+					if s.Parent then
+						s:Destroy()
+					end
+				end)
+			end
+			return s
+		end
+		if delaySec and delaySec > 0 then
+			task.delay(delaySec, function()
+				createAndPlay()
+			end)
+			return nil
+		end
+		return createAndPlay()
+	end
+
+	local function closeFusionConfirm()
+		if fusionConfirmOverlay then
+			fusionConfirmOverlay:Destroy()
+			fusionConfirmOverlay = nil
+		end
+	end
+
+	local function showFusionFeeConfirm(costAmount: number, onConfirm: () -> ())
+		closeFusionConfirm()
+
+		local overlay = Instance.new("TextButton")
+		overlay.Name = "FusionConfirmOverlay"
+		overlay.Size = UDim2.fromScale(1, 1)
+		overlay.BackgroundColor3 = Color3.fromRGB(6, 8, 14)
+		overlay.BackgroundTransparency = 0.42
+		overlay.Text = ""
+		overlay.AutoButtonColor = false
+		overlay.BorderSizePixel = 0
+		overlay.Modal = true
+		overlay.ZIndex = 25
+		overlay.Parent = screenGui
+		fusionConfirmOverlay = overlay
+		overlay.Activated:Connect(closeFusionConfirm)
+
+		local card = UiKit.makeFrame({
+			name = "FeeConfirmCard",
+			size = UDim2.fromOffset(400, 195),
+			position = UDim2.fromScale(0.5, 0.5),
+			anchorPoint = Vector2.new(0.5, 0.5),
+			color = Color3.fromRGB(24, 26, 38),
+			transparency = 0.04,
+			radius = 5,
+			strokeColor = UiKit.Colors.Gold,
+			strokeThickness = 3.0,
+			parent = overlay,
+		})
+		card.ZIndex = 27
+		card.Active = true
+
+		local targetSc = math.max(0.6, shellScale.Scale)
+		local cardScale = Instance.new("UIScale")
+		cardScale.Scale = targetSc * 0.90
+		cardScale.Parent = card
+		TweenService:Create(cardScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Scale = targetSc,
+		}):Play()
+
+		local hdr = UiKit.makeLabel({
+			name = "ConfirmHeader",
+			size = UDim2.new(1, -32, 0, 30),
+			position = UDim2.fromOffset(16, 16),
+			text = "CONFIRM FUSION",
+			color = UiKit.Colors.Gold,
+			fontFace = UiKit.Fonts.Heavy,
+			textSize = 18,
+			textStroke = true,
+			textStrokeThickness = 2.0,
+			parent = card,
+		})
+		hdr.ZIndex = 28
+
+		local bodyLbl = UiKit.makeLabel({
+			name = "ConfirmBody",
+			size = UDim2.new(1, -36, 0, 62),
+			position = UDim2.fromOffset(18, 54),
+			text = string.format("Proceed with fusion for $%s?", DrillMath.formatNumber(costAmount)),
+			color = UiKit.Colors.TextOnColor,
+			fontFace = UiKit.Fonts.Bold,
+			textSize = 16,
+			wrapped = true,
+			textStroke = true,
+			textStrokeThickness = 1.6,
+			parent = card,
+		})
+		bodyLbl.ZIndex = 28
+
+		local btnRow = Instance.new("Frame")
+		btnRow.Name = "ConfirmBtnRow"
+		btnRow.Size = UDim2.new(1, -36, 0, 42)
+		btnRow.Position = UDim2.new(0.5, 0, 1, -18)
+		btnRow.AnchorPoint = Vector2.new(0.5, 1)
+		btnRow.BackgroundTransparency = 1
+		btnRow.ZIndex = 28
+		btnRow.Parent = card
+
+		local cancelBtn = UiKit.makeButton({
+			name = "ConfirmCancelBtn",
+			size = UDim2.new(0.48, 0, 1, 0),
+			text = "Cancel",
+			gradient = UiKit.Gradients.Grey,
+			textSize = 15,
+			radius = 4,
+			strokeThickness = 2.4,
+			parent = btnRow,
+		})
+		cancelBtn.ZIndex = 29
+		cancelBtn.Activated:Connect(closeFusionConfirm)
+
+		local proceedBtn = UiKit.makeButton({
+			name = "ConfirmProceedBtn",
+			size = UDim2.new(0.48, 0, 1, 0),
+			position = UDim2.fromScale(1, 0),
+			anchorPoint = Vector2.new(1, 0),
+			text = "Confirm",
+			gradient = UiKit.Gradients.Green,
+			textSize = 15,
+			radius = 4,
+			strokeThickness = 2.4,
+			studs = { cols = 5, rows = 2 },
+			parent = btnRow,
+		})
+		proceedBtn.ZIndex = 29
+		proceedBtn.Activated:Connect(function()
+			closeFusionConfirm()
+			onConfirm()
+		end)
+	end
+
+	local function showFusionDangerConfirm(chancePct: number, copiesCount: number, onProceed: () -> ())
+		closeFusionConfirm()
+
+		local overlay = Instance.new("TextButton")
+		overlay.Name = "FusionConfirmOverlay"
+		overlay.Size = UDim2.fromScale(1, 1)
+		overlay.BackgroundColor3 = Color3.fromRGB(6, 8, 14)
+		overlay.BackgroundTransparency = 0.42
+		overlay.Text = ""
+		overlay.AutoButtonColor = false
+		overlay.BorderSizePixel = 0
+		overlay.Modal = true
+		overlay.ZIndex = 25
+		overlay.Parent = screenGui
+		fusionConfirmOverlay = overlay
+		overlay.Activated:Connect(closeFusionConfirm)
+
+		local card = UiKit.makeFrame({
+			name = "DangerConfirmCard",
+			size = UDim2.fromOffset(440, 288),
+			position = UDim2.fromScale(0.5, 0.5),
+			anchorPoint = Vector2.new(0.5, 0.5),
+			color = Color3.fromRGB(28, 18, 24),
+			transparency = 0.04,
+			radius = 5,
+			strokeColor = UiKit.Colors.Danger,
+			strokeThickness = 3.2,
+			parent = overlay,
+		})
+		card.ZIndex = 27
+		card.Active = true
+
+		local targetSc = math.max(0.6, shellScale.Scale)
+		local cardScale = Instance.new("UIScale")
+		cardScale.Scale = targetSc * 0.90
+		cardScale.Parent = card
+		TweenService:Create(cardScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Scale = targetSc,
+		}):Play()
+
+		local hdr = UiKit.makeLabel({
+			name = "ConfirmHeader",
+			size = UDim2.new(1, -32, 0, 30),
+			position = UDim2.fromOffset(16, 14),
+			text = "DANGER ZONE!",
+			color = UiKit.Colors.Danger,
+			fontFace = UiKit.Fonts.Heavy,
+			textSize = 20,
+			textStroke = true,
+			textStrokeThickness = 2.2,
+			parent = card,
+		})
+		hdr.ZIndex = 28
+
+		local chanceBigLbl = UiKit.makeLabel({
+			name = "DangerChanceLabel",
+			size = UDim2.new(1, -32, 0, 44),
+			position = UDim2.fromOffset(16, 48),
+			text = string.format("%d%% CHANCE!", chancePct),
+			color = Color3.fromRGB(255, 78, 78),
+			fontFace = UiKit.Fonts.Heavy,
+			textSize = 32,
+			textStroke = true,
+			textStrokeThickness = 2.6,
+			parent = card,
+		})
+		chanceBigLbl.ZIndex = 28
+
+		local bodyLbl = UiKit.makeLabel({
+			name = "ConfirmBody",
+			size = UDim2.new(1, -40, 0, 50),
+			position = UDim2.fromOffset(20, 98),
+			text = if copiesCount == 1
+				then "If fusion fails, your copy and the cash fee will be lost."
+				else string.format("If fusion fails, all %d copies and the cash fee will be lost.", copiesCount),
+			color = UiKit.Colors.TextOnColor,
+			fontFace = UiKit.Fonts.Bold,
+			textSize = 14,
+			wrapped = true,
+			textStroke = true,
+			textStrokeThickness = 1.6,
+			parent = card,
+		})
+		bodyLbl.ZIndex = 28
+
+		local dontShowChecked = false
+		local muteBtn = Instance.new("TextButton")
+		muteBtn.Name = "DangerMuteBtn"
+		muteBtn.Size = UDim2.new(1, -40, 0, 34)
+		muteBtn.Position = UDim2.fromOffset(20, 160)
+		muteBtn.BackgroundTransparency = 1
+		muteBtn.Text = ""
+		muteBtn.AutoButtonColor = false
+		muteBtn.ZIndex = 28
+		muteBtn.Parent = card
+
+		local checkBox = Instance.new("Frame")
+		checkBox.Name = "CheckBox"
+		checkBox.Size = UDim2.fromOffset(22, 22)
+		checkBox.Position = UDim2.new(0, 10, 0.5, 0)
+		checkBox.AnchorPoint = Vector2.new(0, 0.5)
+		checkBox.BackgroundColor3 = Color3.fromRGB(36, 38, 52)
+		checkBox.BorderSizePixel = 0
+		checkBox.ZIndex = 29
+		checkBox.Parent = muteBtn
+		UiKit.addCorner(checkBox, 4)
+		UiKit.addStroke(checkBox, 2.2, Color3.new(1, 1, 1))
+
+		local checkMark = UiKit.makeLabel({
+			name = "CheckMark",
+			size = UDim2.fromScale(1, 1),
+			text = "",
+			color = Color3.new(1, 1, 1),
+			fontFace = UiKit.Fonts.Heavy,
+			textSize = 15,
+			textStroke = true,
+			textStrokeThickness = 1.6,
+			parent = checkBox,
+		})
+		checkMark.ZIndex = 30
+
+		local muteLbl = UiKit.makeLabel({
+			name = "MuteLabel",
+			size = UDim2.new(1, -44, 1, 0),
+			position = UDim2.fromOffset(40, 0),
+			text = "Do not show again (this session)",
+			color = UiKit.Colors.TextMuted,
+			fontFace = UiKit.Fonts.Bold,
+			textSize = 13,
+			alignX = Enum.TextXAlignment.Left,
+			truncate = true,
+			parent = muteBtn,
+		})
+		muteLbl.ZIndex = 29
+
+		muteBtn.Activated:Connect(function()
+			dontShowChecked = not dontShowChecked
+			checkBox.BackgroundColor3 = if dontShowChecked then Color3.fromRGB(36, 178, 52) else Color3.fromRGB(36, 38, 52)
+			checkMark.Text = if dontShowChecked then "✓" else ""
+			muteLbl.TextColor3 = if dontShowChecked then UiKit.Colors.TextOnColor else UiKit.Colors.TextMuted
+		end)
+
+		local btnRow = Instance.new("Frame")
+		btnRow.Name = "ConfirmBtnRow"
+		btnRow.Size = UDim2.new(1, -36, 0, 42)
+		btnRow.Position = UDim2.new(0.5, 0, 1, -18)
+		btnRow.AnchorPoint = Vector2.new(0.5, 1)
+		btnRow.BackgroundTransparency = 1
+		btnRow.ZIndex = 28
+		btnRow.Parent = card
+
+		local cancelBtn = UiKit.makeButton({
+			name = "ConfirmCancelBtn",
+			size = UDim2.new(0.48, 0, 1, 0),
+			text = "Cancel",
+			gradient = UiKit.Gradients.Grey,
+			textSize = 15,
+			radius = 4,
+			strokeThickness = 2.4,
+			parent = btnRow,
+		})
+		cancelBtn.ZIndex = 29
+		cancelBtn.Activated:Connect(closeFusionConfirm)
+
+		local proceedBtn = UiKit.makeButton({
+			name = "ConfirmProceedBtn",
+			size = UDim2.new(0.48, 0, 1, 0),
+			position = UDim2.fromScale(1, 0),
+			anchorPoint = Vector2.new(1, 0),
+			text = "Proceed",
+			gradient = UiKit.Gradients.Red,
+			textSize = 15,
+			radius = 4,
+			strokeThickness = 2.4,
+			studs = { cols = 5, rows = 2 },
+			parent = btnRow,
+		})
+		proceedBtn.ZIndex = 29
+		proceedBtn.Activated:Connect(function()
+			if dontShowChecked then
+				suppressFusionDangerWarn = true
+			end
+			closeFusionConfirm()
+			onProceed()
+		end)
+	end
+
+	local function playFusionCinematic(opts: {
+		findId: string,
+		findName: string,
+		srcMutId: string,
+		targetMutId: string,
+		copiesCount: number,
+		chancePct: number,
+		myFuseToken: number,
+		onInvokeServer: () -> { [string]: any }?,
+		onComplete: (res: { [string]: any }?) -> (),
+	})
+		cleanupFusionCinematic()
+
+		local srcMutDef = GameConfig.MUTATIONS[opts.srcMutId] or GameConfig.MUTATIONS.Normal
+		local targetMutDef = GameConfig.MUTATIONS[opts.targetMutId] or GameConfig.MUTATIONS.Normal
+		local accentCol = targetMutDef.color
+
+		local audioFolder = Instance.new("Folder")
+		audioFolder.Name = "FusionRitualAudio"
+		audioFolder.Parent = SoundService
+		fusionAudioFolder = audioFolder
+
+		local overlay = Instance.new("TextButton")
+		overlay.Name = "FusionCinematicOverlay"
+		overlay.Size = UDim2.fromScale(1, 1)
+		overlay.BackgroundColor3 = Color3.fromRGB(8, 10, 18)
+		overlay.BackgroundTransparency = 0.85
+		overlay.Text = ""
+		overlay.AutoButtonColor = false
+		overlay.BorderSizePixel = 0
+		overlay.Modal = true
+		overlay.ZIndex = 26
+		overlay.Parent = screenGui
+		fusionCinematicOverlay = overlay
+
+		TweenService:Create(overlay, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			BackgroundTransparency = 0.25,
+		}):Play()
+
+		local card = UiKit.makeFrame({
+			name = "RitualStageCard",
+			size = UDim2.fromOffset(560, 440),
+			position = UDim2.fromScale(0.5, 0.5),
+			anchorPoint = Vector2.new(0.5, 0.5),
+			color = Color3.fromRGB(20, 22, 34),
+			transparency = 0.04,
+			radius = 5,
+			strokeColor = accentCol,
+			strokeThickness = 3.5,
+			parent = overlay,
+		})
+		card.ZIndex = 27
+		card.ClipsDescendants = true
+
+		local cardStroke = card:FindFirstChildOfClass("UIStroke")
+		local cardScale = Instance.new("UIScale")
+		cardScale.Scale = math.max(0.55, shellScale.Scale * 0.92)
+		cardScale.Parent = card
+		TweenService:Create(cardScale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Scale = math.max(0.55, shellScale.Scale),
+		}):Play()
+
+		local phaseLabel = UiKit.makeLabel({
+			name = "PhaseLabel",
+			size = UDim2.new(1, -150, 0, 28),
+			position = UDim2.fromOffset(16, 14),
+			text = string.format("CONVERGING %d COPIES...", opts.copiesCount),
+			color = accentCol,
+			fontFace = UiKit.Fonts.Heavy,
+			textSize = 17,
+			alignX = Enum.TextXAlignment.Left,
+			textStroke = true,
+			textStrokeThickness = 2.2,
+			truncate = true,
+			parent = card,
+		})
+		phaseLabel.ZIndex = 29
+
+		local chanceBadge = UiKit.makePill({
+			name = "ChanceBadge",
+			height = 24,
+			position = UDim2.new(1, -14, 0, 16),
+			anchorPoint = Vector2.new(1, 0),
+			text = if opts.chancePct >= 100 then "100% GUARANTEED" else string.format("%d%% CHANCE", opts.chancePct),
+			color = if opts.chancePct >= 100 then Color3.fromRGB(36, 178, 52) elseif opts.chancePct >= 50 then Color3.fromRGB(224, 152, 24) else Color3.fromRGB(205, 58, 58),
+			textColor = UiKit.Colors.TextOnColor,
+			strokeThickness = 1.8,
+			textSize = 11,
+			textStroke = true,
+			paddingX = 9,
+			radius = 3,
+			parent = card,
+		})
+		chanceBadge.ZIndex = 29
+
+		local stageHolder = Instance.new("Frame")
+		stageHolder.Name = "ChamberStageHolder"
+		stageHolder.Size = UDim2.new(1, -48, 0, 240)
+		stageHolder.Position = UDim2.new(0.5, 0, 0, 50)
+		stageHolder.AnchorPoint = Vector2.new(0.5, 0)
+		stageHolder.BackgroundColor3 = Color3.fromRGB(14, 16, 26)
+		stageHolder.BorderSizePixel = 0
+		stageHolder.ClipsDescendants = true
+		stageHolder.ZIndex = 28
+		stageHolder.Parent = card
+		UiKit.addCorner(stageHolder, 4)
+		UiKit.addStroke(stageHolder, 2.2, UiKit.Colors.StrokeSoft)
+
+		local function makeEnergyRing(name: string, sizePx: number, ringCol: Color3, thick: number, zIdx: number): Frame
+			local r = Instance.new("Frame")
+			r.Name = name
+			r.Size = UDim2.fromOffset(sizePx, sizePx)
+			r.Position = UDim2.fromScale(0.5, 0.5)
+			r.AnchorPoint = Vector2.new(0.5, 0.5)
+			r.BackgroundTransparency = 1
+			r.BorderSizePixel = 0
+			r.ZIndex = zIdx
+			r.Parent = stageHolder
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = UDim.new(1, 0)
+			corner.Parent = r
+			local st = Instance.new("UIStroke")
+			st.Thickness = thick
+			st.Color = ringCol
+			st.Transparency = 0.25
+			st.Parent = r
+			return r
+		end
+
+		local outerRing = makeEnergyRing("RingOuter", 216, accentCol, 2.8, 29)
+		local innerRing = makeEnergyRing("RingInner", 148, srcMutDef.color, 2.4, 29)
+		local shockRing = makeEnergyRing("ShockwaveRing", 40, accentCol, 5.0, 31)
+		shockRing.Visible = false
+
+		local vp = Instance.new("ViewportFrame")
+		vp.Name = "FusionCinematicViewport"
+		vp.Size = UDim2.fromScale(1, 1)
+		vp.BackgroundTransparency = 1
+		vp.BorderSizePixel = 0
+		vp.ZIndex = 30
+		vp.Parent = stageHolder
+
+		local orbitWorld = Instance.new("WorldModel")
+		orbitWorld.Name = "OrbitWorld"
+		orbitWorld.Parent = vp
+
+		local orbitCam = Instance.new("Camera")
+		orbitCam.Name = "RitualCamera"
+		orbitCam.FieldOfView = 44
+		orbitCam.CFrame = CFrame.lookAt(Vector3.new(0, 1.8, 11.5), Vector3.new(0, 0, 0))
+		orbitCam.Parent = vp
+		vp.CurrentCamera = orbitCam
+
+		local chargeTrack = UiKit.makeFrame({
+			name = "RitualChargeTrack",
+			size = UDim2.new(1, -48, 0, 20),
+			position = UDim2.new(0.5, 0, 0, 302),
+			anchorPoint = Vector2.new(0.5, 0),
+			color = Color3.fromRGB(30, 32, 44),
+			radius = 4,
+			strokeThickness = 2.2,
+			parent = card,
+		})
+		chargeTrack.ClipsDescendants = true
+		chargeTrack.ZIndex = 29
+
+		local chargeBarFill = Instance.new("Frame")
+		chargeBarFill.Name = "ChargeBarFill"
+		chargeBarFill.Size = UDim2.new(0, 0, 1, 0)
+		chargeBarFill.BackgroundColor3 = accentCol
+		chargeBarFill.BorderSizePixel = 0
+		chargeBarFill.ZIndex = 30
+		chargeBarFill.Parent = chargeTrack
+
+		local chargeBarText = UiKit.makeLabel({
+			name = "ChargeBarText",
+			size = UDim2.fromScale(1, 1),
+			text = string.format("%s -> %s", srcMutDef.name, targetMutDef.name),
+			color = Color3.new(1, 1, 1),
+			fontFace = UiKit.Fonts.Heavy,
+			textSize = 11,
+			textStroke = true,
+			textStrokeThickness = 1.6,
+			parent = chargeTrack,
+		})
+		chargeBarText.ZIndex = 31
+
+		local resultDetails = Instance.new("Frame")
+		resultDetails.Name = "ResultDetails"
+		resultDetails.Size = UDim2.new(1, -48, 0, 108)
+		resultDetails.Position = UDim2.new(0.5, 0, 0, 322)
+		resultDetails.AnchorPoint = Vector2.new(0.5, 0)
+		resultDetails.BackgroundTransparency = 1
+		resultDetails.Visible = false
+		resultDetails.ZIndex = 29
+		resultDetails.Parent = card
+
+		local resultTitle = UiKit.makeLabel({
+			name = "ResultTitle",
+			size = UDim2.new(1, 0, 0, 28),
+			position = UDim2.fromOffset(0, 4),
+			text = "",
+			color = accentCol,
+			fontFace = UiKit.Fonts.Heavy,
+			textSize = 18,
+			textStroke = true,
+			textStrokeThickness = 2.2,
+			truncate = true,
+			parent = resultDetails,
+		})
+		resultTitle.ZIndex = 30
+
+		local resultSub = UiKit.makeLabel({
+			name = "ResultSub",
+			size = UDim2.new(1, 0, 0, 22),
+			position = UDim2.fromOffset(0, 32),
+			text = "",
+			color = UiKit.Colors.TextMuted,
+			fontFace = UiKit.Fonts.Bold,
+			textSize = 13,
+			textStroke = true,
+			textStrokeThickness = 1.5,
+			truncate = true,
+			parent = resultDetails,
+		})
+		resultSub.ZIndex = 30
+
+		local dismissBtn = UiKit.makeButton({
+			name = "FusionDismissBtn",
+			size = UDim2.fromOffset(220, 42),
+			position = UDim2.new(0.5, 0, 1, 0),
+			anchorPoint = Vector2.new(0.5, 1),
+			text = "CONTINUE",
+			gradient = UiKit.Gradients.Purple,
+			textSize = 15,
+			radius = 4,
+			strokeThickness = 2.6,
+			studs = { cols = 7, rows = 2 },
+			parent = resultDetails,
+		})
+		dismissBtn.ZIndex = 31
+
+		local coreFlash = Instance.new("Frame")
+		coreFlash.Name = "CoreFlash"
+		coreFlash.Size = UDim2.fromScale(1, 1)
+		coreFlash.BackgroundColor3 = Color3.new(1, 1, 1)
+		coreFlash.BackgroundTransparency = 1
+		coreFlash.BorderSizePixel = 0
+		coreFlash.ZIndex = 38
+		coreFlash.Parent = card
+
+		local orbitEntries: { { model: Model, rel: CFrame, baseAngle: number, lockDelay: number } } = {}
+		local copyCount = math.clamp(opts.copiesCount, 1, 5)
+		for idx = 1, copyCount do
+			local okM, m = pcall(ModelFactory.buildFindModel, opts.findId, opts.srcMutId, CFrame.new())
+			if okM and m and m:IsA("Model") then
+				for _, d in ipairs(m:GetDescendants()) do
+					if d:IsA("BasePart") then
+						d.Anchored = true
+						d.CanCollide = false
+					end
+				end
+				pcall(function()
+					local _, sz = m:GetBoundingBox()
+					local maxDim = math.max(sz.X, sz.Y, sz.Z, 0.1)
+					local targetScale = 2.4 / maxDim
+					m:ScaleTo(math.clamp(m:GetScale() * targetScale, 0.08, 12))
+				end)
+				local bbCF = m:GetBoundingBox()
+				local pivCF = m:GetPivot()
+				local rel = bbCF:ToObjectSpace(pivCF)
+				m.Parent = orbitWorld
+				table.insert(orbitEntries, {
+					model = m,
+					rel = rel,
+					baseAngle = ((idx - 1) / copyCount) * math.pi * 2,
+					lockDelay = (idx - 1) * 0.16,
+				})
+			end
+		end
+
+		local serverDone = false
+		local serverRes: { [string]: any }? = nil
+		task.spawn(function()
+			serverRes = opts.onInvokeServer()
+			serverDone = true
+		end)
+
+		local chargeSnd = playFusionAudio(audioFolder, "FusionCharge", FUSION_SFX_CHARGE, 0.52, 1.02, false, nil)
+		local humSnd = playFusionAudio(audioFolder, "FusionHum", FUSION_SFX_HUM, 0.06, 0.78, true, nil)
+		if humSnd then
+			TweenService:Create(humSnd, TweenInfo.new(2.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				Volume = 0.42,
+				PlaybackSpeed = 1.45,
+			}):Play()
+		end
+		for i = 1, copyCount do
+			playFusionAudio(audioFolder, "LockPulse_" .. i, FUSION_SFX_PULSE, 0.35, 0.88 + i * 0.09, false, (i - 1) * 0.16)
+		end
+
+		local tensionTimes = { 1.45, 1.72, 1.94, 2.12, 2.26, 2.38 }
+		for idx, tSec in ipairs(tensionTimes) do
+			local spd = 1.15 + ((idx - 1) / math.max(1, #tensionTimes - 1)) * 0.43
+			playFusionAudio(audioFolder, "TensionPulse_" .. idx, FUSION_SFX_PULSE, 0.38, spd, false, tSec)
+		end
+		playFusionAudio(audioFolder, "ClimaxSurge", FUSION_SFX_SURGE, 0.50, 1.15, false, 2.05)
+
+		TweenService:Create(chargeBarFill, TweenInfo.new(2.55, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			Size = UDim2.new(1, 0, 1, 0),
+		}):Play()
+
+		local startClock = os.clock()
+		local orbitAngleAccum = 0
+		local currentPhase = "ACT1"
+		local canBackdropDismiss = false
+		local finishedCalled = false
+		local postSpinModel: Model? = nil
+		local postSpinBasePivot: CFrame? = nil
+		local postElapsed = 0
+		local shatterPieces: { { part: BasePart, startCF: CFrame, startTrans: number, vel: Vector3, rotSpeed: Vector3 } } = {}
+		local shatterShakeRemain = 0
+
+		local function finishRitual()
+			if finishedCalled then
+				return
+			end
+			finishedCalled = true
+			cleanupFusionCinematic()
+			opts.onComplete(serverRes)
+		end
+
+		dismissBtn.Activated:Connect(finishRitual)
+		overlay.Activated:Connect(function()
+			if canBackdropDismiss then
+				finishRitual()
+			end
+		end)
+
+		local outerRingStroke = outerRing:FindFirstChildOfClass("UIStroke")
+
+		fusionCinematicConn = RunService.RenderStepped:Connect(function(dt: number)
+			if fusionSessionToken ~= opts.myFuseToken or not overlay.Parent then
+				cleanupFusionCinematic()
+				return
+			end
+			local elapsed = os.clock() - startClock
+
+			if currentPhase == "ACT1" then
+				local alpha = math.clamp(elapsed / 1.35, 0, 1)
+				local radius = 3.8 + (0.45 - 3.8) * (alpha * alpha)
+				local orbitSpeed = 2.4 + (13.5 - 2.4) * alpha
+				orbitAngleAccum += dt * orbitSpeed
+
+				if elapsed >= 0.75 then
+					phaseLabel.Text = string.format("CHANNELING %s ENERGY...", string.upper(targetMutDef.name))
+				end
+
+				local pulse = 1 + math.sin(elapsed * 8) * 0.04
+				outerRing.Size = UDim2.fromOffset(math.floor((216 - alpha * 58) * pulse), math.floor((216 - alpha * 58) * pulse))
+				innerRing.Size = UDim2.fromOffset(math.floor((148 - alpha * 36) * pulse), math.floor((148 - alpha * 36) * pulse))
+
+				for idx, entry in ipairs(orbitEntries) do
+					if entry.model.Parent then
+						local localAlpha = math.clamp((elapsed - entry.lockDelay) / 1.15, 0, 1)
+						local r = 3.8 + (radius - 3.8) * localAlpha
+						local ang = entry.baseAngle + orbitAngleAccum
+						local pos = Vector3.new(math.cos(ang) * r, math.sin(elapsed * 3.5 + idx) * 0.35 * (1 - alpha), math.sin(ang) * r)
+						entry.model:PivotTo(CFrame.new(pos) * CFrame.Angles(0, orbitAngleAccum * 1.4, 0) * entry.rel)
+						ModelFactory.animateTierAccents(entry.model, elapsed)
+					end
+				end
+
+				if elapsed >= 1.35 then
+					currentPhase = "ACT2"
+				end
+			elseif currentPhase == "ACT2" then
+				local actAlpha = math.clamp((elapsed - 1.35) / 1.20, 0, 1)
+				local radius = math.max(0, 0.45 * (1 - actAlpha))
+				local orbitSpeed = 13.5 + actAlpha * 14.0
+				orbitAngleAccum += dt * orbitSpeed
+
+				local shakeAmp = 1 + actAlpha * 8
+				card.Position = UDim2.new(0.5, math.round((math.random() - 0.5) * 2 * shakeAmp), 0.5, math.round((math.random() - 0.5) * 2 * shakeAmp))
+
+				if elapsed >= 2.05 then
+					phaseLabel.Text = "CRITICAL MASS!"
+				elseif opts.chancePct < 100 then
+					phaseLabel.Text = string.format("STABILIZING CORE (%d%%)...", opts.chancePct)
+				else
+					phaseLabel.Text = "CRITICAL MASS!"
+				end
+
+				if opts.chancePct < 100 then
+					local dangerFlash = math.sin(elapsed * 28) > 0
+					local col = if dangerFlash then Color3.fromRGB(255, 65, 65) else accentCol
+					phaseLabel.TextColor3 = col
+					if cardStroke then
+						cardStroke.Color = col
+					end
+				end
+
+				local ringContract = math.max(24, 158 * (1 - actAlpha * 0.82))
+				outerRing.Size = UDim2.fromOffset(math.floor(ringContract), math.floor(ringContract))
+				innerRing.Size = UDim2.fromOffset(math.floor(ringContract * 0.65), math.floor(ringContract * 0.65))
+				if outerRingStroke then
+					outerRingStroke.Transparency = 0.05
+				end
+
+				if elapsed >= 2.07 and coreFlash.BackgroundTransparency > 0.98 then
+					TweenService:Create(coreFlash, TweenInfo.new(0.48, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+						BackgroundTransparency = 0,
+					}):Play()
+				end
+
+				for idx, entry in ipairs(orbitEntries) do
+					if entry.model.Parent then
+						local ang = entry.baseAngle + orbitAngleAccum
+						local jitter = Vector3.new((math.random() - 0.5) * 0.25 * actAlpha, (math.random() - 0.5) * 0.25 * actAlpha, (math.random() - 0.5) * 0.25 * actAlpha)
+						local pos = Vector3.new(math.cos(ang) * radius, math.sin(elapsed * 18 + idx) * 0.14, math.sin(ang) * radius) + jitter
+						entry.model:PivotTo(CFrame.new(pos) * CFrame.Angles(actAlpha * 0.4, orbitAngleAccum * 1.8, 0) * entry.rel)
+						ModelFactory.animateTierAccents(entry.model, elapsed)
+					end
+				end
+
+				if elapsed >= 2.55 then
+					currentPhase = "ACT3"
+					card.Position = UDim2.fromScale(0.5, 0.5)
+					phaseLabel.Text = "..."
+					phaseLabel.TextColor3 = Color3.new(1, 1, 1)
+					coreFlash.BackgroundTransparency = 0
+					if chargeSnd and chargeSnd.Parent then
+						TweenService:Create(chargeSnd, TweenInfo.new(0.07), { Volume = 0 }):Play()
+					end
+					if humSnd and humSnd.Parent then
+						TweenService:Create(humSnd, TweenInfo.new(0.07), { Volume = 0 }):Play()
+					end
+				end
+			elseif currentPhase == "ACT3" then
+				if elapsed >= 2.82 and serverDone then
+					currentPhase = "ACT4"
+					for _, entry in ipairs(orbitEntries) do
+						if entry.model.Parent then
+							entry.model:Destroy()
+						end
+					end
+					table.clear(orbitEntries)
+					outerRing.Visible = false
+					innerRing.Visible = false
+					chargeTrack.Visible = false
+					resultDetails.Visible = true
+
+					local res = serverRes
+					if res and res.ok and res.result then
+						local r = res.result
+						local fDef = GameConfig.FindsById[r.findId]
+						local fName = if fDef then fDef.name else tostring(r.findId)
+						local tMut = GameConfig.MUTATIONS[r.targetMutationId] or GameConfig.MUTATIONS.Normal
+						if r.succeeded and r.find then
+							if orbitWorld.Parent then
+								orbitWorld:Destroy()
+							end
+							if orbitCam.Parent then
+								orbitCam:Destroy()
+							end
+							local okF, model, framedCam, basePivot = pcall(function()
+								return ModelFactory.frameModelInViewport(vp, r.findId, r.targetMutationId, 0)
+							end)
+							if okF and model and basePivot then
+								postSpinModel = model
+								postSpinBasePivot = basePivot
+							end
+							local activeCam = if framedCam and framedCam:IsA("Camera") then framedCam else vp.CurrentCamera
+							if activeCam and activeCam:IsA("Camera") then
+								local targetFov = math.clamp(activeCam.FieldOfView, 36, 46)
+								activeCam.FieldOfView = 62
+								TweenService:Create(activeCam, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+									FieldOfView = targetFov,
+								}):Play()
+							end
+
+							local mutPitch = if r.targetMutationId == "Prismatic"
+								then 1.22
+								elseif r.targetMutationId == "Crystalline" then 1.14
+								elseif r.targetMutationId == "Molten" then 0.90
+								elseif r.targetMutationId == "Void" then 0.82
+								elseif r.targetMutationId == "Golden" then 1.02
+								else 1.0
+							playFusionAudio(audioFolder, "RevealBig", FUSION_SFX_REVEAL_BIG, 0.48, 1.0, false, nil)
+							playFusionAudio(audioFolder, "RevealMut", FUSION_SFX_MUTATION, 0.56, mutPitch, false, 0.06)
+							if r.targetMutationId == "Golden" or r.targetMutationId == "Crystalline" then
+								playFusionAudio(audioFolder, "RevealRare", FUSION_SFX_RARE, 0.55, 1.04, false, nil)
+								playFusionAudio(audioFolder, "RevealChime", FUSION_SFX_CHIME, 0.46, 1.10, false, 0.08)
+							elseif r.targetMutationId == "Molten" or r.targetMutationId == "Void" or r.targetMutationId == "Prismatic" then
+								playFusionAudio(audioFolder, "RevealJackpot", FUSION_SFX_JACKPOT, 0.64, 1.05, false, nil)
+								playFusionAudio(audioFolder, "RevealFanfare", FUSION_SFX_FANFARE, 0.64, if r.targetMutationId == "Prismatic" then 1.08 else 1.0, false, 0.05)
+								playFusionAudio(audioFolder, "RevealBling", FUSION_SFX_BLING, 0.52, 1.12, false, 0.18)
+							end
+
+							coreFlash.BackgroundColor3 = Color3.new(1, 1, 1)
+							coreFlash.BackgroundTransparency = 0
+							TweenService:Create(coreFlash, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+								BackgroundTransparency = 1,
+							}):Play()
+
+							shockRing.Visible = true
+							shockRing.Size = UDim2.fromOffset(40, 40)
+							local srStroke = shockRing:FindFirstChildOfClass("UIStroke")
+							if srStroke then
+								srStroke.Color = tMut.color
+								srStroke.Transparency = 0
+								TweenService:Create(srStroke, TweenInfo.new(0.60, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+									Transparency = 1,
+								}):Play()
+							end
+							TweenService:Create(shockRing, TweenInfo.new(0.60, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+								Size = UDim2.fromOffset(540, 540),
+							}):Play()
+
+							if cardStroke then
+								cardStroke.Color = tMut.color
+							end
+							phaseLabel.Text = "FUSION SUCCESS!"
+							phaseLabel.TextColor3 = tMut.color
+							local szDef = DrillMath.getSizeDef(r.find.sizeId)
+							resultTitle.Text = string.format("[%s] %s (%s)", tMut.name, fName, szDef.name)
+							resultTitle.TextColor3 = tMut.color
+							resultSub.Text = string.format("+$%s/s  •  %s", DrillMath.formatNumber(r.cashPerSec or 0), DrillMath.formatWeight(r.find.weightKg))
+							resultSub.TextColor3 = Color3.fromRGB(165, 255, 175)
+						else
+							orbitCam.CFrame = CFrame.lookAt(Vector3.new(0, 0.5, 9.5), Vector3.new(0, 0, 0))
+							local okS, shatterModel = pcall(ModelFactory.buildFindModel, opts.findId, opts.srcMutId, CFrame.new())
+							if okS and shatterModel and shatterModel:IsA("Model") then
+								pcall(function()
+									local _, sz = shatterModel:GetBoundingBox()
+									local maxDim = math.max(sz.X, sz.Y, sz.Z, 0.1)
+									shatterModel:ScaleTo(math.clamp(shatterModel:GetScale() * (3.2 / maxDim), 0.1, 14))
+								end)
+								local bbCF = shatterModel:GetBoundingBox()
+								local pivCF = shatterModel:GetPivot()
+								shatterModel:PivotTo(bbCF:ToObjectSpace(pivCF))
+								shatterModel.Parent = orbitWorld
+								local centerPos = shatterModel:GetBoundingBox().Position
+								for _, part in ipairs(shatterModel:GetDescendants()) do
+									if part:IsA("BasePart") then
+										part.Anchored = true
+										part.CanCollide = false
+										local dir = part.Position - centerPos
+										if dir.Magnitude < 0.05 then
+											dir = Vector3.new((math.random() - 0.5) * 2, math.random() * 1.4, (math.random() - 0.5) * 2)
+										end
+										dir = dir.Unit + Vector3.new((math.random() - 0.5) * 0.85, 0.25 + math.random() * 0.65, (math.random() - 0.5) * 0.85)
+										table.insert(shatterPieces, {
+											part = part,
+											startCF = part.CFrame,
+											startTrans = part.Transparency,
+											vel = dir.Unit * (6.5 + math.random() * 7.5),
+											rotSpeed = Vector3.new((math.random() - 0.5) * 14, (math.random() - 0.5) * 14, (math.random() - 0.5) * 14),
+										})
+									end
+								end
+							end
+
+							playFusionAudio(audioFolder, "ShatterMain", FUSION_SFX_SHATTER, 0.60, 1.0, false, nil)
+							playFusionAudio(audioFolder, "ShatterCrack", FUSION_SFX_CRACK, 0.40, 0.92, false, nil)
+							playFusionAudio(audioFolder, "PowerDown", FUSION_SFX_POWER_DOWN, 0.56, 0.95, false, 0.08)
+							playFusionAudio(audioFolder, "ElecFail", FUSION_SFX_ELEC_FAIL, 0.38, 0.90, false, 0.16)
+
+							coreFlash.BackgroundColor3 = Color3.fromRGB(255, 42, 42)
+							coreFlash.BackgroundTransparency = 0.12
+							TweenService:Create(coreFlash, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+								BackgroundTransparency = 1,
+							}):Play()
+							shatterShakeRemain = 0.45
+
+							if cardStroke then
+								cardStroke.Color = UiKit.Colors.Danger
+							end
+							phaseLabel.Text = "FUSION SHATTERED!"
+							phaseLabel.TextColor3 = UiKit.Colors.Danger
+							resultTitle.Text = string.format("%d Copies Lost (%d%% Chance)", r.copiesUsed or opts.copiesCount, math.floor((r.chance or 0) * 100 + 0.5))
+							resultTitle.TextColor3 = UiKit.Colors.Danger
+							resultSub.Text = "Tip: Use 5 copies for a 100% guarantee!"
+							resultSub.TextColor3 = UiKit.Colors.TextMuted
+							local btnLbl = dismissBtn:FindFirstChild("BtnLabel") :: TextLabel?
+							if btnLbl then
+								btnLbl.Text = "TRY AGAIN"
+							end
+						end
+					else
+						playFusionAudio(audioFolder, "PowerDownErr", FUSION_SFX_POWER_DOWN, 0.45, 0.90, false, nil)
+						coreFlash.BackgroundTransparency = 1
+						if cardStroke then
+							cardStroke.Color = UiKit.Colors.Danger
+						end
+						phaseLabel.Text = "FUSION CANCELLED"
+						phaseLabel.TextColor3 = UiKit.Colors.Danger
+						resultTitle.Text = tostring((res and res.message) or "Unable to complete fusion")
+						resultTitle.TextColor3 = UiKit.Colors.Danger
+						resultSub.Text = "No items were consumed"
+						local btnLbl = dismissBtn:FindFirstChild("BtnLabel") :: TextLabel?
+						if btnLbl then
+							btnLbl.Text = "CLOSE"
+						end
+					end
+
+					resultDetails.Position = UDim2.new(0.5, 0, 0, 326)
+					local resScale = Instance.new("UIScale")
+					resScale.Scale = 0.5
+					resScale.Parent = resultDetails
+					TweenService:Create(resScale, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+						Scale = 1.0,
+					}):Play()
+
+					task.delay(0.6, function()
+						if overlay.Parent then
+							canBackdropDismiss = true
+						end
+					end)
+				end
+			elseif currentPhase == "ACT4" then
+				postElapsed += dt
+				if postSpinModel and postSpinModel.Parent and postSpinBasePivot then
+					postSpinModel:PivotTo(CFrame.Angles(0, postElapsed * 1.35, 0) * postSpinBasePivot)
+					ModelFactory.animateTierAccents(postSpinModel, postElapsed)
+				end
+				if #shatterPieces > 0 then
+					local fadeT = math.clamp(postElapsed / 0.75, 0, 1)
+					for _, sp in ipairs(shatterPieces) do
+						if sp.part.Parent then
+							local offset = sp.vel * postElapsed + Vector3.new(0, -5 * postElapsed * postElapsed, 0)
+							local rot = CFrame.Angles(sp.rotSpeed.X * postElapsed, sp.rotSpeed.Y * postElapsed, sp.rotSpeed.Z * postElapsed)
+							sp.part.CFrame = (sp.startCF + offset) * rot
+							sp.part.Transparency = sp.startTrans + (1 - sp.startTrans) * fadeT
+						end
+					end
+				end
+				if shatterShakeRemain > 0 then
+					shatterShakeRemain = math.max(0, shatterShakeRemain - dt)
+					local amp = (shatterShakeRemain / 0.45) * 14
+					card.Position = UDim2.new(0.5, math.round((math.random() - 0.5) * 2 * amp), 0.5, math.round((math.random() - 0.5) * 2 * amp))
+					if shatterShakeRemain <= 0 then
+						card.Position = UDim2.fromScale(0.5, 0.5)
+					end
+				end
+			end
+		end)
+	end
 
 	local refresh: (state: { [string]: any }) -> ()
 
@@ -449,32 +1671,41 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		overlay.Parent = screenGui
 		showcaseOverlay = overlay
 
-		local card = UiKit.makeFrame({
-			name = "ShowcaseCard",
-			size = UDim2.fromOffset(440, 506),
-			position = UDim2.fromScale(0.5, 0.5),
-			anchorPoint = Vector2.new(0.5, 0.5),
-			color = UiKit.Colors.PanelBg,
-			transparency = 0.04,
-			radius = 4,
-			strokeColor = rarityDef.color,
-			strokeThickness = 3.5,
-			parent = overlay,
-		})
-		card.ClipsDescendants = true
-		card.Active = true
-		card.ZIndex = 25
+		local shell = Instance.new("Frame")
+		shell.Name = "ShowcaseShell"
+		shell.Size = UDim2.fromOffset(572, 474)
+		shell.Position = UDim2.fromScale(0.5, 0.5)
+		shell.AnchorPoint = Vector2.new(0.5, 0.5)
+		shell.BackgroundTransparency = 1
+		shell.BorderSizePixel = 0
+		shell.ZIndex = 25
+		shell.Parent = overlay
 
 		local cardScale = Instance.new("UIScale")
-		cardScale.Parent = card
+		cardScale.Parent = shell
 		local targetScScale = 1
-		UiKit.bindResponsive(card, function(vp: Vector2)
-			local s = UiKit.fitScale(440, 506, 0.90, 0.86, 0.48, 1.08, vp)
+		UiKit.bindResponsive(shell, function(vp: Vector2)
+			local s = UiKit.fitScale(572, 474, 0.94, 0.88, 0.44, 1.06, vp)
 			targetScScale = s
 			cardScale.Scale = s
 		end)
 		cardScale.Scale = targetScScale * 0.82
 		TweenService:Create(cardScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetScScale }):Play()
+
+		local card = UiKit.makeFrame({
+			name = "ShowcaseCard",
+			size = UDim2.fromOffset(440, 474),
+			position = UDim2.fromOffset(0, 0),
+			color = UiKit.Colors.PanelBg,
+			transparency = 0.04,
+			radius = 4,
+			strokeColor = rarityDef.color,
+			strokeThickness = 3.5,
+			parent = shell,
+		})
+		card.ClipsDescendants = true
+		card.Active = true
+		card.ZIndex = 25
 
 		-- Header
 		local scHeader = UiKit.makeFrame({
@@ -537,132 +1768,94 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		})
 		scClose.ZIndex = 28
 
-		-- Enlarged 3D Stage
+		-- Full-height 3D Stage (exaggerated vivid tier/mutation background + ALL specs inside at bottom)
 		local stageFrame = UiKit.makeFrame({
 			name = "StageFrame",
-			size = UDim2.new(1, -24, 0, 246),
+			size = UDim2.new(1, -24, 1, -80),
 			position = UDim2.fromOffset(12, 68),
 			color = rarityDef.color,
-			transparency = 0.72,
-			radius = 4,
-			strokeColor = rarityDef.color,
-			strokeThickness = 2.5,
+			radius = 6,
+			strokeColor = getExaggeratedTierStyle(findDef.rarity, rarityDef.color).stroke,
+			strokeThickness = 3.2,
+			gloss = false,
 			parent = card,
 		})
+		stageFrame.ClipsDescendants = true
 		stageFrame.ZIndex = 26
+		applyExaggeratedTierBg(stageFrame, findDef.rarity, rarityDef.color, 26)
 
 		local vp = Instance.new("ViewportFrame")
 		vp.Name = "ShowcaseViewport"
-		vp.Size = UDim2.new(1, -8, 1, -8)
-		vp.Position = UDim2.fromScale(0.5, 0.5)
-		vp.AnchorPoint = Vector2.new(0.5, 0.5)
-		vp.BackgroundColor3 = Color3.fromRGB(38, 40, 48)
+		vp.Size = UDim2.new(1, -12, 1, -108)
+		vp.Position = UDim2.fromOffset(6, 4)
+		vp.BackgroundTransparency = 1
 		vp.BorderSizePixel = 0
-		vp.ZIndex = 27
+		vp.ZIndex = 28
 		vp.Parent = stageFrame
 		UiKit.addCorner(vp, 4)
 
 		local dragHint = UiKit.makeLabel({
-			size = UDim2.fromOffset(120, 18),
-			position = UDim2.new(1, -8, 1, -4),
-			anchorPoint = Vector2.new(1, 1),
+			size = UDim2.fromOffset(124, 18),
+			position = UDim2.new(1, -10, 0, 8),
+			anchorPoint = Vector2.new(1, 0),
 			text = "Drag to Rotate",
-			color = UiKit.Colors.TextMuted,
+			color = Color3.new(1, 1, 1),
 			fontFace = UiKit.Fonts.ExtraBold,
 			textSize = 11,
+			textStroke = true,
+			textStrokeThickness = 1.8,
 			alignX = Enum.TextXAlignment.Right,
-			parent = vp,
+			parent = stageFrame,
 		})
-		dragHint.TextTransparency = 0.25
-		dragHint.ZIndex = 28
+		dragHint.TextTransparency = 0.10
+		dragHint.ZIndex = 31
 
-		local TIER_STAGE_ATMOSPHERE: { [string]: { bg: Color3, border: Color3 } } = {
-			Normal = { bg = Color3.fromRGB(38, 40, 48), border = rarityDef.color },
-			Golden = { bg = Color3.fromRGB(48, 42, 26), border = Color3.fromRGB(255, 212, 59) },
-			Crystalline = { bg = Color3.fromRGB(26, 44, 58), border = Color3.fromRGB(80, 235, 255) },
-			Molten = { bg = Color3.fromRGB(46, 26, 22), border = Color3.fromRGB(255, 110, 40) },
-			Void = { bg = Color3.fromRGB(30, 20, 48), border = Color3.fromRGB(175, 75, 255) },
-		}
+		-- Specifications container INSIDE the bottom of the tier box
+		local specsBox = Instance.new("Frame")
+		specsBox.Name = "ShowcaseSpecsBox"
+		specsBox.Size = UDim2.new(1, -16, 0, 96)
+		specsBox.Position = UDim2.new(0.5, 0, 1, -8)
+		specsBox.AnchorPoint = Vector2.new(0.5, 1)
+		specsBox.BackgroundTransparency = 1
+		specsBox.BorderSizePixel = 0
+		specsBox.ZIndex = 30
+		specsBox.Parent = stageFrame
 
-		local selectedMut = "Normal"
-		local yaw = math.rad(25)
-		local showcaseElapsed = 0
-		local dragging = false
-		local lastDragX = 0
-		local previewModel: Model? = nil
-		local basePivot = CFrame.new()
-		local stageStroke = stageFrame:FindFirstChildOfClass("UIStroke")
-
-		local function rebuildShowcaseModel(mutId: string)
-			local atmo = TIER_STAGE_ATMOSPHERE[mutId] or TIER_STAGE_ATMOSPHERE.Normal
-			stageFrame.BackgroundColor3 = atmo.border
-			if stageStroke then
-				stageStroke.Color = atmo.border
-			end
-			vp.BackgroundColor3 = atmo.bg
-			local m, cam, pivot = ModelFactory.frameModelInViewport(vp, findDef.id, mutId, yaw)
-			cam.FieldOfView = 36
-			previewModel = m
-			basePivot = pivot
-			ModelFactory.animateTierAccents(m, showcaseElapsed)
-		end
-
-		rebuildShowcaseModel(selectedMut)
-
-		-- Mutation Preview Selector Row
-		local mutRow = Instance.new("Frame")
-		mutRow.Name = "MutationSelector"
-		mutRow.Size = UDim2.new(1, -24, 0, 30)
-		mutRow.Position = UDim2.fromOffset(12, 324)
-		mutRow.BackgroundTransparency = 1
-		mutRow.ZIndex = 26
-		mutRow.Parent = card
-
-		local mutLayout = Instance.new("UIListLayout")
-		mutLayout.FillDirection = Enum.FillDirection.Horizontal
-		mutLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-		mutLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-		mutLayout.Padding = UDim.new(0, 6)
-		mutLayout.SortOrder = Enum.SortOrder.LayoutOrder
-		mutLayout.Parent = mutRow
-
-		-- Stats Panel
-		local statsPanel = UiKit.makeFrame({
-			name = "StatsPanel",
-			size = UDim2.new(1, -24, 0, 128),
-			position = UDim2.fromOffset(12, 364),
-			color = UiKit.Colors.CardTint,
-			radius = 3,
-			strokeThickness = 2.4,
-			parent = card,
-		})
-		statsPanel.ZIndex = 26
+		local specsLayout = Instance.new("UIListLayout")
+		specsLayout.FillDirection = Enum.FillDirection.Vertical
+		specsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		specsLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+		specsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		specsLayout.Padding = UDim.new(0, 4)
+		specsLayout.Parent = specsBox
 
 		local row1 = Instance.new("Frame")
-		row1.Size = UDim2.new(1, -16, 0, 28)
-		row1.Position = UDim2.fromOffset(8, 10)
+		row1.Name = "SpecRow1"
+		row1.Size = UDim2.new(1, 0, 0, 28)
 		row1.BackgroundTransparency = 1
-		row1.ZIndex = 27
-		row1.Parent = statsPanel
+		row1.LayoutOrder = 1
+		row1.ZIndex = 31
+		row1.Parent = specsBox
 		local r1Layout = Instance.new("UIListLayout")
 		r1Layout.FillDirection = Enum.FillDirection.Horizontal
 		r1Layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 		r1Layout.VerticalAlignment = Enum.VerticalAlignment.Center
-		r1Layout.Padding = UDim.new(0, 8)
+		r1Layout.Padding = UDim.new(0, 10)
 		r1Layout.SortOrder = Enum.SortOrder.LayoutOrder
 		r1Layout.Parent = row1
 
 		local row2 = Instance.new("Frame")
-		row2.Size = UDim2.new(1, -16, 0, 28)
-		row2.Position = UDim2.fromOffset(8, 46)
+		row2.Name = "SpecRow2"
+		row2.Size = UDim2.new(1, 0, 0, 28)
 		row2.BackgroundTransparency = 1
-		row2.ZIndex = 27
-		row2.Parent = statsPanel
+		row2.LayoutOrder = 2
+		row2.ZIndex = 31
+		row2.Parent = specsBox
 		local r2Layout = Instance.new("UIListLayout")
 		r2Layout.FillDirection = Enum.FillDirection.Horizontal
 		r2Layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 		r2Layout.VerticalAlignment = Enum.VerticalAlignment.Center
-		r2Layout.Padding = UDim.new(0, 8)
+		r2Layout.Padding = UDim.new(0, 10)
 		r2Layout.SortOrder = Enum.SortOrder.LayoutOrder
 		r2Layout.Parent = row2
 
@@ -676,17 +1869,83 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		end
 
 		local ownedLbl = UiKit.makeLabel({
-			size = UDim2.new(1, -16, 0, 24),
-			position = UDim2.fromOffset(8, 92),
+			name = "OwnedCountLabel",
+			size = UDim2.new(1, 0, 0, 24),
 			text = if ownedCount > 0 then string.format("Owned in Bag: %d", ownedCount) else "Discovered in Index",
-			color = if ownedCount > 0 then UiKit.Colors.Luck else UiKit.Colors.TextMuted,
+			color = if ownedCount > 0 then Color3.fromRGB(168, 242, 255) else Color3.new(1, 1, 1),
 			fontFace = UiKit.Fonts.Heavy,
-			textSize = 13,
+			textSize = 14,
 			textStroke = true,
-			textStrokeThickness = 1.6,
-			parent = statsPanel,
+			textStrokeThickness = 2.2,
+			parent = specsBox,
 		})
-		ownedLbl.ZIndex = 27
+		ownedLbl.LayoutOrder = 3
+		ownedLbl.ZIndex = 31
+
+		local TIER_STAGE_ATMOSPHERE: { [string]: { override: Color3?, border: Color3, rainbow: boolean? } } = {
+			Normal = { override = nil, border = getExaggeratedTierStyle(findDef.rarity, rarityDef.color).stroke },
+			Golden = { override = Color3.fromRGB(255, 198, 22), border = Color3.fromRGB(255, 240, 100) },
+			Crystalline = { override = Color3.fromRGB(36, 224, 255), border = Color3.fromRGB(150, 250, 255) },
+			Molten = { override = Color3.fromRGB(255, 88, 16), border = Color3.fromRGB(255, 178, 68) },
+			Void = { override = Color3.fromRGB(162, 36, 255), border = Color3.fromRGB(230, 134, 255) },
+			Prismatic = { override = Color3.fromRGB(255, 96, 220), border = Color3.fromRGB(255, 232, 128), rainbow = true },
+		}
+
+		local selectedMut = "Normal"
+		local yaw = math.rad(25)
+		local showcaseElapsed = 0
+		local dragging = false
+		local lastDragX = 0
+		local previewModel: Model? = nil
+		local basePivot = CFrame.new()
+		local stageStroke = stageFrame:FindFirstChildOfClass("UIStroke")
+
+		local function rebuildShowcaseModel(mutId: string)
+			local atmo = TIER_STAGE_ATMOSPHERE[mutId] or TIER_STAGE_ATMOSPHERE.Normal
+			applyExaggeratedTierBg(stageFrame, findDef.rarity, rarityDef.color, 26, atmo.override)
+			if atmo.rainbow then
+				local bgGrad = stageFrame:FindFirstChild("TierBgGradient")
+				if bgGrad and bgGrad:IsA("UIGradient") then
+					bgGrad.Rotation = 35
+					bgGrad.Color = ColorSequence.new({
+						ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 76, 186)),
+						ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 234, 68)),
+						ColorSequenceKeypoint.new(0.50, Color3.fromRGB(64, 255, 192)),
+						ColorSequenceKeypoint.new(0.75, Color3.fromRGB(84, 164, 255)),
+						ColorSequenceKeypoint.new(1.00, Color3.fromRGB(218, 84, 255)),
+					})
+				end
+			end
+			if stageStroke then
+				stageStroke.Color = atmo.border
+			end
+			vp.BackgroundTransparency = 1
+			local m, cam, pivot = ModelFactory.frameModelInViewport(vp, findDef.id, mutId, yaw)
+			cam.FieldOfView = 36
+			previewModel = m
+			basePivot = pivot
+			ModelFactory.animateTierAccents(m, showcaseElapsed)
+		end
+
+		rebuildShowcaseModel(selectedMut)
+
+		-- Right-side Mutation Selector Sidebar (Standard -> Prismatic)
+		local mutSidebar = Instance.new("Frame")
+		mutSidebar.Name = "MutationSidebar"
+		mutSidebar.Size = UDim2.fromOffset(124, 300)
+		mutSidebar.Position = UDim2.fromOffset(448, 68)
+		mutSidebar.BackgroundTransparency = 1
+		mutSidebar.Active = true
+		mutSidebar.ZIndex = 26
+		mutSidebar.Parent = shell
+
+		local mutLayout = Instance.new("UIListLayout")
+		mutLayout.FillDirection = Enum.FillDirection.Vertical
+		mutLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		mutLayout.VerticalAlignment = Enum.VerticalAlignment.Top
+		mutLayout.Padding = UDim.new(0, 6)
+		mutLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		mutLayout.Parent = mutSidebar
 
 		local function updateStats(mutId: string)
 			clearChildren(row1)
@@ -699,73 +1958,132 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			local sellVal = DrillMath.computeFindSellValue(findDef.id, mutId)
 			local layerName = if stratumDef then stratumDef.name else findDef.stratumId
 
-			local pOdds = UiKit.makePill({
-				height = 26,
+			local pOdds = UiKit.makeLabel({
+				size = UDim2.fromOffset(0, 26),
 				text = rarityDef.name .. " • " .. oneInStr,
-				color = rarityDef.color,
-				textColor = UiKit.Colors.TextOnColor,
-				strokeThickness = 2,
-				textSize = 12,
+				color = Color3.new(1, 1, 1),
+				fontFace = UiKit.Fonts.Heavy,
+				textSize = 14,
 				textStroke = true,
-				paddingX = 10,
-				radius = 3,
+				textStrokeThickness = 2.2,
 				parent = row1,
 			})
+			pOdds.AutomaticSize = Enum.AutomaticSize.X
 			pOdds.LayoutOrder = 1
-			pOdds.ZIndex = 27
+			pOdds.ZIndex = 31
 
-			local pLayer = UiKit.makePill({
-				height = 26,
+			local pLayer = UiKit.makeLabel({
+				size = UDim2.fromOffset(0, 26),
 				text = "Layer: " .. layerName,
-				color = Color3.fromRGB(58, 62, 74),
-				textColor = UiKit.Colors.TextOnColor,
-				strokeThickness = 2,
-				textSize = 12,
+				color = Color3.new(1, 1, 1),
+				fontFace = UiKit.Fonts.Heavy,
+				textSize = 14,
 				textStroke = true,
-				paddingX = 10,
-				radius = 3,
+				textStrokeThickness = 2.2,
 				parent = row1,
 			})
+			pLayer.AutomaticSize = Enum.AutomaticSize.X
 			pLayer.LayoutOrder = 2
-			pLayer.ZIndex = 27
+			pLayer.ZIndex = 31
 
-			local pIncome = UiKit.makePill({
-				height = 26,
+			local pIncome = UiKit.makeLabel({
+				size = UDim2.fromOffset(0, 26),
 				text = string.format("+$%s/s (%s)", DrillMath.formatNumber(cps), DrillMath.formatMultiplier(mult)),
-				color = UiKit.Colors.CashDark,
-				textColor = UiKit.Colors.TextOnColor,
-				strokeThickness = 2,
-				textSize = 12,
+				color = Color3.fromRGB(108, 255, 118),
+				fontFace = UiKit.Fonts.Heavy,
+				textSize = 14,
 				textStroke = true,
-				paddingX = 10,
-				radius = 3,
+				textStrokeThickness = 2.2,
 				parent = row2,
 			})
+			pIncome.AutomaticSize = Enum.AutomaticSize.X
 			pIncome.LayoutOrder = 1
-			pIncome.ZIndex = 27
+			pIncome.ZIndex = 31
 
-			local pSell = UiKit.makePill({
-				height = 26,
+			local pSell = UiKit.makeLabel({
+				size = UDim2.fromOffset(0, 26),
 				text = "Sell: $" .. DrillMath.formatNumber(sellVal),
-				color = Color3.fromRGB(162, 92, 42),
-				textColor = UiKit.Colors.TextOnColor,
-				strokeThickness = 2,
-				textSize = 12,
+				color = Color3.fromRGB(255, 214, 96),
+				fontFace = UiKit.Fonts.Heavy,
+				textSize = 14,
 				textStroke = true,
-				paddingX = 10,
-				radius = 3,
+				textStrokeThickness = 2.2,
 				parent = row2,
 			})
+			pSell.AutomaticSize = Enum.AutomaticSize.X
 			pSell.LayoutOrder = 2
-			pSell.ZIndex = 27
+			pSell.ZIndex = 31
 		end
 
-		local mutEntries: { { id: string, label: string } } = {
-			{ id = "Normal", label = "Standard" },
-			{ id = "Golden", label = "Golden" },
-			{ id = "Crystalline", label = "Crystalline" },
-			{ id = "Molten", label = "Molten" },
-			{ id = "Void", label = "Void" },
+		local mutEntries: { { id: string, label: string, grad: ColorSequence, rot: number, lip: Color3 } } = {
+			{
+				id = "Normal",
+				label = "Standard",
+				grad = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+					ColorSequenceKeypoint.new(0.55, Color3.fromRGB(224, 232, 246)),
+					ColorSequenceKeypoint.new(1, Color3.fromRGB(158, 172, 198)),
+				}),
+				rot = 90,
+				lip = Color3.fromRGB(122, 136, 162),
+			},
+			{
+				id = "Golden",
+				label = "Golden",
+				grad = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 252, 108)),
+					ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 192, 16)),
+					ColorSequenceKeypoint.new(1, Color3.fromRGB(212, 92, 0)),
+				}),
+				rot = 90,
+				lip = Color3.fromRGB(168, 68, 0),
+			},
+			{
+				id = "Crystalline",
+				label = "Crystalline",
+				grad = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, Color3.fromRGB(174, 255, 255)),
+					ColorSequenceKeypoint.new(0.5, Color3.fromRGB(32, 224, 255)),
+					ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 114, 228)),
+				}),
+				rot = 90,
+				lip = Color3.fromRGB(6, 78, 176),
+			},
+			{
+				id = "Molten",
+				label = "Molten",
+				grad = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 220, 68)),
+					ColorSequenceKeypoint.new(0.48, Color3.fromRGB(255, 88, 14)),
+					ColorSequenceKeypoint.new(1, Color3.fromRGB(196, 16, 8)),
+				}),
+				rot = 90,
+				lip = Color3.fromRGB(142, 10, 4),
+			},
+			{
+				id = "Void",
+				label = "Void",
+				grad = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, Color3.fromRGB(238, 118, 255)),
+					ColorSequenceKeypoint.new(0.5, Color3.fromRGB(158, 28, 255)),
+					ColorSequenceKeypoint.new(1, Color3.fromRGB(68, 6, 174)),
+				}),
+				rot = 90,
+				lip = Color3.fromRGB(46, 4, 128),
+			},
+			{
+				id = "Prismatic",
+				label = "Prismatic",
+				grad = ColorSequence.new({
+					ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 76, 186)),
+					ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 232, 66)),
+					ColorSequenceKeypoint.new(0.50, Color3.fromRGB(64, 255, 192)),
+					ColorSequenceKeypoint.new(0.75, Color3.fromRGB(84, 162, 255)),
+					ColorSequenceKeypoint.new(1.00, Color3.fromRGB(222, 86, 255)),
+				}),
+				rot = 25,
+				lip = Color3.fromRGB(148, 42, 196),
+			},
 		}
 		local mutButtons: { [string]: TextButton } = {}
 
@@ -774,29 +2092,45 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				local b = mutButtons[mEntry.id]
 				if b then
 					local active = (mEntry.id == selectedMut)
+					b.Text = if active then ("▶ " .. mEntry.label) else mEntry.label
 					local stroke = b:FindFirstChildOfClass("UIStroke")
 					if stroke then
 						stroke.Color = if active then Color3.new(1, 1, 1) else UiKit.Colors.Stroke
-						stroke.Thickness = if active then 2.8 else 2
+						stroke.Thickness = if active then 3.4 else 2.6
 					end
 				end
 			end
 		end
 
 		for i, mEntry in ipairs(mutEntries) do
-			local mDef = GameConfig.MUTATIONS[mEntry.id] or GameConfig.MUTATIONS.Normal
 			local mBtn = UiKit.makeButton({
 				name = "Mut_" .. mEntry.id,
-				size = UDim2.fromOffset(78, 28),
+				size = UDim2.new(1, 0, 0, 44),
 				text = mEntry.label,
-				color = if mEntry.id == "Normal" then Color3.fromRGB(78, 82, 94) else UiKit.darken(mDef.color, 0.25),
-				textSize = 11,
-				radius = 3,
-				strokeThickness = 2,
-				parent = mutRow,
+				color = Color3.new(1, 1, 1),
+				textSize = 14,
+				radius = 4,
+				strokeThickness = 2.6,
+				parent = mutSidebar,
 			})
 			mBtn.LayoutOrder = i
 			mBtn.ZIndex = 27
+			mBtn.ClipsDescendants = true
+			for _, child in ipairs(mBtn:GetChildren()) do
+				if child:IsA("UIGradient") then
+					child:Destroy()
+				end
+			end
+			local btnGrad = Instance.new("UIGradient")
+			btnGrad.Name = "MutExaggeratedGrad"
+			btnGrad.Rotation = mEntry.rot
+			btnGrad.Color = mEntry.grad
+			btnGrad.Parent = mBtn
+			local lip = mBtn:FindFirstChild("BottomLip")
+			if lip and lip:IsA("Frame") then
+				lip.BackgroundColor3 = mEntry.lip
+			end
+
 			mutButtons[mEntry.id] = mBtn
 			table.insert(showcaseConns, mBtn.Activated:Connect(function()
 				if selectedMut ~= mEntry.id then
@@ -950,8 +2284,25 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		end
 	end
 
+	local function stopFusionConnections()
+		fusionRenderToken += 1
+		if fusionPreviewConn then
+			fusionPreviewConn:Disconnect()
+			fusionPreviewConn = nil
+		end
+		if fusionScrollConn then
+			fusionScrollConn:Disconnect()
+			fusionScrollConn = nil
+		end
+		if not isFusing then
+			closeFusionConfirm()
+			cleanupFusionCinematic()
+		end
+	end
+
 	local function stopShopPreviews()
 		stopMuseumConnections()
+		stopFusionConnections()
 		if shopPreviewConn then
 			shopPreviewConn:Disconnect()
 			shopPreviewConn = nil
@@ -959,16 +2310,31 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		table.clear(shopPreviewEntries)
 	end
 
-	backdrop.Destroying:Connect(stopShopPreviews)
+	backdrop.Destroying:Connect(function()
+		closeFusionConfirm()
+		cleanupFusionCinematic()
+		stopShopPreviews()
+	end)
 
 	local function close()
 		closeIndexShowcase()
+		isFusing = false
+		fusionSessionToken += 1
+		closeFusionConfirm()
+		cleanupFusionCinematic()
 		stopShopPreviews()
 		if indexScrollTween then
 			indexScrollTween:Cancel()
 			indexScrollTween = nil
 		end
 		isJumpingIndexScroll = false
+		table.clear(selectedFusionUids)
+		fusionLockedKey = nil
+		lastFusionBanner = nil
+		lastFusionResultModel = nil
+		fusionSearchText = ""
+		fusionMatchingOnly = false
+		fusionCanvasY = 0
 		local wasOpen = backdrop.Visible
 		activeTab = nil
 		museumLastSig = nil
@@ -979,7 +2345,12 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		end
 	end
 	closeBtn.Activated:Connect(close)
-	backdrop.Activated:Connect(close)
+	backdrop.Activated:Connect(function()
+		if isFusing then
+			return
+		end
+		close()
+	end)
 
 	local BIT_SHOP_WIDTH = 920
 	local BIT_SHOP_STD_COLS = 4
@@ -1042,6 +2413,15 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			targetModalScale = s
 			shellScale.Scale = s
 			shell.Position = UDim2.new(0.5, 0, 0.5, math.floor(topInset * 0.2))
+		elseif activeTab == "Fusion" then
+			local fusW, fusH = 820, 515
+			shell.Size = UDim2.fromOffset(fusW, fusH)
+			local availW = size.X * (if isNarrow then 0.96 else 0.88)
+			local fusAvailH = math.max(220, (size.Y - topInset - 14) * 0.90)
+			local s = math.clamp(math.min(availW / fusW, fusAvailH / fusH), 0.38, 1.12)
+			targetModalScale = s
+			shellScale.Scale = s
+			shell.Position = UDim2.new(0.5, 0, 0.5, math.floor(topInset * 0.2))
 		else
 			shell.Size = UDim2.fromOffset(540, 495)
 			local availW = size.X * (if isNarrow then 0.90 else 0.70)
@@ -1069,8 +2449,9 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		local showIndexRail = (tabId == "Index")
 		local isBitShop = (tabId == "BitShop")
 		local isMuseum = (tabId == "Museum")
+		local isFusion = (tabId == "Fusion")
 		raritySidebar.Visible = showIndexRail
-		if isBitShop or isMuseum then
+		if isBitShop or isMuseum or isFusion then
 			body.ScrollingEnabled = false
 			body.ScrollBarThickness = 0
 			body.AutomaticCanvasSize = Enum.AutomaticSize.None
@@ -2121,28 +3502,31 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				parent = statusBar,
 			})
 
-			-- Large Spinning 3D Preview Stage
+			-- Full Exaggerated Tier Card (3D item + ALL specifications inside)
+			local bottomReserve = if placedSlot then 68 else 88
+			local tierStyle = getExaggeratedTierStyle(rarityId, rarityDef.color)
 			local stage = UiKit.makeFrame({
 				name = "PreviewStage",
-				size = UDim2.new(1, 0, 0, 148),
-				position = UDim2.fromOffset(0, 30),
+				size = UDim2.new(1, 0, 1, -(28 + bottomReserve)),
+				position = UDim2.fromOffset(0, 28),
 				color = rarityDef.color,
-				transparency = 0.72,
-				radius = 4,
-				strokeColor = rarityDef.color,
-				strokeThickness = 2.6,
+				radius = 6,
+				strokeColor = tierStyle.stroke,
+				strokeThickness = 3.2,
+				gloss = false,
 				parent = inner,
 			})
+			stage.ClipsDescendants = true
+			applyExaggeratedTierBg(stage, rarityId, rarityDef.color, 2)
 
 			local vp = Instance.new("ViewportFrame")
 			vp.Name = "InspectorViewport"
-			vp.Size = UDim2.new(1, -6, 1, -6)
-			vp.Position = UDim2.fromScale(0.5, 0.5)
-			vp.AnchorPoint = Vector2.new(0.5, 0.5)
-			vp.BackgroundColor3 = Color3.fromRGB(32, 34, 42)
+			vp.Size = UDim2.new(1, -12, 1, -94)
+			vp.Position = UDim2.fromOffset(6, 4)
+			vp.BackgroundTransparency = 1
 			vp.BorderSizePixel = 0
+			vp.ZIndex = 4
 			vp.Parent = stage
-			UiKit.addCorner(vp, 3)
 
 			local okModel, model, _, basePivot = pcall(function()
 				return ModelFactory.frameModelInViewport(vp, item.findId, item.mutationId, 0)
@@ -2162,56 +3546,80 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				end)
 			end
 
-			-- Item Name
-			UiKit.makeLabel({
+			-- All Item Specifications INSIDE the full tier box
+			local specsBox = Instance.new("Frame")
+			specsBox.Name = "ItemSpecsBox"
+			specsBox.Size = UDim2.new(1, -10, 0, 86)
+			specsBox.Position = UDim2.new(0.5, 0, 1, -6)
+			specsBox.AnchorPoint = Vector2.new(0.5, 1)
+			specsBox.BackgroundTransparency = 1
+			specsBox.BorderSizePixel = 0
+			specsBox.ZIndex = 6
+			specsBox.Parent = stage
+
+			local specsLayout = Instance.new("UIListLayout")
+			specsLayout.FillDirection = Enum.FillDirection.Vertical
+			specsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+			specsLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+			specsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+			specsLayout.Padding = UDim.new(0, 4)
+			specsLayout.Parent = specsBox
+
+			-- Item Name (inside tier box)
+			local itemNameLbl = UiKit.makeLabel({
 				name = "ItemName",
-				size = UDim2.new(1, 0, 0, 36),
-				position = UDim2.fromOffset(0, 182),
+				size = UDim2.new(1, -4, 0, 26),
 				text = if findDef then findDef.name else item.findId,
 				color = UiKit.Colors.TextOnColor,
 				fontFace = UiKit.Fonts.Heavy,
-				textSize = 17,
+				textSize = 16,
 				textStroke = true,
-				textStrokeThickness = 2.2,
+				textStrokeThickness = 2.4,
 				truncate = true,
-				parent = inner,
+				parent = specsBox,
 			})
+			itemNameLbl.LayoutOrder = 1
+			itemNameLbl.ZIndex = 7
 
-			-- Earnings + Rarity row
+			-- Earnings + Rarity row (inside tier box)
 			local midRow = Instance.new("Frame")
+			midRow.Name = "MidSpecsRow"
 			midRow.Size = UDim2.new(1, 0, 0, 24)
-			midRow.Position = UDim2.fromOffset(0, 220)
 			midRow.BackgroundTransparency = 1
-			midRow.Parent = inner
+			midRow.LayoutOrder = 2
+			midRow.ZIndex = 7
+			midRow.Parent = specsBox
 
 			local midLayout = Instance.new("UIListLayout")
 			midLayout.FillDirection = Enum.FillDirection.Horizontal
 			midLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 			midLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 			midLayout.SortOrder = Enum.SortOrder.LayoutOrder
-			midLayout.Padding = UDim.new(0, 6)
+			midLayout.Padding = UDim.new(0, 5)
 			midLayout.Parent = midRow
 
 			makeSolidPill(midRow, rarityDef.name, rarityDef.color, 11, 22).LayoutOrder = 1
 			makeSolidPill(midRow, "+$" .. DrillMath.formatNumber(cps) .. "/s", UiKit.Colors.CashDark, 12, 22).LayoutOrder = 2
 
-			-- Compact Stats Pills (1 in X, Mutation, Size/Weight)
+			-- Compact Stats Pills: 1 in X, Mutation, Size/Weight (inside tier box)
 			local statsRow = Instance.new("Frame")
+			statsRow.Name = "BottomSpecsRow"
 			statsRow.Size = UDim2.new(1, 0, 0, 22)
-			statsRow.Position = UDim2.fromOffset(0, 248)
 			statsRow.BackgroundTransparency = 1
-			statsRow.Parent = inner
+			statsRow.LayoutOrder = 3
+			statsRow.ZIndex = 7
+			statsRow.Parent = specsBox
 
 			local statsLayout = Instance.new("UIListLayout")
 			statsLayout.FillDirection = Enum.FillDirection.Horizontal
 			statsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 			statsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 			statsLayout.SortOrder = Enum.SortOrder.LayoutOrder
-			statsLayout.Padding = UDim.new(0, 5)
+			statsLayout.Padding = UDim.new(0, 4)
 			statsLayout.Parent = statsRow
 
 			local baseOneInStr = DrillMath.formatOneIn(DrillMath.computeBaseOneIn(item.findId, item.mutationId, sizeId))
-			makeSolidPill(statsRow, baseOneInStr, Color3.fromRGB(58, 62, 74), 10, 20).LayoutOrder = 1
+			makeSolidPill(statsRow, baseOneInStr, Color3.fromRGB(28, 34, 48), 10, 20).LayoutOrder = 1
 
 			if item.mutationId ~= "Normal" then
 				makeSolidPill(statsRow, mutDef.name, mutDef.color, 10, 20).LayoutOrder = 2
@@ -2227,7 +3635,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				local unequipBtn = UiKit.makeButton({
 					name = "UnequipBtn",
 					size = UDim2.new(1, 0, 0, 42),
-					position = UDim2.new(0, 0, 1, -22),
+					position = UDim2.new(0, 0, 1, -20),
 					anchorPoint = Vector2.new(0, 1),
 					text = "Unequip",
 					gradient = UiKit.Gradients.Cyan,
@@ -2241,7 +3649,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				end)
 
 				UiKit.makeLabel({
-					size = UDim2.new(1, 0, 0, 18),
+					size = UDim2.new(1, 0, 0, 16),
 					position = UDim2.new(0, 0, 1, 0),
 					anchorPoint = Vector2.new(0, 1),
 					text = "Unequip to Hold or Sell",
@@ -2260,8 +3668,8 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 				local equipBtn = UiKit.makeButton({
 					name = "EquipBtn",
-					size = UDim2.new(1, 0, 0, 42),
-					position = UDim2.new(0, 0, 1, -44),
+					size = UDim2.new(1, 0, 0, 40),
+					position = UDim2.new(0, 0, 1, -42),
 					anchorPoint = Vector2.new(0, 1),
 					text = equipText,
 					gradient = if equipSlot then UiKit.Gradients.Green else UiKit.Gradients.Grey,
@@ -2279,7 +3687,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 				local bottomRow = Instance.new("Frame")
 				bottomRow.Name = "BottomActionRow"
-				bottomRow.Size = UDim2.new(1, 0, 0, 38)
+				bottomRow.Size = UDim2.new(1, 0, 0, 36)
 				bottomRow.Position = UDim2.new(0, 0, 1, 0)
 				bottomRow.AnchorPoint = Vector2.new(0, 1)
 				bottomRow.BackgroundTransparency = 1
@@ -2444,26 +3852,28 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 					local cps = DrillMath.computeFindCashPerSec(item.findId, item.mutationId, profile.rebirths, item.sizeId or "Normal")
 					local isSelected = (item.uid == selectedMuseumUid)
 
+					local rarityId = if findDef then findDef.rarity else "Common"
+					local tierStyle = getExaggeratedTierStyle(rarityId, rarityDef.color)
 					local defaultStrokeColor = if placedSlot
 						then UiKit.Colors.Cash
 						elseif hotbarSlot then Color3.fromRGB(255, 196, 40)
-						else rarityDef.color
-					local defaultStrokeThick = if placedSlot or hotbarSlot then 2.6 else 2.2
+						else tierStyle.stroke
+					local defaultStrokeThick = if placedSlot or hotbarSlot then 2.8 else 2.6
 
 					local tile = Instance.new("TextButton")
 					tile.Name = "BagTile_" .. idx
 					tile.Size = UDim2.fromOffset(104, 102)
-					tile.BackgroundColor3 = rarityDef.color:Lerp(Color3.fromRGB(28, 30, 38), 0.72)
 					tile.Text = ""
 					tile.AutoButtonColor = false
 					tile.BorderSizePixel = 0
 					tile.LayoutOrder = idx
 					tile.ClipsDescendants = true
 					tile.Parent = gridScroll
-					UiKit.addCorner(tile, 4)
+					UiKit.addCorner(tile, 5)
+					applyExaggeratedTierBg(tile, rarityId, rarityDef.color, 1)
 					local tileStroke = UiKit.addStroke(
 						tile,
-						if isSelected then 3.2 else defaultStrokeThick,
+						if isSelected then 3.4 else defaultStrokeThick,
 						if isSelected then UiKit.Colors.Gold else defaultStrokeColor
 					)
 					UiKit.attachSpring(tile)
@@ -2481,6 +3891,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 					vp.AnchorPoint = Vector2.new(0.5, 0)
 					vp.BackgroundTransparency = 1
 					vp.BorderSizePixel = 0
+					vp.ZIndex = 4
 					vp.Parent = tile
 
 					table.insert(lazyEntries, {
@@ -2657,16 +4068,16 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 						local cps = DrillMath.computeFindCashPerSec(fInst.findId, fInst.mutationId, profile.rebirths, fInst.sizeId or "Normal")
 						local isSelected = (fInst.uid == selectedMuseumUid)
 
-						tile.BackgroundColor3 = rarityDef.color:Lerp(Color3.fromRGB(28, 34, 34), 0.70)
+						applyExaggeratedTierBg(tile, fDef.rarity, rarityDef.color, 1)
 						local tileStroke = UiKit.addStroke(
 							tile,
-							if isSelected then 3.2 else 2.6,
+							if isSelected then 3.4 else 2.8,
 							if isSelected then UiKit.Colors.Gold else UiKit.Colors.Cash
 						)
 						tileStrokesByUid[fInst.uid] = {
 							stroke = tileStroke,
 							defaultColor = UiKit.Colors.Cash,
-							defaultThick = 2.6,
+							defaultThick = 2.8,
 						}
 
 						local vp = Instance.new("ViewportFrame")
@@ -2676,6 +4087,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 						vp.AnchorPoint = Vector2.new(0.5, 0)
 						vp.BackgroundTransparency = 1
 						vp.BorderSizePixel = 0
+						vp.ZIndex = 4
 						vp.Parent = tile
 						pcall(function()
 							ModelFactory.frameModelInViewport(vp, fInst.findId, fInst.mutationId, math.rad(25))
@@ -3056,45 +4468,61 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				local found = profile.discovered[findDef.id] == true
 				local isSecretMystery = isSecretTier and not found
 
-				-- Crisp white square slot (or shadowy obsidian card for undiscovered Secrets)
+				-- Full exaggerated tier card for discovered items (or mystery card for undiscovered)
+				local tierStyle = getExaggeratedTierStyle(findDef.rarity, rarityDef.color)
 				local tile = UiKit.makeFrame({
 					size = UDim2.fromOffset(128, 140),
 					color = if isSecretMystery
 						then Color3.fromRGB(20, 26, 34)
-						elseif found then Color3.fromRGB(255, 255, 255)
+						elseif found then rarityDef.color
 						else Color3.fromRGB(224, 224, 228),
-					radius = 2,
-					strokeColor = if isSecretMystery then Color3.fromRGB(36, 152, 146) else UiKit.Colors.Stroke,
+					radius = 5,
+					strokeColor = if found
+						then tierStyle.stroke
+						elseif isSecretMystery then Color3.fromRGB(36, 152, 146)
+						else UiKit.Colors.Stroke,
 					strokeThickness = 2.8,
+					gloss = false,
 					parent = gridHolder,
 				})
 				tile.LayoutOrder = idx
 				tile.ClipsDescendants = true
 
-				-- Top rarity strip
-				UiKit.makeFrame({
-					size = UDim2.new(1, 0, 0, 8),
-					color = rarityDef.color,
-					stroke = false,
-					parent = tile,
-				})
+				local oneInStr = DrillMath.formatOneIn(DrillMath.computeBaseOneIn(findDef.id, "Normal"))
 
-				-- 3D ViewportFrame preview for discovered items; mystery '?' box for undiscovered
 				if found then
+					applyExaggeratedTierBg(tile, findDef.rarity, rarityDef.color, 1)
+
+					-- "1 in ????" prominently at the TOP of unlocked items
+					local topOddsLbl = UiKit.makeLabel({
+						name = "TopOdds",
+						size = UDim2.new(1, -10, 0, 18),
+						position = UDim2.fromOffset(5, 4),
+						text = oneInStr,
+						color = UiKit.Colors.TextOnColor,
+						fontFace = UiKit.Fonts.Heavy,
+						textSize = 11,
+						textStroke = true,
+						textStrokeThickness = 1.8,
+						truncate = true,
+						parent = tile,
+					})
+					topOddsLbl.ZIndex = 6
+
 					local vp = Instance.new("ViewportFrame")
 					vp.Name = "Preview3D"
-					vp.Size = UDim2.fromOffset(82, 64)
-					vp.Position = UDim2.new(0.5, 0, 0, 14)
+					vp.Size = UDim2.fromOffset(92, 68)
+					vp.Position = UDim2.new(0.5, 0, 0, 22)
 					vp.AnchorPoint = Vector2.new(0.5, 0)
-					vp.BackgroundColor3 = if isSecretTier then Color3.fromRGB(16, 24, 30) else Color3.fromRGB(46, 48, 56)
+					vp.BackgroundTransparency = 1
 					vp.BorderSizePixel = 0
+					vp.ZIndex = 4
 					vp.Parent = tile
-					UiKit.addCorner(vp, 4)
-					UiKit.addStroke(vp, 2.2, rarityDef.color)
 					ModelFactory.frameModelInViewport(vp, findDef.id, "Normal", math.rad(25))
 				else
+					-- Locked card: NO top tier color bar, mystery '?' box only
 					local swatch = UiKit.makeFrame({
-						size = UDim2.fromOffset(78, 64),
+						size = UDim2.fromOffset(78, 66),
 						position = UDim2.new(0.5, 0, 0, 14),
 						anchorPoint = Vector2.new(0.5, 0),
 						color = if isSecretMystery then Color3.fromRGB(12, 18, 26) else Color3.fromRGB(72, 74, 80),
@@ -3115,35 +4543,38 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 					})
 				end
 
-				UiKit.makeLabel({
-					size = UDim2.new(1, -10, 0, 22),
-					position = UDim2.fromOffset(5, 82),
+				local nameLbl = UiKit.makeLabel({
+					size = UDim2.new(1, -10, 0, if found then 22 else 28),
+					position = UDim2.fromOffset(5, if found then 91 else 94),
 					text = if found then findDef.name else "???",
 					color = if found
-						then UiKit.Colors.TextDark
+						then UiKit.Colors.TextOnColor
 						elseif isSecretMystery then Color3.fromRGB(165, 232, 228)
 						else Color3.fromRGB(92, 92, 98),
 					fontFace = UiKit.Fonts.Heavy,
-					textSize = 13,
+					textSize = if found then 13 else 16,
+					textStroke = found,
+					textStrokeThickness = 2.0,
 					truncate = true,
 					parent = tile,
 				})
+				nameLbl.ZIndex = 6
 
-				local oneInStr = if isSecretMystery
-					then "???"
-					else DrillMath.formatOneIn(DrillMath.computeBaseOneIn(findDef.id, "Normal"))
-				UiKit.makeLabel({
-					size = UDim2.new(1, -10, 0, 28),
-					position = UDim2.fromOffset(5, 104),
-					text = string.format("%s • %s\n%s", findDef.rarity, oneInStr, findDef.stratumId),
-					color = if found
-						then UiKit.darken(rarityDef.color, 0.35)
-						elseif isSecretMystery then Color3.fromRGB(110, 206, 200)
-						else Color3.fromRGB(108, 108, 114),
-					fontFace = UiKit.Fonts.ExtraBold,
-					textSize = 10,
-					parent = tile,
-				})
+				if found then
+					local metaLbl = UiKit.makeLabel({
+						size = UDim2.new(1, -10, 0, 22),
+						position = UDim2.fromOffset(5, 113),
+						text = string.format("%s • %s", findDef.rarity, findDef.stratumId),
+						color = UiKit.Colors.TextOnColor,
+						fontFace = UiKit.Fonts.ExtraBold,
+						textSize = 10,
+						textStroke = true,
+						textStrokeThickness = 1.6,
+						truncate = true,
+						parent = tile,
+					})
+					metaLbl.ZIndex = 6
+				end
 
 				if found then
 					local tileStroke = tile:FindFirstChildOfClass("UIStroke")
@@ -3158,13 +4589,13 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 					inspectBtn.MouseEnter:Connect(function()
 						if tileStroke then
-							tileStroke.Color = rarityDef.color
-							tileStroke.Thickness = 3.4
+							tileStroke.Color = UiKit.Colors.Gold
+							tileStroke.Thickness = 3.6
 						end
 					end)
 					inspectBtn.MouseLeave:Connect(function()
 						if tileStroke then
-							tileStroke.Color = UiKit.Colors.Stroke
+							tileStroke.Color = tierStyle.stroke
 							tileStroke.Thickness = 2.8
 						end
 					end)
@@ -3830,6 +5261,1091 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		end
 	end
 
+	local function renderFusion(state: { [string]: any })
+		local profile = state.profile
+		if not profile then
+			return
+		end
+		stopFusionConnections()
+		local myToken = fusionRenderToken
+		setHeader("Fusion", "Fusion Chamber", "$" .. DrillMath.formatNumber(profile.cash or 0))
+
+		local placedSet: { [string]: boolean } = {}
+		if type(profile.placed) == "table" then
+			for _, uid in pairs(profile.placed) do
+				if type(uid) == "string" then
+					placedSet[uid] = true
+				end
+			end
+		end
+
+		local mutStageRank: { [string]: number } = {}
+		for idx, stId in ipairs(GameConfig.FUSION.stages) do
+			mutStageRank[stId] = idx
+		end
+
+		local SIZE_SHORT: { [string]: string } = {
+			Tiny = "TINY",
+			Normal = "NORM",
+			Big = "BIG",
+			Huge = "HUGE",
+			Colossal = "COL",
+		}
+
+		local eligible: { { item: { [string]: any }, findDef: GameConfig.FindDef, mutDef: GameConfig.MutationDef, targetMutId: string, key: string, cps: number } } = {}
+		local eligibleByUid: { [string]: any } = {}
+		local groupCounts: { [string]: number } = {}
+
+		for _, item in ipairs(profile.finds or {}) do
+			if not placedSet[item.uid] then
+				local srcMutId = item.mutationId or "Normal"
+				local nextMutId = DrillMath.getNextFusionMutation(srcMutId)
+				local findDef = GameConfig.FindsById[item.findId]
+				if nextMutId and findDef then
+					local mutDef = GameConfig.MUTATIONS[srcMutId] or GameConfig.MUTATIONS.Normal
+					local key = item.findId .. "|" .. srcMutId
+					groupCounts[key] = (groupCounts[key] or 0) + 1
+					local cps = DrillMath.computeFindCashPerSec(item.findId, srcMutId, profile.rebirths or 0, item.sizeId)
+					local entry = {
+						item = item,
+						findDef = findDef,
+						mutDef = mutDef,
+						targetMutId = nextMutId,
+						key = key,
+						cps = cps,
+					}
+					table.insert(eligible, entry)
+					eligibleByUid[item.uid] = entry
+				end
+			end
+		end
+
+		local function syncSelectedAndLock(): ({ any }, string?)
+			local selList: { any } = {}
+			local activeKey: string? = nil
+			for uid, isSel in pairs(selectedFusionUids) do
+				if isSel and eligibleByUid[uid] then
+					local entry = eligibleByUid[uid]
+					if activeKey == nil then
+						activeKey = entry.key
+					end
+					if entry.key == activeKey and #selList < GameConfig.FUSION.maxCopies then
+						table.insert(selList, entry)
+					else
+						selectedFusionUids[uid] = nil
+					end
+				else
+					selectedFusionUids[uid] = nil
+				end
+			end
+			fusionLockedKey = activeKey
+			table.sort(selList, function(a, b)
+				return a.cps < b.cps
+			end)
+			return selList, activeKey
+		end
+
+		syncSelectedAndLock()
+
+		-- Split container (Left: 3D Bag Grid, Right: 3D Before->After Stage & Controls)
+		local split = Instance.new("Frame")
+		split.Name = "FusionSplit"
+		split.Size = UDim2.fromScale(1, 1)
+		split.BackgroundTransparency = 1
+		split.BorderSizePixel = 0
+		split.Parent = body
+
+		local leftPanel = UiKit.makeFrame({
+			name = "LeftFusionPanel",
+			size = UDim2.new(0.57, -4, 1, 0),
+			color = UiKit.Colors.CardTint,
+			radius = 4,
+			strokeThickness = 2.5,
+			parent = split,
+		})
+		leftPanel.ClipsDescendants = true
+
+		local rightPanel = UiKit.makeFrame({
+			name = "RightFusionPanel",
+			size = UDim2.new(0.43, -4, 1, 0),
+			position = UDim2.new(1, 0, 0, 0),
+			anchorPoint = Vector2.new(1, 0),
+			color = UiKit.Colors.CardTint,
+			radius = 4,
+			strokeThickness = 2.5,
+			parent = split,
+		})
+		rightPanel.ClipsDescendants = true
+
+		-- Persistent Left Toolbar (Search + Matching Only toggle)
+		local subHeader = Instance.new("Frame")
+		subHeader.Name = "FusionSubHeader"
+		subHeader.Size = UDim2.new(1, -12, 0, 34)
+		subHeader.Position = UDim2.fromOffset(6, 6)
+		subHeader.BackgroundTransparency = 1
+		subHeader.Parent = leftPanel
+
+		local searchBoxFrame = UiKit.makeFrame({
+			name = "SearchBoxFrame",
+			size = UDim2.new(1, -118, 1, 0),
+			color = Color3.fromRGB(34, 36, 42),
+			radius = 3,
+			strokeThickness = 2,
+			parent = subHeader,
+		})
+
+		local searchInput = Instance.new("TextBox")
+		searchInput.Name = "SearchInput"
+		searchInput.Size = UDim2.new(1, -28, 1, 0)
+		searchInput.Position = UDim2.fromOffset(8, 0)
+		searchInput.BackgroundTransparency = 1
+		searchInput.Text = fusionSearchText
+		searchInput.PlaceholderText = "Search fusable items..."
+		searchInput.PlaceholderColor3 = Color3.fromRGB(146, 150, 162)
+		searchInput.TextColor3 = UiKit.Colors.TextOnColor
+		searchInput.FontFace = UiKit.Fonts.Bold
+		searchInput.TextSize = 12
+		searchInput.TextXAlignment = Enum.TextXAlignment.Left
+		searchInput.ClearTextOnFocus = false
+		searchInput.Parent = searchBoxFrame
+
+		local clearSearchBtn = Instance.new("TextButton")
+		clearSearchBtn.Name = "ClearSearch"
+		clearSearchBtn.Size = UDim2.fromOffset(22, 22)
+		clearSearchBtn.Position = UDim2.new(1, -4, 0.5, 0)
+		clearSearchBtn.AnchorPoint = Vector2.new(1, 0.5)
+		clearSearchBtn.BackgroundTransparency = 1
+		clearSearchBtn.Text = "×"
+		clearSearchBtn.TextColor3 = Color3.fromRGB(190, 194, 206)
+		clearSearchBtn.FontFace = UiKit.Fonts.Heavy
+		clearSearchBtn.TextSize = 16
+		clearSearchBtn.Visible = (fusionSearchText ~= "")
+		clearSearchBtn.Parent = searchBoxFrame
+
+		local matchToggleBtn = UiKit.makeButton({
+			name = "MatchingOnlyBtn",
+			size = UDim2.fromOffset(112, 34),
+			position = UDim2.new(1, 0, 0, 0),
+			anchorPoint = Vector2.new(1, 0),
+			text = if fusionMatchingOnly then "Dupes: ON" else "Show Dupes",
+			gradient = if fusionMatchingOnly then UiKit.Gradients.Blue else UiKit.Gradients.Dark,
+			textSize = 11,
+			radius = 3,
+			strokeThickness = 2.2,
+			parent = subHeader,
+		})
+
+		local gridScroll = Instance.new("ScrollingFrame")
+		gridScroll.Name = "FusionBagScroll"
+		gridScroll.Size = UDim2.new(1, -12, 1, -48)
+		gridScroll.Position = UDim2.fromOffset(6, 44)
+		gridScroll.BackgroundTransparency = 1
+		gridScroll.BorderSizePixel = 0
+		gridScroll.ScrollBarThickness = 5
+		gridScroll.ScrollBarImageColor3 = Color3.new(1, 1, 1)
+		gridScroll.ScrollBarImageTransparency = 0.45
+		gridScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		gridScroll.CanvasSize = UDim2.new()
+		gridScroll.Parent = leftPanel
+
+		local rebuildRightPanel: () -> ()
+		local rebuildLeftGrid: () -> ()
+
+		rebuildRightPanel = function()
+			if fusionPreviewConn then
+				fusionPreviewConn:Disconnect()
+				fusionPreviewConn = nil
+			end
+			clearChildren(rightPanel)
+
+			local selectedList = syncSelectedAndLock()
+			local selectedCount = #selectedList
+			local previewEntry = selectedList[1]
+			local targetMutDef = if previewEntry then GameConfig.MUTATIONS[previewEntry.targetMutId] else nil
+			local chance = DrillMath.getFusionChance(selectedCount)
+			local cost = if previewEntry then DrillMath.computeFusionCost(previewEntry.item.findId, previewEntry.item.mutationId or "Normal") else nil
+			local canAfford = cost ~= nil and (profile.cash or 0) >= (cost :: number)
+			local canFuse = (not isFusing) and selectedCount >= GameConfig.FUSION.minCopies and selectedCount <= GameConfig.FUSION.maxCopies and canAfford
+
+			local rightInner = Instance.new("Frame")
+			rightInner.Name = "RightInner"
+			rightInner.Size = UDim2.new(1, -16, 1, -16)
+			rightInner.Position = UDim2.fromOffset(8, 8)
+			rightInner.BackgroundTransparency = 1
+			rightInner.Parent = rightPanel
+
+			-- 1. Live Spinning 3D Before -> After Stage (148px)
+			local previewArea = Instance.new("Frame")
+			previewArea.Name = "PreviewArea"
+			previewArea.Size = UDim2.new(1, 0, 0, 148)
+			previewArea.BackgroundTransparency = 1
+			previewArea.Parent = rightInner
+
+			local spinModels: { { model: Model, pivot: CFrame } } = {}
+
+			if previewEntry and targetMutDef then
+				local srcMutId = previewEntry.item.mutationId or "Normal"
+				local rarityDef = GameConfig.RARITIES[previewEntry.findDef.rarity] or GameConfig.RARITIES.Common
+
+				local function buildStageBox(name: string, xPos: UDim2, anchorX: number, mutDef: GameConfig.MutationDef, mutId: string, labelPrefix: string)
+					local tierStyle = getExaggeratedTierStyle(previewEntry.findDef.rarity, rarityDef.color)
+					local stageBox = UiKit.makeFrame({
+						name = name,
+						size = UDim2.new(0.455, 0, 1, 0),
+						position = xPos,
+						anchorPoint = Vector2.new(anchorX, 0),
+						color = rarityDef.color,
+						radius = 5,
+						strokeColor = if mutId == "Normal" then tierStyle.stroke else mutDef.color,
+						strokeThickness = 2.8,
+						gloss = false,
+						parent = previewArea,
+					})
+					stageBox.ClipsDescendants = true
+					applyExaggeratedTierBg(stageBox, previewEntry.findDef.rarity, rarityDef.color, 1)
+					local vp = Instance.new("ViewportFrame")
+					vp.Size = UDim2.new(1, -6, 1, -6)
+					vp.Position = UDim2.fromScale(0.5, 0.5)
+					vp.AnchorPoint = Vector2.new(0.5, 0.5)
+					vp.BackgroundTransparency = 1
+					vp.BorderSizePixel = 0
+					vp.ZIndex = 3
+					vp.Parent = stageBox
+					UiKit.addCorner(vp, 3)
+
+					local okM, model, _, basePivot = pcall(function()
+						return ModelFactory.frameModelInViewport(vp, previewEntry.item.findId, mutId, 0)
+					end)
+					if okM and model and basePivot then
+						table.insert(spinModels, { model = model, pivot = basePivot })
+					end
+
+					local topTag = UiKit.makePill({
+						height = 17,
+						position = UDim2.new(0.5, 0, 0, 4),
+						anchorPoint = Vector2.new(0.5, 0),
+						text = labelPrefix,
+						color = Color3.fromRGB(28, 30, 40),
+						textColor = UiKit.Colors.TextMuted,
+						strokeThickness = 1.6,
+						textSize = 9,
+						textStroke = true,
+						paddingX = 6,
+						radius = 3,
+						parent = stageBox,
+					})
+					topTag.ZIndex = 4
+
+					local mutTag = UiKit.makePill({
+						height = 19,
+						position = UDim2.new(0.5, 0, 1, -4),
+						anchorPoint = Vector2.new(0.5, 1),
+						text = string.format("%s (%s)", mutDef.name, DrillMath.formatMultiplier(mutDef.cashMult)),
+						color = if mutId == "Normal" then Color3.fromRGB(68, 72, 84) else UiKit.darken(mutDef.color, 0.25),
+						textColor = UiKit.Colors.TextOnColor,
+						strokeThickness = 1.6,
+						textSize = 10,
+						textStroke = true,
+						paddingX = 6,
+						radius = 3,
+						parent = stageBox,
+					})
+					mutTag.ZIndex = 4
+				end
+
+				buildStageBox("BeforeStage", UDim2.fromScale(0, 0), 0, previewEntry.mutDef, srcMutId, "CURRENT")
+				buildStageBox("AfterStage", UDim2.fromScale(1, 0), 1, targetMutDef, previewEntry.targetMutId, "UPGRADE")
+
+				local arrowLbl = UiKit.makeLabel({
+					size = UDim2.fromOffset(28, 28),
+					position = UDim2.fromScale(0.5, 0.5),
+					anchorPoint = Vector2.new(0.5, 0.5),
+					text = "->",
+					color = targetMutDef.color,
+					fontFace = UiKit.Fonts.Heavy,
+					textSize = 18,
+					textStroke = true,
+					textStrokeThickness = 2.4,
+					parent = previewArea,
+				})
+				arrowLbl.ZIndex = 6
+			elseif lastFusionResultModel then
+				local resMut = GameConfig.MUTATIONS[lastFusionResultModel.mutationId] or GameConfig.MUTATIONS.Normal
+				local resFindDef = GameConfig.FindsById[lastFusionResultModel.findId]
+				local resRarityId = if resFindDef then resFindDef.rarity else "Common"
+				local resRarityDef = GameConfig.RARITIES[resRarityId] or GameConfig.RARITIES.Common
+				local resStage = UiKit.makeFrame({
+					name = "ResultStage",
+					size = UDim2.fromScale(1, 1),
+					color = resRarityDef.color,
+					radius = 5,
+					strokeColor = resMut.color,
+					strokeThickness = 3.0,
+					gloss = false,
+					parent = previewArea,
+				})
+				resStage.ClipsDescendants = true
+				applyExaggeratedTierBg(resStage, resRarityId, resRarityDef.color, 1)
+				local vp = Instance.new("ViewportFrame")
+				vp.Size = UDim2.new(1, -6, 1, -6)
+				vp.Position = UDim2.fromScale(0.5, 0.5)
+				vp.AnchorPoint = Vector2.new(0.5, 0.5)
+				vp.BackgroundTransparency = 1
+				vp.BorderSizePixel = 0
+				vp.ZIndex = 3
+				vp.Parent = resStage
+				UiKit.addCorner(vp, 3)
+
+				local okM, model, _, basePivot = pcall(function()
+					return ModelFactory.frameModelInViewport(vp, lastFusionResultModel.findId, lastFusionResultModel.mutationId, 0)
+				end)
+				if okM and model and basePivot then
+					table.insert(spinModels, { model = model, pivot = basePivot })
+				end
+
+				local forgedTag = UiKit.makePill({
+					height = 20,
+					position = UDim2.new(0.5, 0, 0, 5),
+					anchorPoint = Vector2.new(0.5, 0),
+					text = "NEWLY FORGED!",
+					color = Color3.fromRGB(36, 178, 52),
+					textColor = UiKit.Colors.TextOnColor,
+					strokeThickness = 1.8,
+					textSize = 10,
+					textStroke = true,
+					paddingX = 8,
+					radius = 3,
+					parent = resStage,
+				})
+				forgedTag.ZIndex = 4
+
+				local mutTag = UiKit.makePill({
+					height = 20,
+					position = UDim2.new(0.5, 0, 1, -5),
+					anchorPoint = Vector2.new(0.5, 1),
+					text = string.format("%s (%s)", resMut.name, DrillMath.formatMultiplier(resMut.cashMult)),
+					color = UiKit.darken(resMut.color, 0.25),
+					textColor = UiKit.Colors.TextOnColor,
+					strokeThickness = 1.8,
+					textSize = 11,
+					textStroke = true,
+					paddingX = 8,
+					radius = 3,
+					parent = resStage,
+				})
+				mutTag.ZIndex = 4
+			else
+				local emptyStage = UiKit.makeFrame({
+					name = "EmptyStage",
+					size = UDim2.fromScale(1, 1),
+					color = Color3.fromRGB(34, 36, 46),
+					radius = 4,
+					strokeColor = UiKit.Colors.StrokeSoft,
+					strokeThickness = 2.2,
+					parent = previewArea,
+				})
+				UiKit.makeLabel({
+					size = UDim2.new(1, -20, 1, -12),
+					position = UDim2.fromOffset(10, 6),
+					text = if #eligible == 0
+						then "No fusable items in Bag!\nUnequip finds or drill more."
+						else "Tap any 3D item on the left\nto preview its next mutation!",
+					color = UiKit.Colors.TextMuted,
+					fontFace = UiKit.Fonts.ExtraBold,
+					textSize = 13,
+					parent = emptyStage,
+				})
+			end
+
+			if #spinModels > 0 then
+				local spinElapsed = 0
+				fusionPreviewConn = RunService.RenderStepped:Connect(function(dt: number)
+					if not previewArea.Parent or myToken ~= fusionRenderToken then
+						if fusionPreviewConn then
+							fusionPreviewConn:Disconnect()
+							fusionPreviewConn = nil
+						end
+						return
+					end
+					spinElapsed += dt
+					local angle = spinElapsed * 1.15
+					for _, sm in ipairs(spinModels) do
+						if sm.model.Parent then
+							sm.model:PivotTo(CFrame.Angles(0, angle, 0) * sm.pivot)
+							ModelFactory.animateTierAccents(sm.model, spinElapsed)
+						end
+					end
+				end)
+			end
+
+			-- 2. Title / Banner Line (Y = 152, h = 24)
+			local titleText = "Select 1–5 matching copies"
+			local titleColor = UiKit.Colors.TextMuted
+			if previewEntry and targetMutDef then
+				titleText = string.format("%s  •  %s -> %s", previewEntry.findDef.name, previewEntry.mutDef.name, targetMutDef.name)
+				titleColor = targetMutDef.color
+			elseif lastFusionBanner then
+				titleText = lastFusionBanner.text
+				titleColor = lastFusionBanner.color
+			end
+			UiKit.makeLabel({
+				size = UDim2.new(1, 0, 0, 24),
+				position = UDim2.fromOffset(0, 152),
+				text = titleText,
+				color = titleColor,
+				fontFace = UiKit.Fonts.Heavy,
+				textSize = 14,
+				textStroke = true,
+				textStrokeThickness = 2.0,
+				truncate = true,
+				parent = rightInner,
+			})
+
+			-- 3. 5 Compact Copy Slots Row (Y = 180, h = 44)
+			local pipsRow = Instance.new("Frame")
+			pipsRow.Size = UDim2.new(1, 0, 0, 44)
+			pipsRow.Position = UDim2.fromOffset(0, 180)
+			pipsRow.BackgroundTransparency = 1
+			pipsRow.Parent = rightInner
+			local pipsLayout = Instance.new("UIListLayout")
+			pipsLayout.FillDirection = Enum.FillDirection.Horizontal
+			pipsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+			pipsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+			pipsLayout.Padding = UDim.new(0, 5)
+			pipsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+			pipsLayout.Parent = pipsRow
+
+			for slotIdx = 1, GameConfig.FUSION.maxCopies do
+				local slotEntry = selectedList[slotIdx]
+				local pipBtn = Instance.new("TextButton")
+				pipBtn.Name = "FusionSlot_" .. slotIdx
+				pipBtn.Size = UDim2.new(0.2, -4, 0, 42)
+				pipBtn.BackgroundColor3 = if slotEntry then UiKit.darken(slotEntry.mutDef.color, 0.42) else UiKit.Colors.CardBg
+				pipBtn.Text = ""
+				pipBtn.AutoButtonColor = false
+				pipBtn.BorderSizePixel = 0
+				pipBtn.LayoutOrder = slotIdx
+				pipBtn.Parent = pipsRow
+				UiKit.addCorner(pipBtn, 3)
+				UiKit.addStroke(pipBtn, if slotEntry then 2.4 else 1.8, if slotEntry then slotEntry.mutDef.color else UiKit.Colors.StrokeSoft)
+
+				if slotEntry then
+					local szId = slotEntry.item.sizeId or "Normal"
+					local szDef = DrillMath.getSizeDef(szId)
+					UiKit.makeLabel({
+						size = UDim2.new(1, -4, 0, 18),
+						position = UDim2.fromOffset(2, 3),
+						text = SIZE_SHORT[szId] or szId,
+						color = szDef.color,
+						fontFace = UiKit.Fonts.Heavy,
+						textSize = 11,
+						textStroke = true,
+						textStrokeThickness = 1.4,
+						truncate = true,
+						parent = pipBtn,
+					})
+					UiKit.makeLabel({
+						size = UDim2.new(1, -4, 0, 15),
+						position = UDim2.fromOffset(2, 22),
+						text = string.format("%.1fkg", tonumber(slotEntry.item.weightKg) or 2.5),
+						color = UiKit.Colors.TextMuted,
+						fontFace = UiKit.Fonts.Bold,
+						textSize = 9,
+						truncate = true,
+						parent = pipBtn,
+					})
+					pipBtn.Activated:Connect(function()
+						if isFusing then
+							return
+						end
+						selectedFusionUids[slotEntry.item.uid] = nil
+						rebuildRightPanel()
+						rebuildLeftGrid()
+					end)
+				else
+					UiKit.makeLabel({
+						size = UDim2.fromScale(1, 1),
+						text = "+",
+						color = UiKit.Colors.TextMuted,
+						fontFace = UiKit.Fonts.Heavy,
+						textSize = 16,
+						parent = pipBtn,
+					})
+				end
+			end
+
+			-- 4. Chance & Fee Pills Row (Y = 230, h = 28)
+			local statsRow = Instance.new("Frame")
+			statsRow.Size = UDim2.new(1, 0, 0, 32)
+			statsRow.Position = UDim2.fromOffset(0, 228)
+			statsRow.BackgroundTransparency = 1
+			statsRow.Parent = rightInner
+			local statsLayout = Instance.new("UIListLayout")
+			statsLayout.FillDirection = Enum.FillDirection.Horizontal
+			statsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+			statsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+			statsLayout.Padding = UDim.new(0, 8)
+			statsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+			statsLayout.Parent = statsRow
+
+			local chancePct = math.floor(chance * 100 + 0.5)
+			local chanceText = if selectedCount == 0
+				then "Chance: --"
+				elseif chancePct >= 100 then "100% GUARANTEED!"
+				else string.format("Chance: %d%% (%d/5)", chancePct, selectedCount)
+			local chanceCol = if selectedCount == 0
+				then Color3.fromRGB(70, 74, 84)
+				elseif chancePct >= 100 then Color3.fromRGB(36, 178, 52)
+				elseif chancePct >= 50 then Color3.fromRGB(224, 152, 24)
+				else Color3.fromRGB(205, 58, 58)
+			local chancePill = UiKit.makePill({
+				height = 30,
+				text = chanceText,
+				color = chanceCol,
+				textColor = UiKit.Colors.TextOnColor,
+				strokeThickness = 2.4,
+				textSize = 17,
+				textStroke = true,
+				paddingX = 12,
+				radius = 3,
+				parent = statsRow,
+			})
+			chancePill.LayoutOrder = 1
+
+			-- 5. Size Hint / Result Subtext (Y = 262, h = 18)
+			UiKit.makeLabel({
+				size = UDim2.new(1, 0, 0, 18),
+				position = UDim2.fromOffset(0, 262),
+				text = if lastFusionBanner and selectedCount == 0 then lastFusionBanner.subtext else "Size re-rolls near avg (+upgrade chance)",
+				color = if lastFusionBanner and selectedCount == 0 then lastFusionBanner.color else UiKit.Colors.TextMuted,
+				fontFace = UiKit.Fonts.Bold,
+				textSize = 11,
+				truncate = true,
+				parent = rightInner,
+			})
+
+			-- 6. Charge-Up Bar (Y = 284, h = 16)
+			local chargeTrack = UiKit.makeFrame({
+				name = "ChargeTrack",
+				size = UDim2.new(1, 0, 0, 16),
+				position = UDim2.fromOffset(0, 284),
+				color = Color3.fromRGB(34, 36, 44),
+				radius = 3,
+				strokeThickness = 2,
+				parent = rightInner,
+			})
+			chargeTrack.ClipsDescendants = true
+			local chargeFill = Instance.new("Frame")
+			chargeFill.Size = UDim2.new(0, 0, 1, 0)
+			chargeFill.BackgroundColor3 = if targetMutDef then targetMutDef.color else UiKit.Colors.Luck
+			chargeFill.BorderSizePixel = 0
+			chargeFill.Parent = chargeTrack
+			local chargeLabel = UiKit.makeLabel({
+				size = UDim2.fromScale(1, 1),
+				text = if selectedCount == 5 then "5/5 Locked — 100% Guaranteed!" elseif selectedCount > 0 then "5 copies = 100% guarantee (<5 risks fail)" else "Mutated items are kept by Sell Duplicates",
+				color = UiKit.Colors.TextMuted,
+				fontFace = UiKit.Fonts.Bold,
+				textSize = 10,
+				textStroke = true,
+				textStrokeThickness = 1.4,
+				truncate = true,
+				parent = chargeTrack,
+			})
+
+			-- 7. Utility Row (Y = 308, h = 34)
+			local utilRow = Instance.new("Frame")
+			utilRow.Size = UDim2.new(1, 0, 0, 34)
+			utilRow.Position = UDim2.fromOffset(0, 308)
+			utilRow.BackgroundTransparency = 1
+			utilRow.Parent = rightInner
+
+			local autoFillBtn = UiKit.makeButton({
+				name = "AutoFillBtn",
+				size = UDim2.new(0.60, -3, 1, 0),
+				text = "Auto-Fill 5",
+				gradient = UiKit.Gradients.Cyan,
+				textSize = 13,
+				radius = 3,
+				strokeThickness = 2.4,
+				studs = { cols = 6, rows = 2 },
+				parent = utilRow,
+			})
+			autoFillBtn.Activated:Connect(function()
+				if isFusing or #eligible == 0 then
+					return
+				end
+				lastFusionBanner = nil
+				lastFusionResultModel = nil
+				local targetKey = fusionLockedKey
+				if not targetKey then
+					local bestScore = -1
+					local groupBestCps: { [string]: number } = {}
+					for _, e in ipairs(eligible) do
+						groupBestCps[e.key] = math.max(groupBestCps[e.key] or 0, e.cps)
+					end
+					for k, cnt in pairs(groupCounts) do
+						local readyBonus = if cnt >= GameConfig.FUSION.maxCopies then 1e12 else cnt * 1e9
+						local score = readyBonus + (groupBestCps[k] or 0)
+						if score > bestScore then
+							bestScore = score
+							targetKey = k
+						end
+					end
+				end
+				if targetKey then
+					local candidates = {}
+					for _, e in ipairs(eligible) do
+						if e.key == targetKey then
+							table.insert(candidates, e)
+						end
+					end
+					table.sort(candidates, function(a, b)
+						return a.cps < b.cps
+					end)
+					table.clear(selectedFusionUids)
+					for i = 1, math.min(GameConfig.FUSION.maxCopies, #candidates) do
+						selectedFusionUids[candidates[i].item.uid] = true
+					end
+					fusionLockedKey = targetKey
+					rebuildRightPanel()
+					rebuildLeftGrid()
+				end
+			end)
+
+			local clearBtn = UiKit.makeButton({
+				name = "ClearBtn",
+				size = UDim2.new(0.40, -3, 1, 0),
+				position = UDim2.new(1, 0, 0, 0),
+				anchorPoint = Vector2.new(1, 0),
+				text = "Clear",
+				gradient = UiKit.Gradients.Grey,
+				textSize = 13,
+				radius = 3,
+				strokeThickness = 2.4,
+				parent = utilRow,
+			})
+			clearBtn.Activated:Connect(function()
+				if isFusing then
+					return
+				end
+				table.clear(selectedFusionUids)
+				fusionLockedKey = nil
+				lastFusionBanner = nil
+				lastFusionResultModel = nil
+				rebuildRightPanel()
+				rebuildLeftGrid()
+			end)
+
+			-- 8. Full-Width FUSE! Button (Y = 348, h = 44)
+			local fuseBtn = UiKit.makeButton({
+				name = "FuseBtn",
+				size = UDim2.new(1, 0, 0, 44),
+				position = UDim2.fromOffset(0, 348),
+				text = if isFusing then "FUSING..." elseif selectedCount == 0 then "SELECT COPIES" elseif not canAfford then (if cost then ("NEED $" .. DrillMath.formatNumber(cost)) else "NEED CASH") elseif chancePct >= 100 then "FUSE! (100%)" else string.format("FUSE! (%d%%)", chancePct),
+				gradient = if canFuse then UiKit.Gradients.Purple else UiKit.Gradients.Dark,
+				textSize = 17,
+				radius = 3,
+				strokeThickness = 2.8,
+				studs = { cols = 10, rows = 2 },
+				parent = rightInner,
+			})
+			fuseBtn.Active = canFuse
+			fuseBtn.Activated:Connect(function()
+				if isFusing or not canFuse or not actions.fuse or not previewEntry or not cost then
+					return
+				end
+				local uidsToFuse: { string } = {}
+				for _, e in ipairs(selectedList) do
+					table.insert(uidsToFuse, e.item.uid)
+				end
+				if #uidsToFuse == 0 then
+					return
+				end
+
+				local feeCost = cost :: number
+				local copiesCount = #uidsToFuse
+				local snapChancePct = chancePct
+				local snapFindId = previewEntry.item.findId
+				local snapFindName = previewEntry.findDef.name
+				local snapSrcMut = previewEntry.item.mutationId or "Normal"
+				local snapTargetMut = previewEntry.targetMutId
+				local snapTargetMutDef = targetMutDef
+
+				local function startFusionRitual()
+					if isFusing then
+						return
+					end
+					isFusing = true
+					lastFusionBanner = nil
+					lastFusionResultModel = nil
+					fusionSessionToken += 1
+					local myFuseToken = fusionSessionToken
+
+					fuseBtn.Active = false
+					autoFillBtn.Active = false
+					clearBtn.Active = false
+					chargeLabel.Text = "FUSION RITUAL IN PROGRESS..."
+					chargeLabel.TextColor3 = Color3.new(1, 1, 1)
+					chargeFill.BackgroundColor3 = if snapTargetMutDef then snapTargetMutDef.color else UiKit.Colors.Purple
+					chargeFill.Size = UDim2.new(1, 0, 1, 0)
+
+					playFusionCinematic({
+						findId = snapFindId,
+						findName = snapFindName,
+						srcMutId = snapSrcMut,
+						targetMutId = snapTargetMut,
+						copiesCount = copiesCount,
+						chancePct = snapChancePct,
+						myFuseToken = myFuseToken,
+						onInvokeServer = function()
+							return (actions.fuse :: any)(uidsToFuse)
+						end,
+						onComplete = function(res)
+							if fusionSessionToken ~= myFuseToken then
+								return
+							end
+							isFusing = false
+							table.clear(selectedFusionUids)
+							fusionLockedKey = nil
+
+							if res and res.ok and res.result then
+								local r = res.result
+								local fDef = GameConfig.FindsById[r.findId]
+								local fName = if fDef then fDef.name else tostring(r.findId)
+								local tMut = GameConfig.MUTATIONS[r.targetMutationId] or GameConfig.MUTATIONS.Normal
+								if r.succeeded and r.find then
+									local szDef = DrillMath.getSizeDef(r.find.sizeId)
+									lastFusionResultModel = { findId = r.findId, mutationId = r.targetMutationId }
+									lastFusionBanner = {
+										succeeded = true,
+										text = string.format("FORGED [%s] %s (%s)!", tMut.name, fName, szDef.name),
+										subtext = string.format("+$%s/s  •  %s", DrillMath.formatNumber(r.cashPerSec or 0), DrillMath.formatWeight(r.find.weightKg)),
+										color = tMut.color,
+									}
+								else
+									lastFusionBanner = {
+										succeeded = false,
+										text = string.format("FUSION FAILED! (%d%%)", math.floor((r.chance or 0) * 100 + 0.5)),
+										subtext = string.format("%d copies shattered — try 5 for 100%%!", r.copiesUsed or #uidsToFuse),
+										color = UiKit.Colors.Danger,
+									}
+								end
+							elseif res and res.message then
+								lastFusionBanner = {
+									succeeded = false,
+									text = tostring(res.message),
+									subtext = "Fusion cancelled",
+									color = UiKit.Colors.Danger,
+								}
+							end
+
+							if backdrop.Visible and activeTab == "Fusion" and lastState then
+								refresh(lastState)
+							end
+						end,
+					})
+				end
+
+				local function openFeeStep()
+					showFusionFeeConfirm(feeCost, startFusionRitual)
+				end
+
+				if snapChancePct <= 28 and not suppressFusionDangerWarn then
+					showFusionDangerConfirm(snapChancePct, copiesCount, openFeeStep)
+				else
+					openFeeStep()
+				end
+			end)
+		end
+
+		rebuildLeftGrid = function()
+			if fusionScrollConn then
+				fusionScrollConn:Disconnect()
+				fusionScrollConn = nil
+			end
+			clearChildren(gridScroll)
+
+			UiKit.applyPreset(matchToggleBtn, if fusionMatchingOnly then UiKit.Gradients.Blue else UiKit.Gradients.Dark)
+			local matchLbl = matchToggleBtn:FindFirstChild("BtnLabel") :: TextLabel?
+			if matchLbl then
+				matchLbl.Text = if fusionMatchingOnly then "Dupes: ON" else "Show Dupes"
+			else
+				matchToggleBtn.Text = if fusionMatchingOnly then "Dupes: ON" else "Show Dupes"
+			end
+
+			local _, lockedKey = syncSelectedAndLock()
+			local query = string.lower(fusionSearchText)
+			local filtered: { any } = {}
+
+			for _, entry in ipairs(eligible) do
+				local passMatch = if not fusionMatchingOnly
+					then true
+					elseif lockedKey ~= nil then (entry.key == lockedKey)
+					else ((groupCounts[entry.key] or 0) >= 2)
+				local passQuery = true
+				if query ~= "" then
+					local hay = string.lower(
+						entry.findDef.name
+							.. " "
+							.. entry.findDef.rarity
+							.. " "
+							.. entry.mutDef.name
+					)
+					passQuery = string.find(hay, query, 1, true) ~= nil
+				end
+				if passMatch and passQuery then
+					table.insert(filtered, entry)
+				end
+			end
+
+			table.sort(filtered, function(a, b)
+				local matchA = (lockedKey ~= nil and a.key == lockedKey)
+				local matchB = (lockedKey ~= nil and b.key == lockedKey)
+				if matchA ~= matchB then
+					return matchA
+				end
+				local readyA = (groupCounts[a.key] or 0) >= GameConfig.FUSION.maxCopies
+				local readyB = (groupCounts[b.key] or 0) >= GameConfig.FUSION.maxCopies
+				if readyA ~= readyB then
+					return readyA
+				end
+				local rankA = mutStageRank[a.item.mutationId or "Normal"] or 1
+				local rankB = mutStageRank[b.item.mutationId or "Normal"] or 1
+				if rankA ~= rankB then
+					return rankA > rankB
+				end
+				if a.key ~= b.key then
+					return a.cps > b.cps
+				end
+				return a.cps < b.cps
+			end)
+
+			UiKit.addPadding(gridScroll, 2, 8, 6, 2)
+
+			if #filtered == 0 then
+				UiKit.makeLabel({
+					size = UDim2.new(1, 0, 0, 90),
+					text = if #eligible == 0
+						then "No fusable items in Bag!\nUnequip finds from Stands or drill more."
+						else "No matching items found.",
+					color = UiKit.Colors.TextMuted,
+					fontFace = UiKit.Fonts.ExtraBold,
+					textSize = 13,
+					parent = gridScroll,
+				})
+				return
+			end
+
+			local grid = Instance.new("UIGridLayout")
+			grid.CellSize = UDim2.new(0.25, -6, 0, 108)
+			grid.CellPadding = UDim2.fromOffset(6, 6)
+			grid.SortOrder = Enum.SortOrder.LayoutOrder
+			grid.Parent = gridScroll
+
+			local lazyEntries: { { rowIdx: number, vp: ViewportFrame, findId: string, mutationId: string, loaded: boolean } } = {}
+
+			for idx, entry in ipairs(filtered) do
+				local uid = entry.item.uid
+				local isSelected = (selectedFusionUids[uid] == true)
+				local isGroupMatch = (lockedKey == nil) or (entry.key == lockedKey)
+				local groupCount = groupCounts[entry.key] or 1
+				local szId = entry.item.sizeId or "Normal"
+				local rarityDef = GameConfig.RARITIES[entry.findDef.rarity] or GameConfig.RARITIES.Common
+				local srcMutId = entry.item.mutationId or "Normal"
+
+				local tierStyle = getExaggeratedTierStyle(entry.findDef.rarity, rarityDef.color)
+				local tile = Instance.new("TextButton")
+				tile.Name = "FuseTile_" .. idx
+				tile.Size = UDim2.fromOffset(102, 108)
+				tile.Text = ""
+				tile.AutoButtonColor = false
+				tile.BorderSizePixel = 0
+				tile.LayoutOrder = idx
+				tile.ClipsDescendants = true
+				tile.Parent = gridScroll
+				UiKit.addCorner(tile, 5)
+				applyExaggeratedTierBg(tile, entry.findDef.rarity, rarityDef.color, 1)
+				tile.BackgroundTransparency = if isGroupMatch then 0 else 0.45
+				UiKit.addStroke(
+					tile,
+					if isSelected then 3.4 elseif groupCount >= 5 and isGroupMatch then 2.6 else 2.4,
+					if isSelected then Color3.new(1, 1, 1) elseif groupCount >= 5 and isGroupMatch then entry.mutDef.color else tierStyle.stroke
+				)
+				UiKit.attachSpring(tile)
+
+				local vp = Instance.new("ViewportFrame")
+				vp.Name = "Thumb3D"
+				vp.Size = UDim2.new(1, -8, 1, -28)
+				vp.Position = UDim2.new(0.5, 0, 0, 3)
+				vp.AnchorPoint = Vector2.new(0.5, 0)
+				vp.BackgroundTransparency = 1
+				vp.BorderSizePixel = 0
+				vp.ZIndex = 3
+				vp.Parent = tile
+
+				table.insert(lazyEntries, {
+					rowIdx = math.floor((idx - 1) / 4),
+					vp = vp,
+					findId = entry.item.findId,
+					mutationId = srcMutId,
+					loaded = false,
+				})
+
+				if not isGroupMatch then
+					local dimOverlay = Instance.new("Frame")
+					dimOverlay.Size = UDim2.fromScale(1, 1)
+					dimOverlay.BackgroundColor3 = Color3.new(0, 0, 0)
+					dimOverlay.BackgroundTransparency = 0.55
+					dimOverlay.BorderSizePixel = 0
+					dimOverlay.ZIndex = 4
+					dimOverlay.Parent = tile
+				end
+
+				if isSelected then
+					local b = makeSolidPill(tile, "SEL", UiKit.Colors.CashDark, 9, 17)
+					b.Position = UDim2.fromOffset(4, 4)
+					b.ZIndex = 6
+				elseif groupCount >= 5 then
+					local b = makeSolidPill(tile, string.format("%dx", groupCount), Color3.fromRGB(168, 58, 224), 9, 17)
+					b.Position = UDim2.fromOffset(4, 4)
+					b.ZIndex = 6
+				elseif szId ~= "Normal" then
+					local szDef = DrillMath.getSizeDef(szId)
+					local b = makeSolidPill(tile, SIZE_SHORT[szId] or szId, UiKit.darken(szDef.color, 0.25), 9, 17)
+					b.Position = UDim2.fromOffset(4, 4)
+					b.ZIndex = 6
+				end
+
+				if srcMutId ~= "Normal" then
+					local mutDot = Instance.new("Frame")
+					mutDot.Size = UDim2.fromOffset(10, 10)
+					mutDot.Position = UDim2.new(1, -5, 0, 5)
+					mutDot.AnchorPoint = Vector2.new(1, 0)
+					mutDot.BackgroundColor3 = entry.mutDef.color
+					mutDot.BorderSizePixel = 0
+					mutDot.ZIndex = 6
+					mutDot.Parent = tile
+					UiKit.addCorner(mutDot, 5)
+					UiKit.addStroke(mutDot, 1.5, UiKit.Colors.Stroke)
+				end
+
+				local footerScrim = Instance.new("Frame")
+				footerScrim.Size = UDim2.new(1, 0, 0, 28)
+				footerScrim.Position = UDim2.new(0, 0, 1, 0)
+				footerScrim.AnchorPoint = Vector2.new(0, 1)
+				footerScrim.BackgroundColor3 = Color3.fromRGB(18, 20, 26)
+				footerScrim.BackgroundTransparency = 0.28
+				footerScrim.BorderSizePixel = 0
+				footerScrim.ZIndex = 5
+				footerScrim.Parent = tile
+
+				local nameLbl = UiKit.makeLabel({
+					size = UDim2.new(1, -6, 0, 14),
+					position = UDim2.fromOffset(3, 1),
+					text = entry.findDef.name,
+					color = rarityDef.color,
+					fontFace = UiKit.Fonts.Heavy,
+					textSize = 10,
+					textStroke = true,
+					textStrokeThickness = 1.4,
+					truncate = true,
+					parent = footerScrim,
+				})
+				nameLbl.ZIndex = 6
+
+				local cpsLbl = UiKit.makeLabel({
+					size = UDim2.new(1, -6, 0, 13),
+					position = UDim2.fromOffset(3, 14),
+					text = "+$" .. DrillMath.formatNumber(entry.cps) .. "/s",
+					color = UiKit.Colors.Cash,
+					fontFace = UiKit.Fonts.Heavy,
+					textSize = 10,
+					textStroke = true,
+					textStrokeThickness = 1.4,
+					truncate = true,
+					parent = footerScrim,
+				})
+				cpsLbl.ZIndex = 6
+
+				tile.Activated:Connect(function()
+					if isFusing then
+						return
+					end
+					lastFusionBanner = nil
+					lastFusionResultModel = nil
+					if fusionLockedKey ~= nil and entry.key ~= fusionLockedKey then
+						table.clear(selectedFusionUids)
+						selectedFusionUids[uid] = true
+						fusionLockedKey = entry.key
+					elseif selectedFusionUids[uid] then
+						selectedFusionUids[uid] = nil
+					else
+						local curCount = 0
+						for _, v in pairs(selectedFusionUids) do
+							if v then
+								curCount += 1
+							end
+						end
+						if curCount >= GameConfig.FUSION.maxCopies then
+							return
+						end
+						selectedFusionUids[uid] = true
+						fusionLockedKey = entry.key
+					end
+					rebuildRightPanel()
+					rebuildLeftGrid()
+				end)
+			end
+
+			local function loadVisibleViewports()
+				if myToken ~= fusionRenderToken or not gridScroll.Parent then
+					return
+				end
+				local viewH = if gridScroll.AbsoluteSize.Y > 1 then gridScroll.AbsoluteSize.Y else 360
+				local topY = gridScroll.CanvasPosition.Y - 120
+				local bottomY = gridScroll.CanvasPosition.Y + viewH + 160
+				for _, entry in ipairs(lazyEntries) do
+					if not entry.loaded then
+						local tileTop = 2 + entry.rowIdx * 114
+						local tileBottom = tileTop + 108
+						if tileBottom >= topY and tileTop <= bottomY then
+							entry.loaded = true
+							pcall(function()
+								ModelFactory.frameModelInViewport(entry.vp, entry.findId, entry.mutationId, math.rad(25))
+							end)
+						end
+					end
+				end
+			end
+
+			gridScroll.CanvasPosition = Vector2.new(0, fusionCanvasY)
+			fusionScrollConn = gridScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+				fusionCanvasY = gridScroll.CanvasPosition.Y
+				loadVisibleViewports()
+			end)
+			loadVisibleViewports()
+			task.defer(loadVisibleViewports)
+		end
+
+		searchInput:GetPropertyChangedSignal("Text"):Connect(function()
+			fusionSearchText = searchInput.Text
+			clearSearchBtn.Visible = (fusionSearchText ~= "")
+			fusionCanvasY = 0
+			rebuildLeftGrid()
+		end)
+		clearSearchBtn.Activated:Connect(function()
+			searchInput.Text = ""
+		end)
+		matchToggleBtn.Activated:Connect(function()
+			fusionMatchingOnly = not fusionMatchingOnly
+			fusionCanvasY = 0
+			rebuildLeftGrid()
+		end)
+
+		rebuildRightPanel()
+		rebuildLeftGrid()
+	end
+
 	local function computeMuseumSignature(state: { [string]: any }): string
 		local profile = state.profile
 		if not profile then
@@ -3863,6 +6379,9 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		if not activeTab or not backdrop.Visible then
 			return
 		end
+		if activeTab == "Fusion" and isFusing then
+			return
+		end
 		if activeTab == "Museum" then
 			local sig = computeMuseumSignature(state)
 			if sig == museumLastSig and body:FindFirstChild("MuseumSplit") ~= nil then
@@ -3887,6 +6406,8 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			renderRebirth(state)
 		elseif activeTab == "Store" then
 			renderStore(state)
+		elseif activeTab == "Fusion" then
+			renderFusion(state)
 		end
 	end
 
@@ -3918,6 +6439,16 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		end
 		if tabName == "Index" then
 			selectedIndexRarity = "Common"
+		end
+		if tabName == "Fusion" then
+			table.clear(selectedFusionUids)
+			fusionLockedKey = nil
+			lastFusionBanner = nil
+			lastFusionResultModel = nil
+			fusionSearchText = ""
+			fusionMatchingOnly = false
+			fusionCanvasY = 0
+			isFusing = false
 		end
 		if tabName == "Rewards" or tabName == "Codes" then
 			activeTab = "Store"
