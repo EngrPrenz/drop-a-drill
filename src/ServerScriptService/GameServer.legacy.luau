@@ -21,6 +21,7 @@ local ShopService = require(script.Parent.ShopService)
 local MuseumService = require(script.Parent.MuseumService)
 local SeasonService = require(script.Parent.SeasonService)
 local LeaderboardService = require(script.Parent.LeaderboardService)
+local LuckObby = require(script.Parent.LuckObby)
 
 local worldFolder = WorldBuilder.ensureWorld()
 ShopService.init()
@@ -67,18 +68,18 @@ type PendingGiftOffer = {
 }
 local pendingGifts: { [number]: PendingGiftOffer } = {}
 
-local SEASON_ADMIN_IDS: {[number]: boolean} = table.freeze({
-	[100751298] = true,
-	[96152444] = true,
-	[7066123274] = true,
+-- World owners & editors granted full Admin Tools access (Bit Shop, Season, Dev Chat) on live Roblox client
+local WORLD_EDITOR_ADMIN_IDS: { [number]: boolean } = table.freeze({
+	[100751298] = true, -- calost
+	[96152444] = true, -- doppelganger24 (owner)
+	[7066123274] = true, -- akosiCerwin
 })
-
-local function canStartSeason(player: Player): boolean
-	return SEASON_ADMIN_IDS[player.UserId] == true
-end
 
 local function isServerAdmin(player: Player): boolean
 	if RunService:IsStudio() then
+		return true
+	end
+	if WORLD_EDITOR_ADMIN_IDS[player.UserId] == true then
 		return true
 	end
 	if game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId then
@@ -88,11 +89,15 @@ local function isServerAdmin(player: Player): boolean
 		local ok, rank = pcall(function()
 			return player:GetRankInGroup(game.CreatorId)
 		end)
-		if ok and type(rank) == "number" and rank >= 250 then
+		if ok and type(rank) == "number" and rank >= 200 then
 			return true
 		end
 	end
 	return false
+end
+
+local function canStartSeason(player: Player): boolean
+	return isServerAdmin(player)
 end
 
 local function computeTrainingPowerRate(profile: DataService.PlayerProfile): number
@@ -2094,6 +2099,7 @@ local function buildStatePayload(player: Player, extra: { [string]: any }?): { [
 		profile = profile,
 		plotIndex = plotIdx,
 		cashPerSec = MuseumService.getCashPerSec(profile) * SeasonService.getMultipliers().cash,
+		vaultCap = MuseumService.getVaultCapacity(profile),
 		isTraining = trainingStates[player.UserId] == true,
 		shop = ShopService.getSnapshot(),
 		uniqueIndexCount = countDiscovered(profile.discovered),
@@ -2163,14 +2169,23 @@ local function claimOpenPlot(player: Player): number
 	return 1
 end
 
+local function getPlotSpawn(plotIndex: number): CFrame
+	local plotX = WorldBuilder.PLOT_XS[plotIndex] or 0
+	return CFrame.new(plotX, WorldBuilder.DECK_Y + 4, WorldBuilder.PLOT_SPAWN_Z)
+end
+
 local function teleportToPlot(player: Player, plotIndex: number)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local plotX = WorldBuilder.PLOT_XS[plotIndex] or 0
 	if hrp then
-		hrp.CFrame = CFrame.new(plotX, WorldBuilder.DECK_Y + 4, WorldBuilder.PLOT_SPAWN_Z)
+		hrp.CFrame = getPlotSpawn(plotIndex)
 	end
 end
+
+LuckObby.start(function(player)
+	local plotIndex = playerPlots[player.UserId]
+	return if plotIndex then getPlotSpawn(plotIndex) else nil
+end)
 
 -- Check GamePass ownership safely (id == 0 skips Marketplace call)
 local function syncPasses(player: Player, profile: DataService.PlayerProfile)
@@ -2250,6 +2265,7 @@ local function onPlayerAdded(player: Player)
 		joiningUsers[userId] = nil
 		return
 	end
+	LuckObby.syncReward(player, profile)
 	syncPasses(player, profile)
 	local plotIndex = claimOpenPlot(player)
 	player:SetAttribute("EquippedBitId", profile.equippedBitId)
@@ -2258,7 +2274,7 @@ local function onPlayerAdded(player: Player)
 		serverBestHolder = player.DisplayName
 	end
 
-	-- Offline earnings (capped at 24h)
+	-- Offline earnings (capped at GameConfig.OFFLINE_CAP_SEC)
 	local elapsed = math.max(0, os.time() - (profile.lastLogoutUtc or os.time()))
 	local offlineCash = DrillMath.computeOfflineEarnings(MuseumService.getPlacedItems(profile), elapsed, profile.rebirths)
 	if offlineCash > 0 then
@@ -2271,9 +2287,8 @@ local function onPlayerAdded(player: Player)
 	local function setupCharacter(char: Model)
 		task.wait(0.15)
 		local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		local plotX = WorldBuilder.PLOT_XS[plotIndex] or 0
 		if hrp then
-			hrp.CFrame = CFrame.new(plotX, WorldBuilder.DECK_Y + 4, WorldBuilder.PLOT_SPAWN_Z)
+			hrp.CFrame = getPlotSpawn(plotIndex)
 			local giftPrompt = hrp:FindFirstChild("ReceiveGiftPrompt") :: ProximityPrompt?
 			if not giftPrompt then
 				giftPrompt = Instance.new("ProximityPrompt")
@@ -2462,7 +2477,7 @@ LaunchDrill.OnServerInvoke = function(player: Player, arg1: any)
 	local milestoneLuckBonus = DrillMath.getDepthMilestoneLuckBonus(profile.claimedDepthMilestones)
 	local baseLuck = DrillMath.computeEffectiveLuck(breached, bitDef, uniqueCount, profile.passes.DoubleLuck)
 	local odLuckMult = if isOverdrive then 1.25 else 1.0
-	local effectiveLuck = baseLuck * (1 + setBonus.luckBonus + milestoneLuckBonus) * (1 + depositRes.luckBonus) * odLuckMult * season.luck
+	local effectiveLuck = baseLuck * (1 + setBonus.luckBonus + milestoneLuckBonus) * (1 + depositRes.luckBonus) * odLuckMult * season.luck * LuckObby.getLuckMultiplier(profile)
 	local totalMutBonus = bitDef.mutationBonus + (if isSupercharged then 0.15 else 0) + depositRes.mutationBonus
 	local findDef, mutDef = DrillMath.rollFind(breached, effectiveLuck, totalMutBonus, nil, season.rare)
 	if bitDef.guaranteedMutation == true and mutDef.id == "Normal" then
@@ -2476,6 +2491,7 @@ LaunchDrill.OnServerInvoke = function(player: Player, arg1: any)
 
 	local isNewDiscovery = not profile.discovered[findDef.id]
 	profile.discovered[findDef.id] = true
+	DataService.recordMutationDiscovery(profile, findDef.id, mutDef.id)
 	if depthMeters > profile.bestDepth then
 		profile.bestDepth = depthMeters
 	end
@@ -3243,7 +3259,7 @@ MetaAction.OnServerInvoke = function(player: Player, req: any)
 		if not sender or not senderProfile then
 			return { ok = false, message = "Sender left the server." }
 		end
-		local txOk, txMsg, transferred = MuseumService.transferFind(senderProfile, profile, offer.findUid)
+		local txOk, txMsg, transferred, assignedSlot = MuseumService.transferFind(senderProfile, profile, offer.findUid)
 		if not txOk then
 			pushState(player, { toast = txMsg })
 			return { ok = false, message = txMsg }
@@ -3254,9 +3270,13 @@ MetaAction.OnServerInvoke = function(player: Player, req: any)
 		end
 		syncHeldVisual(sender, senderProfile)
 		syncPlotVisuals(plotIndex, player, profile)
+		syncHeldVisual(player, profile)
 		local fName = if transferred and GameConfig.FindsById[transferred.findId] then GameConfig.FindsById[transferred.findId].name else "Find"
+		local receiverToast = if assignedSlot ~= nil
+			then string.format("Received %s from %s (Slot #%d)!", fName, offer.fromName, assignedSlot)
+			else string.format("Received %s from %s (sent to Bag — hotbar full)!", fName, offer.fromName)
 		pushState(sender, { toast = string.format("%s accepted your %s!", player.DisplayName, fName) })
-		pushState(player, { toast = string.format("Received %s from %s!", fName, offer.fromName) })
+		pushState(player, { toast = receiverToast })
 		return { ok = true, message = "Gift accepted!" }
 	end
 
@@ -3383,11 +3403,10 @@ RunService.Heartbeat:Connect(function(dt: number)
 			local plotIndex = playerPlots[player.UserId]
 			if profile and plotIndex then
 				local cps = MuseumService.getCashPerSec(profile)
-				if cps > 0 then
-					profile.vaultCash += cps * step
-				end
+				MuseumService.accrueVaultCash(profile, step)
 				StateSync:FireClient(player, {
 					vaultCash = profile.vaultCash,
+					vaultCap = MuseumService.getVaultCapacity(profile),
 					cashPerSec = if cashRateChanged then cps * cashMultiplier else nil,
 					shopSecondsLeft = ShopService.getSnapshot().secondsLeft,
 				})

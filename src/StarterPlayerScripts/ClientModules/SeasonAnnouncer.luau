@@ -42,8 +42,8 @@ type ThemeSpec = {
 local THEMES: { [string]: ThemeSpec } = {
 	Winter = {
 		title = "WINTER",
-		eyebrow = "❄   SEASON STARTED   ❄",
-		bonus = "❄   2× DRILL LUCK   ❄",
+		eyebrow = "SEASON STARTED",
+		bonus = "2× DRILL LUCK",
 		titleSize = 86,
 		topCol = Color3.fromRGB(255, 255, 255),
 		midCol = Color3.fromRGB(194, 242, 255),
@@ -61,8 +61,8 @@ local THEMES: { [string]: ThemeSpec } = {
 	},
 	Summer = {
 		title = "SUMMER",
-		eyebrow = "✿   SEASON STARTED   ✿",
-		bonus = "✿   1.5× DRILL FIND YIELD   ✿",
+		eyebrow = "SEASON STARTED",
+		bonus = "1.5× DRILL FIND YIELD",
 		titleSize = 86,
 		topCol = Color3.fromRGB(255, 249, 130),
 		midCol = Color3.fromRGB(158, 255, 92),
@@ -81,8 +81,8 @@ local THEMES: { [string]: ThemeSpec } = {
 	},
 	GoldenHour = {
 		title = "GOLDEN HOUR",
-		eyebrow = "☀   SEASON STARTED   ☀",
-		bonus = "☀   2× CASH EARNINGS   ☀",
+		eyebrow = "SEASON STARTED",
+		bonus = "2× CASH EARNINGS",
 		titleSize = 78,
 		topCol = Color3.fromRGB(255, 247, 178),
 		midCol = Color3.fromRGB(255, 208, 54),
@@ -221,12 +221,23 @@ local function addTween(obj: Instance, info: TweenInfo, props: { [string]: any }
 end
 
 local function playStinger(soundId: string, volume: number, pitch: number)
-	if SoundService:GetAttribute("MusicMuted") == true then
+	if SoundService:GetAttribute("SfxMuted") == true then
+		return
+	end
+	local sfxScale = SoundService:GetAttribute("SfxVolumeScale")
+	if type(sfxScale) == "number" and sfxScale <= 0.005 then
 		return
 	end
 	local s = Instance.new("Sound")
 	s.SoundId = soundId
-	s.Volume = volume
+	local sfxGroup = SoundService:FindFirstChild("SFXSoundGroup")
+	if sfxGroup and sfxGroup:IsA("SoundGroup") then
+		s.Volume = volume
+		s.SoundGroup = sfxGroup
+	else
+		local scale = if type(sfxScale) == "number" then math.clamp(sfxScale, 0, 1) else 1.0
+		s.Volume = volume * scale
+	end
 	s.PlaybackSpeed = pitch
 	s.Parent = SoundService
 	s:Play()
@@ -296,43 +307,24 @@ local function buildParticles(parent: Frame, mode: "snow" | "petals" | "gold" | 
 
 	if mode == "snow" then
 		for i = 1, 20 do
-			local useGlyph = (i % 3 ~= 0)
-			local sz = if useGlyph then rng:NextInteger(16, 30) else rng:NextInteger(8, 14)
+			local sz = rng:NextInteger(10, 20)
 			local x = rng:NextNumber(-370, 370)
 			local y = rng:NextNumber(-130, 75)
 			local baseTrans = rng:NextNumber(0.08, 0.36)
-			local obj: GuiObject
-			if useGlyph then
-				local lbl = Instance.new("TextLabel")
-				lbl.Size = UDim2.fromOffset(sz, sz)
-				lbl.BackgroundTransparency = 1
-				lbl.FontFace = FontTheme.Heavy
-				lbl.Text = "❄"
-				lbl.TextSize = sz
-				lbl.TextColor3 = if i % 2 == 0 then Color3.new(1, 1, 1) else Color3.fromRGB(190, 240, 255)
-				lbl.TextTransparency = 1
-				lbl.Active = false
-				lbl.Selectable = false
-				lbl.ZIndex = zBase
-				makeStroke(lbl, 1.8, Color3.fromRGB(22, 82, 148), 1)
-				obj = lbl
-			else
-				local img = Instance.new("ImageLabel")
-				img.Size = UDim2.fromOffset(sz, sz)
-				img.BackgroundTransparency = 1
-				img.Image = SPARKLE_TEXTURE
-				img.ImageColor3 = Color3.fromRGB(224, 248, 255)
-				img.ImageTransparency = 1
-				img.Active = false
-				img.Selectable = false
-				img.ZIndex = zBase
-				obj = img
-			end
-			obj.Position = UDim2.fromOffset(460 + x, 160 + y)
-			obj.AnchorPoint = Vector2.new(0.5, 0.5)
-			obj.Parent = parent
+			local img = Instance.new("ImageLabel")
+			img.Size = UDim2.fromOffset(sz, sz)
+			img.BackgroundTransparency = 1
+			img.Image = SPARKLE_TEXTURE
+			img.ImageColor3 = if i % 2 == 0 then Color3.new(1, 1, 1) else Color3.fromRGB(190, 240, 255)
+			img.ImageTransparency = 1
+			img.Active = false
+			img.Selectable = false
+			img.ZIndex = zBase
+			img.Position = UDim2.fromOffset(460 + x, 160 + y)
+			img.AnchorPoint = Vector2.new(0.5, 0.5)
+			img.Parent = parent
 			table.insert(particles, {
-				obj = obj,
+				obj = img,
 				x = x,
 				y = y,
 				vx = rng:NextNumber(-10, 12),
@@ -342,7 +334,7 @@ local function buildParticles(parent: Frame, mode: "snow" | "petals" | "gold" | 
 				phase = rng:NextNumber(0, math.pi * 2),
 				rotSpeed = rng:NextNumber(-55, 55),
 				baseTrans = baseTrans,
-				isImage = not useGlyph,
+				isImage = true,
 			})
 		end
 	elseif mode == "petals" then
@@ -353,43 +345,24 @@ local function buildParticles(parent: Frame, mode: "snow" | "petals" | "gold" | 
 			Color3.fromRGB(255, 255, 255),
 		}
 		for i = 1, 18 do
-			local useGlyph = (i % 3 ~= 0)
-			local sz = if useGlyph then rng:NextInteger(16, 26) else rng:NextInteger(14, 24)
+			local sz = rng:NextInteger(14, 24)
 			local x = rng:NextNumber(-360, 360)
 			local y = rng:NextNumber(-85, 125)
 			local col = petalColors[(i % #petalColors) + 1]
-			local obj: GuiObject
-			if useGlyph then
-				local lbl = Instance.new("TextLabel")
-				lbl.Size = UDim2.fromOffset(sz, sz)
-				lbl.BackgroundTransparency = 1
-				lbl.FontFace = FontTheme.Heavy
-				lbl.Text = "✿"
-				lbl.TextSize = sz
-				lbl.TextColor3 = col
-				lbl.TextTransparency = 1
-				lbl.Active = false
-				lbl.Selectable = false
-				lbl.ZIndex = zBase
-				makeStroke(lbl, 1.6, Color3.fromRGB(18, 72, 34), 1)
-				obj = lbl
-			else
-				local img = Instance.new("ImageLabel")
-				img.Size = UDim2.fromOffset(sz, sz)
-				img.BackgroundTransparency = 1
-				img.Image = SPARKLE_TEXTURE
-				img.ImageColor3 = col
-				img.ImageTransparency = 1
-				img.Active = false
-				img.Selectable = false
-				img.ZIndex = zBase
-				obj = img
-			end
-			obj.Position = UDim2.fromOffset(460 + x, 160 + y)
-			obj.AnchorPoint = Vector2.new(0.5, 0.5)
-			obj.Parent = parent
+			local img = Instance.new("ImageLabel")
+			img.Size = UDim2.fromOffset(sz, sz)
+			img.BackgroundTransparency = 1
+			img.Image = SPARKLE_TEXTURE
+			img.ImageColor3 = col
+			img.ImageTransparency = 1
+			img.Active = false
+			img.Selectable = false
+			img.ZIndex = zBase
+			img.Position = UDim2.fromOffset(460 + x, 160 + y)
+			img.AnchorPoint = Vector2.new(0.5, 0.5)
+			img.Parent = parent
 			table.insert(particles, {
-				obj = obj,
+				obj = img,
 				x = x,
 				y = y,
 				vx = rng:NextNumber(12, 34),
@@ -399,7 +372,7 @@ local function buildParticles(parent: Frame, mode: "snow" | "petals" | "gold" | 
 				phase = rng:NextNumber(0, math.pi * 2),
 				rotSpeed = rng:NextNumber(-75, 75),
 				baseTrans = rng:NextNumber(0.08, 0.34),
-				isImage = not useGlyph,
+				isImage = true,
 			})
 		end
 	elseif mode == "gold" then
@@ -519,31 +492,6 @@ function SeasonAnnouncer.announceStart(seasonId: string, seasonData: any?)
 		container.ZIndex = 12
 		container.Parent = stage
 		activeContainer = container
-
-		-- Radial Soft Glow Halos (frameless depth behind typography)
-		local haloOuter = Instance.new("Frame")
-		haloOuter.Size = UDim2.fromOffset(620, 220)
-		haloOuter.Position = UDim2.fromOffset(460, 156)
-		haloOuter.AnchorPoint = Vector2.new(0.5, 0.5)
-		haloOuter.BackgroundColor3 = theme.haloCol
-		haloOuter.BackgroundTransparency = 1
-		haloOuter.BorderSizePixel = 0
-		haloOuter.Active = false
-		haloOuter.ZIndex = 12
-		haloOuter.Parent = container
-		makeCorner(haloOuter, 1, 0)
-
-		local haloInner = Instance.new("Frame")
-		haloInner.Size = UDim2.fromOffset(420, 145)
-		haloInner.Position = UDim2.fromOffset(460, 156)
-		haloInner.AnchorPoint = Vector2.new(0.5, 0.5)
-		haloInner.BackgroundColor3 = Color3.new(1, 1, 1)
-		haloInner.BackgroundTransparency = 1
-		haloInner.BorderSizePixel = 0
-		haloInner.Active = false
-		haloInner.ZIndex = 13
-		haloInner.Parent = container
-		makeCorner(haloInner, 1, 0)
 
 		-- Optional Rotating Soft Rays (Summer / GoldenHour)
 		local raysHub: Frame? = nil
@@ -741,8 +689,6 @@ function SeasonAnnouncer.announceStart(seasonId: string, seasonData: any?)
 		addTween(eyebrowStroke, inFade, { Transparency = 0 })
 		addTween(bonusLbl, inFade, { TextTransparency = 0 })
 		addTween(bonusStroke, inFade, { Transparency = 0 })
-		addTween(haloOuter, inFade, { BackgroundTransparency = 0.82 })
-		addTween(haloInner, inFade, { BackgroundTransparency = 0.88 })
 		for _, r in ipairs(rayFrames) do
 			addTween(r, inFade, { BackgroundTransparency = 0.84 })
 		end
@@ -823,8 +769,6 @@ function SeasonAnnouncer.announceStart(seasonId: string, seasonData: any?)
 		addTween(eyebrowStroke, outInfo, { Transparency = 1 })
 		addTween(bonusLbl, outInfo, { TextTransparency = 1 })
 		addTween(bonusStroke, outInfo, { Transparency = 1 })
-		addTween(haloOuter, outInfo, { BackgroundTransparency = 1 })
-		addTween(haloInner, outInfo, { BackgroundTransparency = 1 })
 		for _, r in ipairs(rayFrames) do
 			addTween(r, outInfo, { BackgroundTransparency = 1 })
 		end
@@ -878,18 +822,6 @@ function SeasonAnnouncer.announceEnd(seasonId: string, seasonData: any?)
 		container.Parent = stage
 		activeContainer = container
 
-		local glow = Instance.new("Frame")
-		glow.Size = UDim2.fromOffset(440, 96)
-		glow.Position = UDim2.fromOffset(360, 70)
-		glow.AnchorPoint = Vector2.new(0.5, 0.5)
-		glow.BackgroundColor3 = accent
-		glow.BackgroundTransparency = 1
-		glow.BorderSizePixel = 0
-		glow.Active = false
-		glow.ZIndex = 12
-		glow.Parent = container
-		makeCorner(glow, 1, 0)
-
 		local endTitle = Instance.new("TextLabel")
 		endTitle.Name = "EndTitle"
 		endTitle.Size = UDim2.fromOffset(680, 48)
@@ -925,7 +857,6 @@ function SeasonAnnouncer.announceEnd(seasonId: string, seasonData: any?)
 		local endSubStroke = makeStroke(endSub, 2.4, FontTheme.StrokeColor, 1)
 
 		local inInfo = TweenInfo.new(0.30, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-		addTween(glow, inInfo, { BackgroundTransparency = 0.88 })
 		addTween(endTitle, inInfo, { TextTransparency = 0 })
 		addTween(endTitleStroke, inInfo, { Transparency = 0 })
 		addTween(endSub, inInfo, { TextTransparency = 0 })
@@ -938,7 +869,6 @@ function SeasonAnnouncer.announceEnd(seasonId: string, seasonData: any?)
 
 		local outInfo = TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
 		addTween(container, outInfo, { Position = UDim2.new(0.5, 0, 0.45, -18) })
-		addTween(glow, outInfo, { BackgroundTransparency = 1 })
 		addTween(endTitle, outInfo, { TextTransparency = 1 })
 		addTween(endTitleStroke, outInfo, { Transparency = 1 })
 		addTween(endSub, outInfo, { TextTransparency = 1 })

@@ -200,6 +200,7 @@ local setBonusChip, setBonusLbl = UiKit.makePill({
 })
 setBonusChip.LayoutOrder = 1
 setBonusChip.Visible = false
+require(ClientModules:WaitForChild("LuckObbyController")).start(buffStack)
 
 local powerRow = Instance.new("Frame")
 powerRow.Name = "PowerRow"
@@ -324,7 +325,7 @@ local bitBtn = Instance.new("TextButton")
 bitBtn.Name = "EquippedBitBtn"
 bitBtn.Size = UDim2.fromOffset(0, 46)
 bitBtn.AutomaticSize = Enum.AutomaticSize.X
-bitBtn.BackgroundColor3 = Color3.fromRGB(74, 74, 80)
+bitBtn.BackgroundColor3 = Color3.new(1, 1, 1)
 bitBtn.Text = ""
 bitBtn.AutoButtonColor = false
 bitBtn.BorderSizePixel = 0
@@ -332,9 +333,79 @@ bitBtn.LayoutOrder = 1
 bitBtn.Parent = bottomTray
 UiKit.addCorner(bitBtn, 3)
 UiKit.addStroke(bitBtn, 2.8, UiKit.Colors.Stroke)
-UiKit.applyPreset(bitBtn, UiKit.Gradients.Dark)
+local bitBtnGrad = Instance.new("UIGradient")
+bitBtnGrad.Name = "BitTierGrad"
+bitBtnGrad.Rotation = 90
+bitBtnGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(252, 254, 255)),
+	ColorSequenceKeypoint.new(0.52, Color3.fromRGB(214, 224, 240)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(148, 162, 188)),
+})
+bitBtnGrad.Parent = bitBtn
 UiKit.addPadding(bitBtn, 0, 10, 0, 8)
 UiKit.attachSpring(bitBtn)
+
+local HUD_BIT_TIER_COLORS: { [number]: { top: Color3, mid: Color3, bottom: Color3 } } = {
+	[1] = { top = Color3.fromRGB(252, 254, 255), mid = Color3.fromRGB(214, 224, 240), bottom = Color3.fromRGB(148, 162, 188) },
+	[2] = { top = Color3.fromRGB(118, 255, 108), mid = Color3.fromRGB(36, 214, 78), bottom = Color3.fromRGB(10, 122, 42) },
+	[3] = { top = Color3.fromRGB(102, 224, 255), mid = Color3.fromRGB(30, 148, 255), bottom = Color3.fromRGB(14, 62, 196) },
+	[4] = { top = Color3.fromRGB(168, 255, 255), mid = Color3.fromRGB(22, 220, 255), bottom = Color3.fromRGB(10, 102, 204) },
+	[5] = { top = Color3.fromRGB(236, 122, 255), mid = Color3.fromRGB(172, 44, 255), bottom = Color3.fromRGB(84, 14, 178) },
+	[6] = { top = Color3.fromRGB(255, 248, 96), mid = Color3.fromRGB(255, 176, 18), bottom = Color3.fromRGB(204, 82, 4) },
+	[7] = { top = Color3.fromRGB(112, 255, 246), mid = Color3.fromRGB(12, 214, 204), bottom = Color3.fromRGB(8, 74, 102) },
+	[8] = { top = Color3.fromRGB(255, 114, 174), mid = Color3.fromRGB(250, 26, 98), bottom = Color3.fromRGB(136, 8, 56) },
+}
+
+local function applyEquippedBitColor(bitId: string)
+	local bitDef = GameConfig.BitsById[bitId] or GameConfig.DRILL_BITS[1]
+	bitBtn.BackgroundColor3 = Color3.new(1, 1, 1)
+	if bitDef.isSpecial then
+		local lid = string.lower(bitDef.id)
+		if string.find(lid, "prismatic") then
+			bitBtnGrad.Rotation = 18
+			bitBtnGrad.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 84, 194)),
+				ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 214, 66)),
+				ColorSequenceKeypoint.new(0.50, Color3.fromRGB(78, 255, 178)),
+				ColorSequenceKeypoint.new(0.75, Color3.fromRGB(82, 196, 255)),
+				ColorSequenceKeypoint.new(1.0, Color3.fromRGB(196, 96, 255)),
+			})
+			return
+		elseif string.find(lid, "titan") then
+			bitBtnGrad.Rotation = 90
+			bitBtnGrad.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 252, 128)),
+				ColorSequenceKeypoint.new(0.52, Color3.fromRGB(255, 194, 20)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(194, 88, 4)),
+			})
+			return
+		elseif string.find(lid, "deep") then
+			bitBtnGrad.Rotation = 90
+			bitBtnGrad.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 214, 68)),
+				ColorSequenceKeypoint.new(0.52, Color3.fromRGB(255, 78, 16)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(178, 12, 8)),
+			})
+			return
+		end
+	end
+	local style = HUD_BIT_TIER_COLORS[bitDef.order]
+	bitBtnGrad.Rotation = 90
+	if style then
+		bitBtnGrad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, style.top),
+			ColorSequenceKeypoint.new(0.52, style.mid),
+			ColorSequenceKeypoint.new(1, style.bottom),
+		})
+	else
+		local base = bitDef.color or UiKit.Colors.Accent
+		bitBtnGrad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, UiKit.lighten(base, 0.35)),
+			ColorSequenceKeypoint.new(0.52, base),
+			ColorSequenceKeypoint.new(1, UiKit.darken(base, 0.35)),
+		})
+	end
+end
 
 local bitLayout = Instance.new("UIListLayout")
 bitLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -366,6 +437,7 @@ local currentHudBitModel: Model? = nil
 local currentHudBitTilt = CFrame.Angles(math.rad(14), 0, math.rad(-18))
 
 local function setEquippedBitPreview(bitId: string)
+	applyEquippedBitColor(bitId)
 	if currentHudBitId == bitId and currentHudBitModel and currentHudBitModel.Parent then
 		return
 	end
@@ -654,7 +726,7 @@ UiKit.bindResponsive(screenGui, function(vp: Vector2)
 
 	-- Keep the right corner clear of the centered hotbar and touch controls (enlarged Season & Buffs!)
 	local seasonalScale = math.clamp(hudScale * 1.38, 0.88, 1.48)
-	local hotbarWidth = 520 * hotbarScale
+	local hotbarWidth = 432 * hotbarScale
 	local rightGutter = (vp.X - hotbarWidth) / 2
 	local overHud = rightGutter < 36 * seasonalScale + edgePad + 8
 	local seasonInset = if overHud then trainBottomY + math.floor(42 * trScale) + 10 else bottomPad + 5
@@ -706,6 +778,7 @@ local clientState: { [string]: any } = {
 	shop = { stock = {}, secondsLeft = 240 },
 	uniqueIndexCount = 0,
 	vaultCash = 0,
+	vaultCap = GameConfig.VAULT.minCapacityCash,
 	perfectStreak = 0,
 	museumSetBonus = nil,
 	isAdmin = false,
@@ -772,6 +845,7 @@ local isOfflineModalOpen = false
 
 local autoBtn: TextButton = nil :: any
 local indexBadgeLbl: TextLabel? = nil
+local museumBadgeLbl: TextLabel? = nil
 local rebirthBadgeLbl: TextLabel? = nil
 
 local function syncHudVisibility()
@@ -861,15 +935,25 @@ local function syncPlotOwnershipUi()
 				if isOwner and clientState.profile then
 					local vaultCash = clientState.profile.vaultCash or 0
 					local cps = clientState.cashPerSec or 0
-					amountLbl.Text = "$" .. DrillMath.formatNumber(vaultCash)
-					amountLbl.TextColor3 = Color3.fromRGB(95, 255, 145)
-					if rateLbl then
-						if cps > 0 then
-							rateLbl.Text = "+$" .. DrillMath.formatNumber(cps) .. "/s"
-							rateLbl.TextColor3 = Color3.fromRGB(255, 220, 105)
-						else
-							rateLbl.Text = "STEP ON PAD TO COLLECT"
-							rateLbl.TextColor3 = Color3.fromRGB(185, 235, 205)
+					local vaultCap = clientState.vaultCap or DrillMath.computeVaultCapacity(cps)
+					if vaultCap > 0 and vaultCash >= vaultCap then
+						amountLbl.Text = "$" .. DrillMath.formatNumber(vaultCash) .. " / $" .. DrillMath.formatNumber(vaultCap)
+						amountLbl.TextColor3 = Color3.fromRGB(255, 215, 80)
+						if rateLbl then
+							rateLbl.Text = "VAULT FULL! STEP TO COLLECT"
+							rateLbl.TextColor3 = Color3.fromRGB(255, 190, 65)
+						end
+					else
+						amountLbl.Text = "$" .. DrillMath.formatNumber(vaultCash)
+						amountLbl.TextColor3 = Color3.fromRGB(95, 255, 145)
+						if rateLbl then
+							if cps > 0 then
+								rateLbl.Text = string.format("+$%s/s • Max $%s", DrillMath.formatNumber(cps), DrillMath.formatNumber(vaultCap))
+								rateLbl.TextColor3 = Color3.fromRGB(255, 220, 105)
+							else
+								rateLbl.Text = "STEP ON PAD TO COLLECT"
+								rateLbl.TextColor3 = Color3.fromRGB(185, 235, 205)
+							end
 						end
 					end
 				else
@@ -1058,6 +1142,10 @@ local function updateHud()
 		indexBadgeLbl.Text = string.format("%d/%d", clientState.uniqueIndexCount or 0, #GameConfig.FINDS)
 	end
 
+	if museumBadgeLbl then
+		museumBadgeLbl.Text = tostring(#(profile.finds or {}))
+	end
+
 	if rebirthBadgeLbl and rebirthBadgeLbl.Parent then
 		local cost = DrillMath.getRebirthCost(profile.rebirths)
 		local ready = profile.cash >= cost and profile.bestDepth >= GameConfig.REBIRTH.minBestDepth
@@ -1202,7 +1290,7 @@ local function triggerDrillFlow(autoMode: boolean)
 					MuseumAction:InvokeServer({ action = "AddToHotbar", findUid = uid, autoHold = true })
 				end
 				restoreMovement()
-			end, true, cliffRig.takeBit)
+			end, true, cliffRig.takeBit, seasonalHud.isBloodMoonActive)
 		end)
 	else
 		CutawayDirector.playPlunge(screenGui, clientState.plotIndex, res, function(choice, uid)
@@ -1214,7 +1302,7 @@ local function triggerDrillFlow(autoMode: boolean)
 				MuseumAction:InvokeServer({ action = "AddToHotbar", findUid = uid, autoHold = true })
 			end
 			restoreMovement()
-		end, false, cliffRig.takeBit)
+		end, false, cliffRig.takeBit, seasonalHud.isBloodMoonActive)
 	end
 end
 
@@ -1275,11 +1363,6 @@ hotbarCtrl = HotbarController.create(screenGui, {
 			UiKit.popToast(toastHolder, res.message, UiKit.Colors.Danger)
 		end
 	end,
-	onOpenBag = function()
-		if clientState.profile then
-			modalCtrl.open("Museum", clientState)
-		end
-	end,
 })
 
 local HOTBAR_KEY_MAP: { [Enum.KeyCode]: number } = {
@@ -1302,8 +1385,6 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	local uid = hotbar[tostring(slotIdx)]
 	if type(uid) == "string" and uid ~= "" then
 		MuseumAction:InvokeServer({ action = "ToggleHold", slotIndex = slotIdx })
-	else
-		modalCtrl.open("Museum", clientState)
 	end
 end)
 
@@ -1393,13 +1474,15 @@ rebirthTile.Activated:Connect(function()
 end)
 
 -- Row 1, Col 2: Museum (Red-Orange)
-local museumTile = UiKit.makeIconTile({
+local museumTile, musBadge = UiKit.makeIconTile({
 	name = "MuseumTile",
 	label = "Museum",
 	gradient = UiKit.Gradients.Red,
+	badgeText = "0",
 	iconBuilder = UiKit.Icons.buildMuseum,
 	parent = sideRail,
 })
+museumBadgeLbl = musBadge
 museumTile.LayoutOrder = 2
 museumTile.Activated:Connect(function()
 	if clientState.profile then
@@ -1741,6 +1824,9 @@ StateSync.OnClientEvent:Connect(function(payload: any)
 	end
 	if payload.vaultCash ~= nil and clientState.profile then
 		clientState.profile.vaultCash = payload.vaultCash
+	end
+	if payload.vaultCap ~= nil then
+		clientState.vaultCap = payload.vaultCap
 	end
 	if payload.perfectStreak ~= nil then
 		clientState.perfectStreak = payload.perfectStreak
