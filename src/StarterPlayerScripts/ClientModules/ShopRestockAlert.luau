@@ -140,7 +140,11 @@ local function addTween(obj: Instance, info: TweenInfo, props: { [string]: any }
 end
 
 local function playBellSound()
-	if SoundService:GetAttribute("MusicMuted") == true then
+	if SoundService:GetAttribute("SfxMuted") == true then
+		return
+	end
+	local sfxScale = SoundService:GetAttribute("SfxVolumeScale")
+	if type(sfxScale) == "number" and sfxScale <= 0.005 then
 		return
 	end
 	local sfxFolder = SoundService:FindFirstChild("SFX")
@@ -153,6 +157,13 @@ local function playBellSound()
 		sound.SoundId = FALLBACK_BELL_ID
 		sound.Volume = 0.52
 		sound.PlaybackSpeed = 1.05
+	end
+	local sfxGroup = SoundService:FindFirstChild("SFXSoundGroup")
+	if sfxGroup and sfxGroup:IsA("SoundGroup") then
+		sound.SoundGroup = sfxGroup
+	else
+		local scale = if type(sfxScale) == "number" then math.clamp(sfxScale, 0, 1) else 1.0
+		sound.Volume = sound.Volume * scale
 	end
 	sound.Looped = false
 	sound.Parent = SoundService
@@ -386,7 +397,7 @@ function ShopRestockAlert.show(featuredBitName: string?, onOpenShop: (() -> ())?
 	makeStroke(headline, 3.2, FontTheme.StrokeColor, 0, Enum.ApplyStrokeMode.Contextual)
 
 	local subText = if type(featuredBitName) == "string" and featuredBitName ~= ""
-		then ("★ Rare in stock: " .. featuredBitName .. "!")
+		then ("Rare in stock: " .. featuredBitName .. "!")
 		else "Fresh drill bits are now in stock!"
 	local subtitle = Instance.new("TextLabel")
 	subtitle.Name = "Subtitle"

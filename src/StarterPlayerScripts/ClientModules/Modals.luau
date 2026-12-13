@@ -5224,7 +5224,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 							b.Text = if active then ("▶ " .. mEntry.label) else mEntry.label
 							b.TextColor3 = UiKit.Colors.TextOnColor
 						else
-							b.Text = "🔒 " .. mEntry.label
+							b.Text = mEntry.label
 							b.TextColor3 = Color3.fromRGB(148, 154, 168)
 						end
 						local stroke = b:FindFirstChildOfClass("UIStroke")
@@ -5241,7 +5241,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				local mBtn = UiKit.makeButton({
 					name = "Mut_" .. mEntry.id,
 					size = UDim2.fromOffset(110, 35),
-					text = if isUnlocked then mEntry.label else ("🔒 " .. mEntry.label),
+					text = mEntry.label,
 					color = if isUnlocked then Color3.new(1, 1, 1) else Color3.fromRGB(40, 44, 52),
 					textColor = if isUnlocked then UiKit.Colors.TextOnColor else Color3.fromRGB(148, 154, 168),
 					textSize = 11,
@@ -5277,8 +5277,8 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				table.insert(indexInspectorConns, mBtn.Activated:Connect(function()
 					if not isUnlocked then
 						hintLbl.Text = if mEntry.id == "Prismatic"
-							then "🔒 Unlock Prismatic by Fusing Void copies!"
-							else ("🔒 Unlock " .. mEntry.label .. " via Drilling or Fusion!")
+							then "Unlock Prismatic by Fusing Void copies!"
+							else ("Unlock " .. mEntry.label .. " via Drilling or Fusion!")
 						hintLbl.TextColor3 = Color3.fromRGB(255, 206, 86)
 						return
 					end
@@ -5526,9 +5526,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 					local _, unlockedCount = getUnlockedMutationsMap(findDef.id)
 					local isMaxMuts = (unlockedCount >= totalMutTypes)
-					local mutBadgeText = if isMaxMuts
-						then string.format("%d/%d ★", unlockedCount, totalMutTypes)
-						else string.format("%d/%d", unlockedCount, totalMutTypes)
+					local mutBadgeText = string.format("%d/%d", unlockedCount, totalMutTypes)
 					local mutBadge = makeSolidPill(
 						tile,
 						mutBadgeText,

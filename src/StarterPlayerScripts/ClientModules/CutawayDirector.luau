@@ -1803,7 +1803,7 @@ function CutawayDirector.runPowerGauge(
 
 		local pct = math.floor(phase * 100 + 0.5)
 		if maxProx > 0.65 then
-			chargeStatusLbl.Text = string.format("⚡ MAX ZONE!  •  %d%%", pct)
+			chargeStatusLbl.Text = string.format("MAX ZONE!  •  %d%%", pct)
 			chargeStatusLbl.TextColor3 = Color3.fromRGB(115, 255, 130)
 		else
 			chargeStatusLbl.Text = string.format("CHARGE %d%%", pct)
@@ -1884,7 +1884,8 @@ local function playTrueToSizeCinematic(
 	palette: { outer: Color3, mid: Color3, core: Color3, ray: Color3, sparkA: Color3, sparkB: Color3, flash: Color3 },
 	isNewDiscovery: boolean,
 	autoMode: boolean,
-	reducedMotion: boolean
+	reducedMotion: boolean,
+	onRevealShown: (() -> ())?
 ): boolean
 	if sizeDef.order < 3 then
 		return false
@@ -2112,7 +2113,7 @@ local function playTrueToSizeCinematic(
 
 	UiKit.makeLabel({
 		size = UDim2.fromScale(1, 1),
-		text = if isColossal then "⚡ COLOSSAL TITAN DETECTED ⚡" else "⚠ MASSIVE SIGNAL DETECTED ⚠",
+		text = if isColossal then "COLOSSAL TITAN DETECTED" else "MASSIVE SIGNAL DETECTED",
 		color = accentCol,
 		fontFace = UiKit.Fonts.Heavy,
 		textSize = 34,
@@ -2251,6 +2252,9 @@ local function playTrueToSizeCinematic(
 	if beam.Parent then
 		beam.Transparency = 0.68
 	end
+	if onRevealShown then
+		onRevealShown()
+	end
 	playExcavatedSfx(rarityDef.id, findInst.mutationId, isNewDiscovery, false)
 
 	-- Hero Typography Banner Slam
@@ -2271,7 +2275,7 @@ local function playTrueToSizeCinematic(
 		size = UDim2.new(1, 0, 0, 56),
 		position = UDim2.fromScale(0.5, 0.25),
 		anchorPoint = Vector2.new(0.5, 0.5),
-		text = if isColossal then "★ COLOSSAL! ★" else "★ HUGE! ★",
+		text = if isColossal then "COLOSSAL!" else "HUGE!",
 		color = accentCol,
 		fontFace = UiKit.Fonts.Heavy,
 		textSize = if isColossal then 52 else 46,
@@ -2326,6 +2330,48 @@ local function playTrueToSizeCinematic(
 	return true
 end
 
+local function getPlungeRoute(column: Instance, topPart: BasePart, model: Model, fullScale: number, launch: Vector3?)
+	local pivot = model:GetPivot()
+	local bounds, size = model:GetBoundingBox()
+	local center = pivot:PointToObjectSpace(bounds.Position)
+	local corner = Vector2.new(math.abs(center.X) + size.X * 0.5, math.abs(center.Z) + size.Z * 0.5)
+	local radius = corner.Magnitude * fullScale / model:GetScale()
+
+	local wallZ = topPart.Position.Z + topPart.Size.Z * 0.5
+	for _, part in column:GetChildren() do
+		if part:IsA("BasePart") and (part.Name:match("^Stratum_") or part.Name:match("^StratumSeam_")) then
+			wallZ = math.max(wallZ, part.Position.Z + part.Size.Z * 0.5)
+		end
+	end
+
+	local margin = math.max(0, topPart.Size.X * 0.5 - radius - 0.75)
+	local x = if launch then math.clamp(launch.X, topPart.Position.X - margin, topPart.Position.X + margin) else topPart.Position.X
+	-- Keep the spinning bit partly in the cutaway face so the release stays close to the rig.
+	local frontZ = wallZ + 0.45
+	if launch then
+		frontZ = math.max(launch.Z, frontZ)
+	end
+	local edgeY = math.max(DECK_Y, topPart.Position.Y + topPart.Size.Y * 0.5)
+	local clearY = edgeY + math.max(0, size.Y * 0.5 - center.Y) + 0.5
+	return {
+		launch = launch or Vector3.new(x, math.max(DECK_Y + 5.5, clearY), frontZ),
+		entry = Vector3.new(x, DECK_Y + 2, frontZ),
+		clearY = clearY,
+	}
+end
+
+local function makeBloodMoonDrillLight(host: BasePart): PointLight
+	local light = Instance.new("PointLight")
+	light.Name = "BloodMoonDrillLight"
+	light.Color = Color3.fromRGB(255, 247, 235)
+	light.Brightness = 0.6
+	light.Range = 8
+	light.Shadows = false
+	light.Enabled = false
+	light.Parent = host
+	return light
+end
+
 function CutawayDirector.playPlunge(
 	screenGui: ScreenGui,
 	plotIndex: number,
@@ -2336,7 +2382,9 @@ function CutawayDirector.playPlunge(
 		model: Model,
 		moveHolder: (Vector3) -> (),
 		release: () -> (),
-	}?)?
+	}?)?,
+	isBloodMoonActive: () -> boolean,
+	onRevealShown: (() -> ())?
 )
 	local world = Workspace:FindFirstChild("DropADrillWorld")
 	local sharedSite = world and world:FindFirstChild("SharedDrillSite")
@@ -2353,9 +2401,7 @@ function CutawayDirector.playPlunge(
 	end
 	local stagedBit = if takeStagedBit then takeStagedBit(plungeData.bitId) else nil
 	local stagedPosition = if stagedBit then stagedBit.model:GetPivot().Position else nil
-	local colX = if stagedPosition then stagedPosition.X else topPart.Position.X
 	local wallFaceZ = topPart.Position.Z + topPart.Size.Z * 0.5
-	local frontZ = if stagedPosition then stagedPosition.Z else wallFaceZ + 1.15
 
 	local cam = Workspace.CurrentCamera
 	if savedPreDrillCamType == nil then
@@ -2383,7 +2429,7 @@ function CutawayDirector.playPlunge(
 	)
 	local bitDef = GameConfig.BitsById[plungeData.bitId]
 	local vfxProfile = DrillVFXConfig.getProfile(plungeData.bitId)
-	local hoverBaseY = if stagedPosition then stagedPosition.Y else DECK_Y + 5.5
+
 	local bitScale = ModelFactory.getDrillBitScale(plungeData.bitId)
 	local boreScale = bitScale * 0.84
 	local fullDrillScale = 1.35 * bitScale
@@ -2391,13 +2437,19 @@ function CutawayDirector.playPlunge(
 	if stagedBit then
 		drillModel = stagedBit.model
 	else
-		drillModel = ModelFactory.buildDrillBitModel(plungeData.bitId, CFrame.new(colX, hoverBaseY, frontZ), {
+		drillModel = ModelFactory.buildDrillBitModel(plungeData.bitId, CFrame.identity, {
 			vfxContext = "Plunge",
 		})
 		drillModel:ScaleTo(fullDrillScale)
-		drillModel.Parent = Workspace
 	end
 	local stagedScale = drillModel:GetScale()
+	local route = getPlungeRoute(column, topPart, drillModel, fullDrillScale, stagedPosition)
+	local colX, frontZ = route.entry.X, route.entry.Z
+	local hoverBaseY = route.launch.Y
+	if not stagedBit then
+		drillModel:PivotTo(CFrame.new(route.launch))
+		drillModel.Parent = Workspace
+	end
 
 	local boreCtrl = createBoreEffectController(colX, wallFaceZ, DECK_Y, boreScale, vfxProfile)
 	DepositVisuals.buildVoidlessBackdrop(boreCtrl.getFolder(), column, colX)
@@ -2417,6 +2469,7 @@ function CutawayDirector.playPlunge(
 	local audioCtrl = createDrillAudioController(autoMode == true)
 
 	local sparkHost = (drillModel:FindFirstChild("TipAnchor") :: BasePart?) or (drillModel.PrimaryPart :: BasePart)
+	local bloodMoonLight = makeBloodMoonDrillLight(sparkHost)
 	local sparks = Instance.new("ParticleEmitter")
 	sparks.Rate = 12 * vfxProfile.boring.sparkRateMult
 	sparks.Speed = NumberRange.new(12, 26)
@@ -2475,11 +2528,16 @@ function CutawayDirector.playPlunge(
 
 	-- Floating boxless HUD banner during plunge (auto-scales to fit narrow phones & tablets)
 	local LAYER_DEPTH_SCALES = { 0.52, 0.65, 0.79, 0.94, 1.10, 1.26, 1.43, 1.62 }
-	local LAYER_DEPTH_HEIGHTS = { 46, 56, 68, 80, 92, 104, 116, 132 }
+	local LAYER_LUCK_SCALES = { 0.56, 0.68, 0.82, 0.96, 1.12, 1.28, 1.44, 1.62 }
+	local LAYER_DEPTH_HEIGHTS = { 48, 58, 70, 84, 98, 114, 130, 148 }
 	local LAYER_MILESTONE_STEPS = { 50, 100, 200, 500, 1000, 2000, 4000, 8000 }
 	local function getDepthScaleForLayer(order: number): number
 		local idx = math.max(1, math.floor(order))
 		return LAYER_DEPTH_SCALES[idx] or math.min(2.05, 1.62 + (idx - 8) * 0.16)
+	end
+	local function getLuckScaleForLayer(order: number): number
+		local idx = math.max(1, math.floor(order))
+		return LAYER_LUCK_SCALES[idx] or math.min(1.95, 1.62 + (idx - 8) * 0.14)
 	end
 	local function getDepthHeightForLayer(order: number): number
 		local idx = math.max(1, math.floor(order))
@@ -2526,31 +2584,6 @@ function CutawayDirector.playPlunge(
 		currentBannerScale = UiKit.fitScale(560, 236, 0.92, 0.38, 0.54, 1.08, vp)
 		bannerScale.Scale = currentBannerScale
 	end)
-
-	if isSupercharged then
-		local critPill = UiKit.makePill({
-			name = "SuperchargedCritBadge",
-			height = 34,
-			position = UDim2.new(0.5, 0, 0, getBelowBannerY(10)),
-			anchorPoint = Vector2.new(0.5, 0),
-			text = "SUPERCHARGED CRIT! +35% DEPTH!",
-			color = Color3.fromRGB(255, 118, 32),
-			textColor = UiKit.Colors.TextOnColor,
-			strokeColor = Color3.fromRGB(255, 228, 100),
-			strokeThickness = 2.8,
-			textSize = 16,
-			textStroke = true,
-			radius = 4,
-			paddingX = 16,
-			parent = screenGui,
-		})
-		critPill.ZIndex = 28
-		task.delay(1.6, function()
-			if critPill.Parent then
-				critPill:Destroy()
-			end
-		end)
-	end
 
 	local depthSlot = Instance.new("Frame")
 	depthSlot.Name = "DepthSlot"
@@ -2670,7 +2703,7 @@ function CutawayDirector.playPlunge(
 
 	local stratumLbl = UiKit.makeLabel({
 		size = UDim2.new(1, -16, 0, 22),
-		text = "Dirt & Topsoil  •  x1.0 Luck",
+		text = "Dirt & Topsoil",
 		color = Color3.new(1, 1, 1),
 		fontFace = UiKit.Fonts.Heavy,
 		textSize = 15,
@@ -2761,6 +2794,219 @@ function CutawayDirector.playPlunge(
 	tallyLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	tallyLayout.Padding = UDim.new(0, 8)
 	tallyLayout.Parent = bonusTallyRow
+
+	-- Single non-overlapping Stratum Breach indicator directly below BonusTallyRow (replaces text on each breach)
+	local breachRow = Instance.new("Frame")
+	breachRow.Name = "BreachIndicatorRow"
+	breachRow.Size = UDim2.new(1, 120, 0, 34)
+	breachRow.BackgroundTransparency = 1
+	breachRow.BorderSizePixel = 0
+	breachRow.LayoutOrder = 6
+	breachRow.ZIndex = 24
+	breachRow.Visible = false
+	breachRow.Parent = banner
+
+	local breachLbl = UiKit.makeLabel({
+		name = "BreachIndicatorLabel",
+		size = UDim2.fromScale(1, 1),
+		text = "",
+		color = Color3.new(1, 1, 1),
+		fontFace = UiKit.Fonts.Heavy,
+		textSize = 21,
+		textStroke = true,
+		textStrokeThickness = 3.2,
+		textStrokeColor = UiKit.Fonts.StrokeColor,
+		parent = breachRow,
+	})
+	breachLbl.ZIndex = 25
+	local breachAnimScale = Instance.new("UIScale")
+	breachAnimScale.Scale = 1
+	breachAnimScale.Parent = breachLbl
+	local breachToken = 0
+
+	-- Single non-overlapping Event Alert row below BreachIndicatorRow (for Supercharged Crit & Vein Fever — never overlaps breach text!)
+	local eventAlertRow = Instance.new("Frame")
+	eventAlertRow.Name = "EventAlertRow"
+	eventAlertRow.Size = UDim2.new(1, 140, 0, 28)
+	eventAlertRow.BackgroundTransparency = 1
+	eventAlertRow.BorderSizePixel = 0
+	eventAlertRow.LayoutOrder = 7
+	eventAlertRow.ZIndex = 24
+	eventAlertRow.Visible = false
+	eventAlertRow.Parent = banner
+
+	local eventAlertLbl = UiKit.makeLabel({
+		name = "EventAlertLabel",
+		size = UDim2.fromScale(1, 1),
+		text = "",
+		color = Color3.fromRGB(255, 214, 72),
+		fontFace = UiKit.Fonts.Heavy,
+		textSize = 17,
+		textStroke = true,
+		textStrokeThickness = 2.8,
+		textStrokeColor = UiKit.Fonts.StrokeColor,
+		parent = eventAlertRow,
+	})
+	eventAlertLbl.ZIndex = 25
+	local eventAlertScale = Instance.new("UIScale")
+	eventAlertScale.Scale = 1
+	eventAlertScale.Parent = eventAlertLbl
+	local eventAlertToken = 0
+
+	local function showEventAlert(text: string, color: Color3, holdSec: number)
+		if not eventAlertRow.Parent then
+			return
+		end
+		eventAlertToken += 1
+		local myToken = eventAlertToken
+		eventAlertLbl.Text = text
+		eventAlertLbl.TextColor3 = color
+		eventAlertLbl.TextTransparency = 0
+		local st = eventAlertLbl:FindFirstChildOfClass("UIStroke")
+		if st then
+			st.Transparency = 0
+		end
+		eventAlertRow.Visible = true
+		if not depthReducedMotion then
+			eventAlertScale.Scale = 1.24
+			TweenService:Create(eventAlertScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+		else
+			eventAlertScale.Scale = 1.0
+		end
+		task.delay(holdSec, function()
+			if eventAlertToken ~= myToken or not eventAlertRow.Parent then
+				return
+			end
+			local fadeInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			local ft = TweenService:Create(eventAlertLbl, fadeInfo, { TextTransparency = 1 })
+			local st2 = eventAlertLbl:FindFirstChildOfClass("UIStroke")
+			if st2 then
+				TweenService:Create(st2, fadeInfo, { Transparency = 1 }):Play()
+			end
+			ft:Play()
+			ft.Completed:Connect(function()
+				if eventAlertToken == myToken and eventAlertRow.Parent then
+					eventAlertRow.Visible = false
+				end
+			end)
+		end)
+	end
+
+	-- Dedicated Left-Side 45-Degree Luck Indicator (grows progressively bigger on every breached layer like the depth meter!)
+	local leftLuckHolder = Instance.new("Frame")
+	leftLuckHolder.Name = "LeftLuckIndicator"
+	leftLuckHolder.Size = UDim2.fromOffset(220, 110)
+	leftLuckHolder.Position = UDim2.new(0.165, 0, 0.42, 0)
+	leftLuckHolder.AnchorPoint = Vector2.new(0.5, 0.5)
+	leftLuckHolder.BackgroundTransparency = 1
+	leftLuckHolder.BorderSizePixel = 0
+	leftLuckHolder.ClipsDescendants = false
+	leftLuckHolder.ZIndex = 27
+	leftLuckHolder.Parent = screenGui
+
+	local leftLuckRespScale = Instance.new("UIScale")
+	leftLuckRespScale.Scale = 1
+	leftLuckRespScale.Parent = leftLuckHolder
+	UiKit.bindResponsive(leftLuckHolder, function(vp: Vector2)
+		local isNarrow = vp.X < 720
+		leftLuckHolder.Position = UDim2.new(if isNarrow then 0.20 else 0.165, 0, if isNarrow then 0.36 else 0.42, 0)
+		leftLuckRespScale.Scale = UiKit.fitScale(280, 160, if isNarrow then 0.34 else 0.25, 0.24, 0.50, 1.02, vp)
+	end)
+
+	local leftLuckRot = Instance.new("Frame")
+	leftLuckRot.Name = "LuckTiltFrame"
+	leftLuckRot.Size = UDim2.fromScale(1, 1)
+	leftLuckRot.Position = UDim2.fromScale(0.5, 0.5)
+	leftLuckRot.AnchorPoint = Vector2.new(0.5, 0.5)
+	leftLuckRot.Rotation = -15
+	leftLuckRot.BackgroundTransparency = 1
+	leftLuckRot.BorderSizePixel = 0
+	leftLuckRot.ClipsDescendants = false
+	leftLuckRot.ZIndex = 27
+	leftLuckRot.Parent = leftLuckHolder
+
+	local leftLuckLayerScale = Instance.new("UIScale")
+	leftLuckLayerScale.Scale = getLuckScaleForLayer(1)
+	leftLuckLayerScale.Parent = leftLuckRot
+
+	local leftLuckShadow = Instance.new("TextLabel")
+	leftLuckShadow.Name = "LuckValueShadow"
+	leftLuckShadow.Size = UDim2.new(1, 0, 0, 68)
+	leftLuckShadow.Position = UDim2.fromOffset(0, 10)
+	leftLuckShadow.BackgroundTransparency = 1
+	leftLuckShadow.Text = "x1.0"
+	leftLuckShadow.TextColor3 = Color3.fromRGB(0, 0, 0)
+	leftLuckShadow.TextTransparency = 0.45
+	leftLuckShadow.FontFace = UiKit.Fonts.Heavy
+	leftLuckShadow.TextSize = 62
+	leftLuckShadow.TextWrapped = false
+	leftLuckShadow.TextXAlignment = Enum.TextXAlignment.Center
+	leftLuckShadow.TextYAlignment = Enum.TextYAlignment.Center
+	leftLuckShadow.ZIndex = 27
+	leftLuckShadow.Parent = leftLuckRot
+
+	local leftLuckValLbl = UiKit.makeLabel({
+		name = "LuckValueLabel",
+		size = UDim2.new(1, 0, 0, 68),
+		position = UDim2.fromOffset(0, 4),
+		text = "x1.0",
+		color = Color3.fromRGB(82, 248, 96),
+		fontFace = UiKit.Fonts.Heavy,
+		textSize = 62,
+		textStroke = true,
+		textStrokeThickness = 5.2,
+		textStrokeColor = UiKit.Fonts.StrokeColor,
+		parent = leftLuckRot,
+	})
+	leftLuckValLbl.TextWrapped = false
+	leftLuckValLbl.ZIndex = 28
+
+	local leftLuckSubLbl = UiKit.makeLabel({
+		name = "LuckTagLabel",
+		size = UDim2.new(1, 0, 0, 28),
+		position = UDim2.fromOffset(0, 70),
+		text = "LUCK",
+		color = Color3.new(1, 1, 1),
+		fontFace = UiKit.Fonts.Heavy,
+		textSize = 24,
+		textStroke = true,
+		textStrokeThickness = 3.6,
+		textStrokeColor = UiKit.Fonts.StrokeColor,
+		parent = leftLuckRot,
+	})
+	leftLuckSubLbl.TextWrapped = false
+	leftLuckSubLbl.ZIndex = 28
+
+	local leftLuckTween: Tween? = nil
+	local function updateLeftLuckForStratum(stratum: GameConfig.StratumDef, punch: boolean)
+		local multText = string.format("x%.1f", stratum.luckMult)
+		leftLuckValLbl.Text = multText
+		leftLuckShadow.Text = multText
+
+		local luckColor = if stratum.order >= 7
+			then Color3.fromRGB(72, 255, 88)
+			elseif stratum.order >= 5 then Color3.fromRGB(76, 248, 92)
+			elseif stratum.order >= 3 then Color3.fromRGB(88, 250, 104)
+			else Color3.fromRGB(108, 255, 122)
+		leftLuckValLbl.TextColor3 = luckColor
+
+		local targetLuckScale = getLuckScaleForLayer(stratum.order)
+		if leftLuckTween then
+			leftLuckTween:Cancel()
+			leftLuckTween = nil
+		end
+		if punch and not depthReducedMotion then
+			leftLuckLayerScale.Scale = targetLuckScale * 1.32
+			leftLuckTween = TweenService:Create(
+				leftLuckLayerScale,
+				TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+				{ Scale = targetLuckScale }
+			)
+			leftLuckTween:Play()
+		else
+			leftLuckLayerScale.Scale = targetLuckScale
+		end
+	end
 
 	local runningTotals = {
 		Luck = 0,
@@ -2892,10 +3138,10 @@ function CutawayDirector.playPlunge(
 		local kind = hit.bonusKind
 		local upperName = string.upper(hit.name)
 		if isJackpot then
-			spotTagLbl.Text = "★ JACKPOT VEIN • " .. upperName .. " ★"
+			spotTagLbl.Text = "JACKPOT VEIN • " .. upperName
 			spotTagLbl.TextColor3 = Color3.fromRGB(255, 224, 72)
 		elseif isFeverTrigger then
-			spotTagLbl.Text = "🔥 VEIN FEVER • " .. upperName
+			spotTagLbl.Text = "VEIN FEVER • " .. upperName
 			spotTagLbl.TextColor3 = Color3.fromRGB(255, 195, 55)
 		else
 			spotTagLbl.Text = "MAJOR HIT • " .. upperName
@@ -2995,7 +3241,7 @@ function CutawayDirector.playPlunge(
 		hitCombo += 1
 		if hitCombo >= 2 then
 			local isFever = hitCombo >= StratumDeposits.FEVER_THRESHOLD
-			local comboText = if isFever then string.format("🔥 x%d FEVER!", hitCombo) else string.format("x%d COMBO", hitCombo)
+			local comboText = if isFever then string.format("x%d FEVER!", hitCombo) else string.format("x%d COMBO", hitCombo)
 			local comboCol = if isFever then Color3.fromRGB(255, 224, 58) else Color3.fromRGB(255, 178, 72)
 			if not comboBadge then
 				local cp, cl = UiKit.makePill({
@@ -3022,39 +3268,7 @@ function CutawayDirector.playPlunge(
 
 		if hitCombo == StratumDeposits.FEVER_THRESHOLD and not feverShown and not autoMode then
 			feverShown = true
-			local feverPopup, feverLbl = UiKit.makePill({
-				name = "VeinFeverPopup",
-				height = 34,
-				position = UDim2.new(0.5, 0, 0, getBelowBannerY(44)),
-				anchorPoint = Vector2.new(0.5, 0),
-				text = "🔥 VEIN FEVER! +25% VEIN BONUSES! 🔥",
-				color = Color3.fromRGB(255, 192, 32),
-				textColor = UiKit.Colors.TextOnColor,
-				strokeColor = UiKit.Colors.Stroke,
-				strokeThickness = 2.8,
-				textSize = 16,
-				textStroke = true,
-				radius = 4,
-				paddingX = 16,
-				parent = screenGui,
-			})
-			feverPopup.ZIndex = 28
-			local fs = Instance.new("UIScale")
-			fs.Scale = 0.72
-			fs.Parent = feverPopup
-			TweenService:Create(fs, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.06 }):Play()
-			task.delay(1.1, function()
-				if feverPopup.Parent then
-					local fadeInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-					local ft = TweenService:Create(feverLbl, fadeInfo, { TextTransparency = 1 })
-					ft:Play()
-					ft.Completed:Connect(function()
-						if feverPopup.Parent then
-							feverPopup:Destroy()
-						end
-					end)
-				end
-			end)
+			showEventAlert("VEIN FEVER! +25% VEIN BONUSES!", Color3.fromRGB(255, 212, 62), 1.35)
 		end
 
 		local kind = hit.bonusKind
@@ -3181,12 +3395,9 @@ function CutawayDirector.playPlunge(
 	local PLUNGE_TOP_CAM_Y = DECK_Y - 28
 	local PLUNGE_BOTTOM_CAM_Y = 48
 	StratumSignController.setPlungeFocus(colX, DECK_Y)
-	local windupTargetCamCF = if stagedPosition then CFrame.lookAt(
-		Vector3.new(colX + 22, hoverBaseY + 10, frontZ + 23),
-		Vector3.new(colX, hoverBaseY + 2, frontZ - 4)
-	) else CFrame.lookAt(
-		Vector3.new(colX, DECK_Y - 22, frontZ + CAM_DIST),
-		Vector3.new(colX, DECK_Y - 20, frontZ - 2)
+	local windupTargetCamCF = CFrame.lookAt(
+		route.launch + Vector3.new(22, 10, 23),
+		route.launch + Vector3.new(0, 1, 0)
 	)
 	local startCamY = math.clamp(startY + PLUNGE_CAM_Y_OFFSET, PLUNGE_BOTTOM_CAM_Y, PLUNGE_TOP_CAM_Y)
 	local startCamCF = CFrame.lookAt(
@@ -3214,6 +3425,7 @@ function CutawayDirector.playPlunge(
 		end
 		banner.Visible = false
 		depthRail.Visible = false
+		leftLuckHolder.Visible = false
 	else
 		if clearCinematicTreatment then
 			clearCinematicTreatment()
@@ -3242,7 +3454,7 @@ function CutawayDirector.playPlunge(
 	chargeRing.CanTouch = false
 	chargeRing.CanQuery = false
 	chargeRing.CastShadow = false
-	chargeRing.CFrame = CFrame.new(colX, hoverBaseY - 2.95 * bitScale, frontZ) * CFrame.Angles(0, 0, math.rad(90))
+	chargeRing.CFrame = CFrame.new(route.launch - Vector3.new(0, 2.95 * bitScale, 0)) * CFrame.Angles(0, 0, math.rad(90))
 	chargeRing.Parent = boreCtrl.getFolder()
 
 	local spinAngle = 0
@@ -3265,7 +3477,7 @@ function CutawayDirector.playPlunge(
 		local jitterY = (math.random() - 0.5) * microShake * 0.5
 		peakHoverY = hoverBaseY + lift
 
-		local drillBaseCF = CFrame.new(colX + jitterX, peakHoverY + jitterY, frontZ)
+		local drillBaseCF = CFrame.new(route.launch.X + jitterX, peakHoverY + jitterY, route.launch.Z)
 		drillModel:PivotTo(drillBaseCF * CFrame.Angles(0, spinAngle, 0))
 		ModelFactory.updateDrillBitAnimation(drillModel, drillBaseCF, spinAngle, windupElapsed)
 		if stagedBit then
@@ -3279,7 +3491,7 @@ function CutawayDirector.playPlunge(
 		local ringDiam = ringStartDiam * (1 - 0.62 * (u ^ 1.25)) + math.sin(u * 26) * 0.35 * boreScale
 		chargeRing.Size = Vector3.new(0.42, math.max(1.2 * boreScale, ringDiam), math.max(1.2 * boreScale, ringDiam))
 		chargeRing.Transparency = 0.55 - 0.35 * u
-		chargeRing.CFrame = CFrame.new(colX + jitterX, peakHoverY + jitterY - 2.95 * bitScale, frontZ) * CFrame.Angles(0, 0, math.rad(90))
+		chargeRing.CFrame = CFrame.new(drillBaseCF.Position - Vector3.new(0, 2.95 * bitScale, 0)) * CFrame.Angles(0, 0, math.rad(90))
 
 		local shakeVec = Vector3.new(math.sin(windupElapsed * 56) * microShake, math.cos(windupElapsed * 49) * microShake * 0.6, 0)
 		if stagedPosition and setCinematicTreatment then
@@ -3306,62 +3518,70 @@ function CutawayDirector.playPlunge(
 	end
 
 	-- Phase 2: Ground-Slam Impact
-	local slamDuration = if cinematic then 1.26 elseif stagedBit then (if autoMode then 0.32 else 0.62) else (if autoMode then 0.05 else 0.11)
-	local releasePoint = if cinematic then 0.56 else 0.46
-	local releaseY = math.max(startY + 0.45, hoverBaseY - 1.8)
+	local slamDuration = if cinematic then 1.26 elseif stagedBit then (if autoMode then 0.32 else 0.62) else (if autoMode then 0.12 else 0.22)
+	local releasePoint = if cinematic then 0.46 else 0.38
+	local releasePosition = Vector3.new(route.launch.X, math.max(route.clearY, hoverBaseY - 1.8), route.launch.Z)
+	local edgePosition = Vector3.new(colX, releasePosition.Y, frontZ)
+	local needsHandoff = (Vector2.new(releasePosition.X, releasePosition.Z) - Vector2.new(colX, frontZ)).Magnitude > 0.05
+	local handoffEnd = if needsHandoff then 0.73 else releasePoint
 	local released = false
 	local slamElapsed = 0
 	local slamStartCamCF = cam.CFrame
 	local slamStartFov = cam.FieldOfView
+	local windupPosition = drillModel:GetPivot().Position
+	bloodMoonLight.Enabled = isBloodMoonActive()
 	while slamElapsed < slamDuration do
 		local dt = RunService.RenderStepped:Wait()
 		slamElapsed += dt
 		local u = math.clamp(slamElapsed / slamDuration, 0, 1)
-		local slamEase = u * u
-		local curSlamY = peakHoverY + (startY - peakHoverY) * slamEase
-		if stagedBit then
-			-- Pay out below the ready position before releasing into the cutaway.
-			local progress = if u < releasePoint then u / releasePoint else (u - releasePoint) / (1 - releasePoint)
-			curSlamY = if u < releasePoint
-				then peakHoverY + (releaseY - peakHoverY) * progress * progress
-				else releaseY + (startY - releaseY) * progress
+		local dropProgress = math.clamp((u - handoffEnd) / (1 - handoffEnd), 0, 1)
+		local position: Vector3
+		if u < releasePoint then
+			local payout = u / releasePoint
+			position = windupPosition:Lerp(releasePosition, payout * payout)
+		elseif u < handoffEnd then
+			local cross = (u - releasePoint) / (handoffEnd - releasePoint)
+			position = releasePosition:Lerp(edgePosition, cross * cross * (3 - 2 * cross))
+		else
+			position = edgePosition:Lerp(route.entry, dropProgress * dropProgress)
 		end
-		spinAngle += dt * (38 + 18 * dramaIntensity)
-		local drillBaseCF = CFrame.new(colX, curSlamY, frontZ)
+
 		if stagedBit then
 			if u < releasePoint then
-				stagedBit.moveHolder(drillBaseCF.Position)
+				stagedBit.moveHolder(position)
 			else
 				if not released then
-					stagedBit.moveHolder(Vector3.new(colX, releaseY, frontZ))
+					stagedBit.moveHolder(releasePosition)
 					stagedBit.release()
 					released = true
 				end
-				local afterRelease = (u - releasePoint) / (1 - releasePoint)
-				drillModel:ScaleTo(stagedScale + (fullDrillScale - stagedScale) * afterRelease)
+				drillModel:ScaleTo(stagedScale + (fullDrillScale - stagedScale) * dropProgress)
 			end
 		end
+		spinAngle += dt * (38 + 18 * dramaIntensity)
+		local drillBaseCF = CFrame.new(position)
 		drillModel:PivotTo(drillBaseCF * CFrame.Angles(0, spinAngle, 0))
 		ModelFactory.updateDrillBitAnimation(drillModel, drillBaseCF, spinAngle, windupElapsed + slamElapsed)
-		if setCinematicTreatment then
-			-- Follow the payout downward, then open the shot into the existing layer view.
-			local blend = math.clamp((u - 0.47) / 0.53, 0, 1)
-			local ease = blend * blend * (3 - 2 * blend)
-			local releaseShot = slamStartCamCF + Vector3.new(-2.5 * u, curSlamY - peakHoverY, 1.4 * u)
-			cam.CFrame = releaseShot:Lerp(startCamCF, ease)
-			cam.FieldOfView = slamStartFov + (plungeFov - slamStartFov) * ease
-			if u < 1 then
-				setCinematicTreatment(1 - 0.99 * ease * ease)
-			end
-		else
-			cam.CFrame = slamStartCamCF:Lerp(startCamCF, slamEase)
-			cam.FieldOfView = plungeFov
+		bloodMoonLight.Enabled = isBloodMoonActive()
+
+		-- Both shots move with the bit so the camera can blend during the drop.
+		local blend = dropProgress * dropProgress * (3 - 2 * dropProgress)
+		local releaseShot = slamStartCamCF + (position - windupPosition)
+		local columnShot = startCamCF + (position - route.entry)
+		cam.CFrame = releaseShot:Lerp(columnShot, blend)
+		cam.FieldOfView = slamStartFov + (plungeFov - slamStartFov) * blend
+		if setCinematicTreatment and u < 1 then
+			setCinematicTreatment(1 - 0.99 * blend * blend)
 		end
 	end
 	if setCinematicTreatment then
 		setCinematicTreatment(0)
 		banner.Visible = true
 		depthRail.Visible = true
+		leftLuckHolder.Visible = true
+	end
+	if isSupercharged then
+		showEventAlert("SUPERCHARGED CRIT! +35% DEPTH!", Color3.fromRGB(255, 168, 52), 1.65)
 	end
 
 	boreCtrl.triggerSurfaceEntry(GameConfig.STRATA[1])
@@ -3433,11 +3653,11 @@ function CutawayDirector.playPlunge(
 
 	local pbBar: Part?, pbLbl: TextLabel?, pbBroken = nil, nil, false
 	if prevBestDepth >= 10 then
-		pbBar, pbLbl, pbBroken = makeDepthFlag(prevBestDepth, "★ BEST: " .. DrillMath.formatMeters(prevBestDepth), Color3.fromRGB(80, 235, 255), -1)
+		pbBar, pbLbl, pbBroken = makeDepthFlag(prevBestDepth, "BEST: " .. DrillMath.formatMeters(prevBestDepth), Color3.fromRGB(80, 235, 255), -1)
 	end
 	local srvBar: Part?, srvLbl: TextLabel?, srvBroken = nil, nil, false
 	if serverBestDepth >= 10 and math.abs(serverBestDepth - prevBestDepth) >= 15 then
-		srvBar, srvLbl, srvBroken = makeDepthFlag(serverBestDepth, string.format("👑 RECORD: %s (%s)", DrillMath.formatMeters(serverBestDepth), serverBestHolder), Color3.fromRGB(255, 200, 65), 1)
+		srvBar, srvLbl, srvBroken = makeDepthFlag(serverBestDepth, string.format("RECORD: %s (%s)", DrillMath.formatMeters(serverBestDepth), serverBestHolder), Color3.fromRGB(255, 200, 65), 1)
 	end
 
 	local simElapsed = 0
@@ -3539,43 +3759,39 @@ function CutawayDirector.playPlunge(
 				end)
 			end
 
-			local breachPopup, breachLbl = UiKit.makePill({
-				name = "BreachLuckPopup",
-				height = 30,
-				position = UDim2.new(0.5, 0, 0, getBelowBannerY(10)),
-				anchorPoint = Vector2.new(0.5, 0),
-				text = string.format("BREACHED %s!  •  x%.1f LUCK!", string.upper(stratum.name), stratum.luckMult),
-				color = stratum.color,
-				textColor = UiKit.Colors.TextOnColor,
-				strokeColor = UiKit.Colors.Stroke,
-				strokeThickness = 2.6,
-				textSize = 15,
-				textStroke = true,
-				radius = 4,
-				paddingX = 14,
-				parent = screenGui,
-			})
-			breachPopup.ZIndex = 27
-			local bScale = Instance.new("UIScale")
-			bScale.Scale = 0.72
-			bScale.Parent = breachPopup
-			TweenService:Create(bScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.05 }):Play()
-			task.delay(0.85, function()
-				if breachPopup.Parent then
-					local fadeInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-					local ft = TweenService:Create(breachLbl, fadeInfo, { TextTransparency = 1 })
-					local bStroke = breachLbl:FindFirstChildOfClass("UIStroke")
-					if bStroke then
-						TweenService:Create(bStroke, fadeInfo, { Transparency = 1 }):Play()
-					end
-					ft:Play()
-					ft.Completed:Connect(function()
-						if breachPopup.Parent then
-							breachPopup:Destroy()
-						end
-					end)
+			-- Update the single non-overlapping Breach indicator (replaces previous breach text)
+			breachToken += 1
+			local myBreachToken = breachToken
+			breachLbl.Text = string.format("BREACHED %s!", string.upper(stratum.name))
+			breachLbl.TextColor3 = stratum.color:Lerp(Color3.new(1, 1, 1), 0.25)
+			breachLbl.TextTransparency = 0
+			local bStroke = breachLbl:FindFirstChildOfClass("UIStroke")
+			if bStroke then
+				bStroke.Transparency = 0
+			end
+			breachRow.Visible = true
+			breachAnimScale.Scale = 1.28
+			TweenService:Create(breachAnimScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+			task.delay(1.35, function()
+				if breachToken ~= myBreachToken or not breachRow.Parent then
+					return
 				end
+				local fadeInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+				local ft = TweenService:Create(breachLbl, fadeInfo, { TextTransparency = 1 })
+				local st = breachLbl:FindFirstChildOfClass("UIStroke")
+				if st then
+					TweenService:Create(st, fadeInfo, { Transparency = 1 }):Play()
+				end
+				ft:Play()
+				ft.Completed:Connect(function()
+					if breachToken == myBreachToken and breachRow.Parent then
+						breachRow.Visible = false
+					end
+				end)
 			end)
+
+			-- Grow and punch the separate left-side 45-degree Luck indicator
+			updateLeftLuckForStratum(stratum, true)
 
 			local bs = Instance.new("Sound")
 			bs.SoundId = AUDIO_RECORD_CHIME
@@ -3598,6 +3814,7 @@ function CutawayDirector.playPlunge(
 		local drillBaseCF = CFrame.new(colX + tremorX, curY + tremorY, frontZ)
 		drillModel:PivotTo(drillBaseCF * CFrame.Angles(0, spinAngle, 0))
 		ModelFactory.updateDrillBitAnimation(drillModel, drillBaseCF, spinAngle, realElapsed)
+		bloodMoonLight.Enabled = isBloodMoonActive()
 		boreCtrl.update(fxDt, curY, stratum, true, momentumNorm)
 		depositField.update(curY - tipOffset, dt, onDepositHit, simTimeScale)
 		atmoCtrl.update(curY, stratum.order)
@@ -3666,7 +3883,7 @@ function CutawayDirector.playPlunge(
 			local jy = math.cos(realElapsed * 53) * jitterAmp * 0.65
 			depthAnchor.Position = UDim2.new(0.5, jx, 0.5, jy)
 		end
-		stratumLbl.Text = string.format("%s  •  x%.1f Luck", stratum.name, stratum.luckMult)
+		stratumLbl.Text = stratum.name
 		stratumLbl.TextColor3 = Color3.new(1, 1, 1)
 		if isSupercharged then
 			descLbl.Text = "SUPERCHARGED MOLTEN PLUNGE! +35% DEPTH"
@@ -3681,7 +3898,7 @@ function CutawayDirector.playPlunge(
 		if pbBar and pbLbl and not pbBroken and curDepth > prevBestDepth then
 			pbBroken = true
 			pbBar.Color = Color3.fromRGB(255, 220, 65)
-			pbLbl.Text = "★ NEW PERSONAL BEST!"
+			pbLbl.Text = "NEW PERSONAL BEST!"
 			pbLbl.TextColor3 = Color3.fromRGB(255, 220, 65)
 			local s = Instance.new("Sound")
 			s.SoundId = AUDIO_RECORD_CHIME
@@ -3696,7 +3913,7 @@ function CutawayDirector.playPlunge(
 		if srvBar and srvLbl and not srvBroken and curDepth > serverBestDepth then
 			srvBroken = true
 			srvBar.Color = Color3.fromRGB(255, 115, 255)
-			srvLbl.Text = "👑 NEW SERVER RECORD!"
+			srvLbl.Text = "NEW SERVER RECORD!"
 			srvLbl.TextColor3 = Color3.fromRGB(255, 115, 255)
 			local s = Instance.new("Sound")
 			s.SoundId = AUDIO_RECORD_CHIME
@@ -3718,7 +3935,7 @@ function CutawayDirector.playPlunge(
 		local baseShake = ((0.12 + hardness * 0.16) * momentumShakeScale + breachPunch * 0.65) * critShakeMult * vfxProfile.boring.shakeMult * (1 - alpha * 0.55)
 		local shakeX = math.sin(realElapsed * 48) * baseShake
 		local shakeY = math.cos(realElapsed * 41) * baseShake * 0.45
-		local camY = math.clamp(curY + PLUNGE_CAM_Y_OFFSET, PLUNGE_BOTTOM_CAM_Y, PLUNGE_TOP_CAM_Y)
+		local camY = math.clamp(curY + PLUNGE_CAM_Y_OFFSET, math.min(PLUNGE_BOTTOM_CAM_Y, curY + 26), PLUNGE_TOP_CAM_Y)
 		curSlowMoFov += (slowMoZoomFovTarget * slowMoBlend - curSlowMoFov) * math.clamp(dt * 10, 0, 1)
 		curSlowMoDist += (slowMoZoomDistTarget * slowMoBlend - curSlowMoDist) * math.clamp(dt * 10, 0, 1)
 		cam.FieldOfView = plungeFov - curSlowMoFov
@@ -3751,7 +3968,8 @@ function CutawayDirector.playPlunge(
 	audioCtrl.fadeOut(0.45)
 	local finalMetersText = DrillMath.formatMeters(targetDepth)
 	setDepthText(finalMetersText)
-	stratumLbl.Text = string.format("FINAL DEPTH  •  %s  •  x%.1f Luck", finalStratum.name, finalStratum.luckMult)
+	stratumLbl.Text = string.format("FINAL DEPTH  •  %s", finalStratum.name)
+	updateLeftLuckForStratum(finalStratum, true)
 	depthAnchor.Rotation = 0
 	depthAnchor.Position = UDim2.fromScale(0.5, 0.5)
 	local finalScale = getDepthScaleForLayer(finalStratum.order)
@@ -3772,7 +3990,7 @@ function CutawayDirector.playPlunge(
 	end
 
 	local windDuration = if autoMode then 0.15 else 0.30
-	local finalCamY = math.clamp(targetY + PLUNGE_CAM_Y_OFFSET, PLUNGE_BOTTOM_CAM_Y, PLUNGE_TOP_CAM_Y)
+	local finalCamY = math.clamp(targetY + PLUNGE_CAM_Y_OFFSET, math.min(PLUNGE_BOTTOM_CAM_Y, targetY + 26), PLUNGE_TOP_CAM_Y)
 	local finalCamCF = CFrame.lookAt(
 		Vector3.new(colX, finalCamY, frontZ + CAM_DIST),
 		Vector3.new(colX, finalCamY - 2, frontZ - 2)
@@ -3786,6 +4004,7 @@ function CutawayDirector.playPlunge(
 		local drillBaseCF = CFrame.new(colX, targetY, frontZ)
 		drillModel:PivotTo(drillBaseCF * CFrame.Angles(0, spinAngle, 0))
 		ModelFactory.updateDrillBitAnimation(drillModel, drillBaseCF, spinAngle, realElapsed + windElapsed)
+		bloodMoonLight.Enabled = isBloodMoonActive()
 		boreCtrl.update(dt, targetY, finalStratum, false, 0)
 		depositField.update(targetY - tipOffset, dt, onDepositHit)
 		curSlowMoFov += (0 - curSlowMoFov) * math.clamp(dt * 12, 0, 1)
@@ -3801,6 +4020,9 @@ function CutawayDirector.playPlunge(
 
 	StratumSignController.clearPlungeFocus()
 	banner:Destroy()
+	if leftLuckHolder.Parent then
+		leftLuckHolder:Destroy()
+	end
 	if hitSpotlight.Parent then
 		hitSpotlight:Destroy()
 	end
@@ -3825,6 +4047,17 @@ function CutawayDirector.playPlunge(
 	local drama = getRevealDrama(rarityDef.id, findInst.mutationId, sizeId, autoMode == true)
 	local palette = getRevealPalette(rarityDef.id)
 
+	local revealNotified = false
+	local function notifyRevealOnce()
+		if revealNotified then
+			return
+		end
+		revealNotified = true
+		if onRevealShown then
+			onRevealShown()
+		end
+	end
+
 	local playedTitanicCinematic = playTrueToSizeCinematic(
 		screenGui,
 		cam,
@@ -3841,7 +4074,8 @@ function CutawayDirector.playPlunge(
 		palette,
 		plungeData.isNewDiscovery == true,
 		autoMode == true,
-		reducedMotion
+		reducedMotion,
+		notifyRevealOnce
 	)
 
 	local modal = Instance.new("TextButton")
@@ -4377,6 +4611,7 @@ function CutawayDirector.playPlunge(
 		TweenService:Create(cam, TweenInfo.new(0.38, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { FieldOfView = math.max(58, plungeFov - 6) }):Play()
 	end
 
+	notifyRevealOnce()
 	if not playedTitanicCinematic then
 		playExcavatedSfx(rarityDef.id, findInst.mutationId, plungeData.isNewDiscovery == true, autoMode == true)
 	end

@@ -720,8 +720,59 @@ function UiKit.makeIconTile(props: {
 	return tile, badgeLbl
 end
 
-function UiKit.popToast(_container: Frame, _message: string, _color: Color3?)
-	return
+function UiKit.popToast(container: Frame, message: string, color: Color3?)
+	if not container or not container.Parent or type(message) ~= "string" or message == "" then
+		return
+	end
+	-- Keep at most 2 floating messages stacked cleanly (zero box background!)
+	local existing: { GuiObject } = {}
+	for _, child in ipairs(container:GetChildren()) do
+		if child:IsA("GuiObject") and child.Name == "FloatingToast" then
+			table.insert(existing, child)
+		end
+	end
+	while #existing >= 2 do
+		local oldest = table.remove(existing, 1)
+		if oldest and oldest.Parent then
+			oldest:Destroy()
+		end
+	end
+
+	local toast = Instance.new("TextLabel")
+	toast.Name = "FloatingToast"
+	toast.Size = UDim2.new(1, 0, 0, 30)
+	toast.BackgroundTransparency = 1
+	toast.BorderSizePixel = 0
+	toast.Text = message
+	toast.TextColor3 = color or Color3.new(1, 1, 1)
+	toast.FontFace = FontTheme.Heavy
+	toast.TextSize = 19
+	toast.TextWrapped = true
+	toast.TextXAlignment = Enum.TextXAlignment.Center
+	toast.TextYAlignment = Enum.TextYAlignment.Center
+	toast.ZIndex = container.ZIndex + 2
+	toast.Parent = container
+
+	local stroke = UiKit.addStroke(toast, 3.0, FontTheme.StrokeColor, Enum.ApplyStrokeMode.Contextual)
+	local sc = Instance.new("UIScale")
+	sc.Scale = 0.78
+	sc.Parent = toast
+	TweenService:Create(sc, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+	task.delay(2.4, function()
+		if not toast.Parent then
+			return
+		end
+		local fadeInfo = TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		local tw = TweenService:Create(toast, fadeInfo, { TextTransparency = 1 })
+		TweenService:Create(stroke, fadeInfo, { Transparency = 1 }):Play()
+		tw:Play()
+		tw.Completed:Connect(function()
+			if toast.Parent then
+				toast:Destroy()
+			end
+		end)
+	end)
 end
 
 -- Crisp pure-Luau cartoon vector icons matching the reference stud-simulator artwork
@@ -755,6 +806,7 @@ UiKit.IconAssets = {
 	Index = "rbxassetid://135571623564676",
 	Shop = "rbxassetid://109512739250770",
 	Cash = "rbxassetid://117611898742694",
+	Upgrades = "rbxassetid://93054049495372",
 }
 
 local function makeIconImage(holder: Frame, name: string, assetId: string, scale: number): ImageLabel
@@ -843,10 +895,9 @@ function UiKit.Icons.buildDrillBit(holder: Frame)
 	iconPart(holder, UDim2.fromOffset(10, 10), UDim2.new(0.5, 0, 0.5, 9), Color3.fromRGB(162, 178, 198), 2, 45, 2.2, 1)
 end
 
--- Upgrades arrow icon (for Upgrades / Quarry header)
+-- Upgrades arrow icon: Custom shadowless green upward arrow (for Upgrades / Quarry header)
 function UiKit.Icons.buildUpgrades(holder: Frame)
-	iconPart(holder, UDim2.fromOffset(12, 16), UDim2.new(0.5, 0, 0.5, 6), Color3.fromRGB(255, 232, 62), 2, 0, 2.2, 1)
-	iconPart(holder, UDim2.fromOffset(18, 18), UDim2.new(0.5, 0, 0.5, -5), Color3.fromRGB(255, 232, 62), 2, 45, 2.2, 2)
+	makeIconImage(holder, "UpgradesIconImage", UiKit.IconAssets.Upgrades, 1.14)
 end
 
 -- Fusion icon: Converging cyan & magenta crystals around a bright core (for Fuse tile & header)

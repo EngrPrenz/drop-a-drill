@@ -675,7 +675,7 @@ local function attachWallLightAndShimmer(
 		lbl.FontFace = FontTheme.Heavy
 		lbl.TextColor3 = goldCol
 		lbl.TextScaled = true
-		lbl.Text = "★ JACKPOT VEIN ★"
+		lbl.Text = "JACKPOT VEIN"
 		lbl.Parent = bb
 
 		local st = Instance.new("UIStroke")
@@ -1103,7 +1103,7 @@ function DepositVisuals.createPlungeField(
 		subLabel.FontFace = FontTheme.Heavy
 		subLabel.TextColor3 = Color3.new(1, 1, 1)
 		subLabel.TextScaled = true
-		subLabel.Text = if node.isJackpot then ("★ JACKPOT • " .. string.upper(node.hit.name)) else string.upper(node.hit.name)
+		subLabel.Text = if node.isJackpot then ("JACKPOT • " .. string.upper(node.hit.name)) else string.upper(node.hit.name)
 		subLabel.Parent = bb
 
 		local subStroke = Instance.new("UIStroke")

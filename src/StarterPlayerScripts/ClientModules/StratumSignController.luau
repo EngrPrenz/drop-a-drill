@@ -31,7 +31,7 @@ local plungeY = GameConfig.TOTAL_COLUMN_HEIGHT
 
 local NORMAL_SIGN_SIZE = Vector3.new(54, 21, 0.2)
 local PLUNGE_SIGN_SIZE = Vector3.new(38, 15, 0.2)
-local PLUNGE_SIGN_OFFSET_X = -36
+local PLUNGE_SIGN_OFFSET_X = 42
 
 local function hideStaticLabels(column: Instance)
 	for _, desc in ipairs(column:GetDescendants()) do

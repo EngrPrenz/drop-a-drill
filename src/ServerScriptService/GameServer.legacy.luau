@@ -2340,6 +2340,37 @@ for _, existingPlayer in ipairs(Players:GetPlayers()) do
 	task.spawn(onPlayerAdded, existingPlayer)
 end
 
+-- Pending rare discovery broadcasts (held until client actually reveals the relic so digging is never spoiled!)
+local discoveryAnnouncementSeq = 0
+local pendingRareDiscoveries: {
+	[number]: {
+		token: number,
+		msg: string,
+		annColor: { number },
+		vfx: { [string]: any },
+	},
+} = {}
+
+local function flushPendingDiscovery(userId: number, expectedToken: number?)
+	local entry = pendingRareDiscoveries[userId]
+	if not entry then
+		return
+	end
+	if expectedToken ~= nil and entry.token ~= expectedToken then
+		return
+	end
+	pendingRareDiscoveries[userId] = nil
+	for _, other in ipairs(Players:GetPlayers()) do
+		StateSync:FireClient(other, {
+			announcement = entry.msg,
+			announcementColor = entry.annColor,
+		})
+	end
+	if DrillVFXEvent then
+		DrillVFXEvent:FireAllClients(entry.vfx)
+	end
+end
+
 Players.PlayerRemoving:Connect(function(player: Player)
 	joiningUsers[player.UserId] = nil
 	player:SetAttribute("IsTraining", false)
@@ -2362,6 +2393,7 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	lastAdminBroadcastAt[player.UserId] = nil
 	perfectStreaks[player.UserId] = nil
 	pendingGifts[player.UserId] = nil
+	pendingRareDiscoveries[player.UserId] = nil
 	if plotIndex and plotOwners[plotIndex] == player then
 		plotOwners[plotIndex] = nil
 		syncPlotVisuals(plotIndex, nil, nil)
@@ -2578,20 +2610,23 @@ LaunchDrill.OnServerInvoke = function(player: Player, arg1: any)
 		})
 	end
 
+	local discoveryAnnouncementToken: number? = nil
 	if findDef.rarity == "Legendary" or findDef.rarity == "Mythic" or findDef.rarity == "Secret" or mutDef.id == "Void" or sizeDef.id == "Colossal" then
+		-- Flush any previous un-announced discovery before queuing the new one
+		flushPendingDiscovery(player.UserId, nil)
 		local secretPrefix = if findDef.rarity == "Secret" then "[SECRET] " else ""
 		local sizePrefix = if sizeDef.id ~= "Normal" then ("[" .. sizeDef.name .. "] ") else ""
 		local mutPrefix = if mutDef.id ~= "Normal" then ("[" .. mutDef.name .. "] ") else ""
 		local msg = string.format("%s unearthed %s%s%s%s (%s)!", player.DisplayName, secretPrefix, sizePrefix, mutPrefix, findDef.name, DrillMath.formatOneIn(oneIn))
 		local annColor = if findDef.rarity == "Secret" then { 56, 245, 224 } elseif sizeDef.id == "Colossal" then { 255, 85, 135 } elseif mutDef.id == "Void" then { 175, 75, 255 } elseif findDef.rarity == "Mythic" then { 255, 75, 115 } else { 255, 185, 45 }
-		for _, other in ipairs(Players:GetPlayers()) do
-			StateSync:FireClient(other, {
-				announcement = msg,
-				announcementColor = annColor,
-			})
-		end
-		if DrillVFXEvent then
-			DrillVFXEvent:FireAllClients({
+		discoveryAnnouncementSeq += 1
+		local myToken = discoveryAnnouncementSeq
+		discoveryAnnouncementToken = myToken
+		pendingRareDiscoveries[player.UserId] = {
+			token = myToken,
+			msg = msg,
+			annColor = annColor,
+			vfx = {
 				kind = "RareDiscovery",
 				userId = player.UserId,
 				bitId = bitDef.id,
@@ -2600,14 +2635,19 @@ LaunchDrill.OnServerInvoke = function(player: Player, arg1: any)
 				mutationId = mutDef.id,
 				sizeId = sizeDef.id,
 				plotIndex = plotIdx or 1,
-			})
-		end
+			},
+		}
+		-- Safety fallback in case the client skips or disconnects before notifying reveal
+		task.delay(18, function()
+			flushPendingDiscovery(player.UserId, myToken)
+		end)
 	end
 
 	return {
 		ok = true,
 		bitId = bitDef.id,
 		autoEquipToast = autoEquipToast,
+		discoveryAnnouncementToken = discoveryAnnouncementToken,
 		depth = depthMeters,
 		baseDepth = baseDepthMeters,
 		depositSeed = depositSeed,
@@ -2716,6 +2756,8 @@ TrainAction.OnServerEvent:Connect(function(player: Player, req: any)
 		if hrp then
 			hrp.CFrame = WorldBuilder.getFusionChamberFrontCFrame(worldFolder)
 		end
+	elseif req.action == "AnnounceDiscovery" then
+		flushPendingDiscovery(userId, if type(req.token) == "number" then req.token else nil)
 	elseif req.action == "LeaveTraining" then
 		trainingCooldownUntil[userId] = os.clock() + GameConfig.TRAINING_MINIGAME.reentryCooldownSec
 		trainingStates[userId] = false

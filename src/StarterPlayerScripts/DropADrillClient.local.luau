@@ -1198,6 +1198,26 @@ local function triggerDrillFlow(autoMode: boolean)
 	if isDrilling or not clientState.profile then
 		return
 	end
+	if #(clientState.profile.finds or {}) >= GameConfig.MAX_INVENTORY_FINDS then
+		if autoMode then
+			if clientState.profile.autoDrill then
+				clientState.profile.autoDrill = false
+				if autoBtn then
+					autoBtn.Text = "Auto OFF"
+					autoBtn.BackgroundColor3 = Color3.fromRGB(110, 110, 118)
+				end
+				task.spawn(function()
+					pcall(function()
+						MetaAction:InvokeServer({ action = "ToggleAutoDrill", enabled = false })
+					end)
+				end)
+				UiKit.popToast(toastHolder, string.format("Auto-Drill paused: Inventory full (%d)! Sell duplicates in Museum.", GameConfig.MAX_INVENTORY_FINDS), UiKit.Colors.Danger)
+			end
+		else
+			UiKit.popToast(toastHolder, string.format("Inventory full (%d)! Sell duplicates in Museum.", GameConfig.MAX_INVENTORY_FINDS), UiKit.Colors.Danger)
+		end
+		return
+	end
 	if isModalOpen or isOfflineModalOpen then
 		if autoMode then
 			return
@@ -1252,7 +1272,13 @@ local function triggerDrillFlow(autoMode: boolean)
 	if autoMode then
 		timingScore = 0.85
 	else
-		timingScore = CutawayDirector.runPowerGauge(screenGui, bitId, clientState.perfectStreak, cliffRig)
+		local gaugeOk, gaugeScore = pcall(CutawayDirector.runPowerGauge, screenGui, bitId, clientState.perfectStreak, cliffRig)
+		if gaugeOk then
+			timingScore = gaugeScore
+		else
+			warn("[DropADrillClient] Power gauge error:", gaugeScore)
+			timingScore = nil
+		end
 	end
 
 	if not timingScore then
@@ -1279,21 +1305,16 @@ local function triggerDrillFlow(autoMode: boolean)
 		postDrillToast = if postDrillToast then postDrillToast .. "  •  " .. note else note
 	end
 
-	if autoMode then
-		task.spawn(function()
-			CutawayDirector.playPlunge(screenGui, clientState.plotIndex, res, function(choice, uid)
-				if choice == "PlaceBest" then
-					MuseumAction:InvokeServer({ action = "PlaceBest" })
-				elseif choice == "SellFind" then
-					MuseumAction:InvokeServer({ action = "SellFind", findUid = uid })
-				elseif choice == "Hold" then
-					MuseumAction:InvokeServer({ action = "AddToHotbar", findUid = uid, autoHold = true })
-				end
-				restoreMovement()
-			end, true, cliffRig.takeBit, seasonalHud.isBloodMoonActive)
-		end)
-	else
-		CutawayDirector.playPlunge(screenGui, clientState.plotIndex, res, function(choice, uid)
+	local discoveryToken = res.discoveryAnnouncementToken
+	local function onRevealShown()
+		if type(discoveryToken) == "number" then
+			TrainAction:FireServer({ action = "AnnounceDiscovery", token = discoveryToken })
+		end
+	end
+
+	local function runPlungeSafely(isAuto: boolean)
+		local finished = false
+		local plungeOk, plungeErr = pcall(CutawayDirector.playPlunge, screenGui, clientState.plotIndex, res, function(choice, uid)
 			if choice == "PlaceBest" then
 				MuseumAction:InvokeServer({ action = "PlaceBest" })
 			elseif choice == "SellFind" then
@@ -1301,8 +1322,21 @@ local function triggerDrillFlow(autoMode: boolean)
 			elseif choice == "Hold" then
 				MuseumAction:InvokeServer({ action = "AddToHotbar", findUid = uid, autoHold = true })
 			end
+			finished = true
 			restoreMovement()
-		end, false, cliffRig.takeBit, seasonalHud.isBloodMoonActive)
+		end, isAuto, cliffRig.takeBit, seasonalHud.isBloodMoonActive, onRevealShown)
+		if not plungeOk then
+			warn("[DropADrillClient] Plunge error:", plungeErr)
+		end
+		if not finished then
+			restoreMovement()
+		end
+	end
+
+	if autoMode then
+		task.spawn(runPlungeSafely, true)
+	else
+		runPlungeSafely(false)
 	end
 end
 
@@ -2021,8 +2055,8 @@ RunService.Heartbeat:Connect(function()
 		local pos = hrp.Position
 		local minZ = whiteFront.Position.Z + whiteFront.Size.Z * 0.5
 		local maxZ = surfacePart.Position.Z + surfacePart.Size.Z * 0.5
-		local topY = surfacePart.Position.Y + surfacePart.Size.Y * 0.5
-		if pos.Z > minZ and pos.Z <= maxZ and math.abs(pos.X - surfacePart.Position.X) <= surfacePart.Size.X * 0.5 and math.abs(pos.Y - topY) <= 14 then
+		local topY = math.max(surfacePart.Position.Y + surfacePart.Size.Y * 0.5, whiteFront.Position.Y)
+		if pos.Z > minZ and pos.Z <= maxZ and math.abs(pos.X - surfacePart.Position.X) <= surfacePart.Size.X * 0.5 and math.abs(pos.Y - topY) <= 18 then
 			onLaunchZone = true
 		end
 	end
@@ -2040,6 +2074,7 @@ end)
 -- PC/Laptop Shift-to-Run + Click/Tap Screen to Dig in Drill Area
 local digTouchStartPos: Vector3? = nil
 local digTouchObj: InputObject? = nil
+local digMouseStartPos: Vector3? = nil
 
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	-- PC / Laptop Sprint (hold LeftShift or RightShift)
@@ -2059,7 +2094,7 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	end
 
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		task.spawn(triggerDrillFlow, false)
+		digMouseStartPos = input.Position
 	elseif input.UserInputType == Enum.UserInputType.Touch then
 		digTouchStartPos = input.Position
 		digTouchObj = input
@@ -2070,6 +2105,15 @@ UserInputService.InputEnded:Connect(function(input: InputObject, _gameProcessed:
 	if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
 		shiftHeld = false
 		applySprintState()
+		return
+	end
+
+	if input.UserInputType == Enum.UserInputType.MouseButton1 and digMouseStartPos then
+		local moved = (input.Position - digMouseStartPos).Magnitude
+		digMouseStartPos = nil
+		if moved <= 14 and isInDrillArea and not isAnyWindowOpen() and clientState.profile ~= nil and (os.clock() - lastDrillFinishedAt) > 0.45 then
+			task.spawn(triggerDrillFlow, false)
+		end
 		return
 	end
 
@@ -2090,6 +2134,7 @@ UserInputService.WindowFocusReleased:Connect(function()
 	end
 	digTouchStartPos = nil
 	digTouchObj = nil
+	digMouseStartPos = nil
 end)
 
 -- Gently spin & hover the 3 showcase drill bits at the BitShopStall and high-tier Quarry boulder crowns when nearby

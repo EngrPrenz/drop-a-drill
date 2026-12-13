@@ -907,7 +907,7 @@ function SignageBuilder.ensureTrophyPlaque(trophyModel: Model)
 	headerLbl.Size = UDim2.fromScale(0.94, 0.20)
 	headerLbl.BackgroundTransparency = 1
 	headerLbl.FontFace = FontTheme.Heavy
-	headerLbl.Text = "★ #1 TROPHY ★"
+	headerLbl.Text = "#1 TROPHY"
 	headerLbl.TextColor3 = GOLD_BRIGHT
 	headerLbl.TextScaled = true
 	headerLbl.Parent = bg
