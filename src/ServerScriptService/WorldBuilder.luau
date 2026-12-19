@@ -1663,6 +1663,411 @@ function WorldBuilder.buildRebirthMonument(parent: Instance, baseCF: CFrame): Mo
 	return monument
 end
 
+function WorldBuilder.buildFusionChamber(parent: Instance, baseCF: CFrame): Model
+	local chamber = Instance.new("Model")
+	chamber.Name = "FusionChamber"
+	chamber:SetAttribute("ChamberVersion", 2)
+	chamber.Parent = parent
+
+	local NAVY_DARK = Color3.fromRGB(34, 30, 74)
+	local SLATE_MID = Color3.fromRGB(64, 72, 92)
+	local INDIGO_MID = Color3.fromRGB(58, 46, 128)
+	local MARQUEE_BG = Color3.fromRGB(32, 26, 58)
+	local STEEL_DARK = Color3.fromRGB(36, 40, 50)
+	local GOLD_STUD = Color3.fromRGB(245, 198, 28)
+	local CYAN_NEON = Color3.fromRGB(80, 240, 255)
+	local MAGENTA_NEON = Color3.fromRGB(245, 92, 255)
+	local VIOLET_CORE = Color3.fromRGB(165, 72, 255)
+	local GLASS_TINT = Color3.fromRGB(185, 240, 255)
+
+	local _, baseYaw, _ = baseCF:ToEulerAnglesYXZ()
+
+	local function addStudPart(
+		name: string,
+		size: Vector3,
+		localCF: CFrame,
+		color: Color3,
+		allFacesStuds: boolean,
+		partParent: Instance?,
+		canCollide: boolean?
+	): Part
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.CFrame = baseCF * localCF
+		p.Color = color
+		p.Material = Enum.Material.Plastic
+		p.Anchored = true
+		p.CanCollide = if canCollide ~= nil then canCollide else true
+		p.TopSurface = Enum.SurfaceType.Studs
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		if allFacesStuds then
+			p.FrontSurface = Enum.SurfaceType.Studs
+			p.BackSurface = Enum.SurfaceType.Studs
+			p.LeftSurface = Enum.SurfaceType.Studs
+			p.RightSurface = Enum.SurfaceType.Studs
+		else
+			p.FrontSurface = Enum.SurfaceType.Smooth
+			p.BackSurface = Enum.SurfaceType.Smooth
+			p.LeftSurface = Enum.SurfaceType.Smooth
+			p.RightSurface = Enum.SurfaceType.Smooth
+		end
+		p.Parent = partParent or chamber
+		return p
+	end
+
+	local function addPart(
+		name: string,
+		size: Vector3,
+		localCF: CFrame,
+		color: Color3,
+		material: Enum.Material,
+		shape: Enum.PartType?,
+		canCollide: boolean?,
+		partParent: Instance?,
+		transparency: number?
+	): Part
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.CFrame = baseCF * localCF
+		p.Color = color
+		p.Material = material
+		if shape then
+			p.Shape = shape
+		end
+		p.Anchored = true
+		p.CanCollide = if canCollide ~= nil then canCollide else true
+		p.Transparency = transparency or 0
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.FrontSurface = Enum.SurfaceType.Smooth
+		p.BackSurface = Enum.SurfaceType.Smooth
+		p.LeftSurface = Enum.SurfaceType.Smooth
+		p.RightSurface = Enum.SurfaceType.Smooth
+		p.Parent = partParent or chamber
+		return p
+	end
+
+	local function addOctagonTier(
+		prefix: string,
+		width: number,
+		height: number,
+		centerY: number,
+		color: Color3,
+		studdedTop: boolean
+	)
+		local chord = width * 0.41421
+		for idx = 0, 3 do
+			local angleRad = math.rad(idx * 45)
+			local h = height - idx * 0.012
+			local y = centerY - idx * 0.006
+			local slabCF = CFrame.new(0, y, 0) * CFrame.Angles(0, angleRad, 0)
+			if studdedTop then
+				addStudPart(prefix .. "_" .. idx, Vector3.new(width, h, chord), slabCF, color, false, chamber, true)
+			else
+				addPart(prefix .. "_" .. idx, Vector3.new(width, h, chord), slabCF, color, Enum.Material.SmoothPlastic, nil, true, chamber)
+			end
+		end
+	end
+
+	local function setSpinAttrs(
+		model: Model,
+		pivotPart: BasePart,
+		tiltX: number,
+		tiltZ: number,
+		spinSpeed: number,
+		bobAmp: number,
+		bobSpeed: number,
+		phase: number
+	)
+		model.PrimaryPart = pivotPart
+		model:SetAttribute("FusionFloatSpin", true)
+		model:SetAttribute("BaseX", pivotPart.Position.X)
+		model:SetAttribute("BaseY", pivotPart.Position.Y)
+		model:SetAttribute("BaseZ", pivotPart.Position.Z)
+		model:SetAttribute("BaseYaw", baseYaw)
+		model:SetAttribute("TiltX", tiltX)
+		model:SetAttribute("TiltZ", tiltZ)
+		model:SetAttribute("SpinSpeed", spinSpeed)
+		model:SetAttribute("BobAmp", bobAmp)
+		model:SetAttribute("BobSpeed", bobSpeed)
+		model:SetAttribute("Phase", phase)
+	end
+
+	local function makeSignGui(facePart: BasePart, guiName: string, titleText: string, titleColor: Color3, strokeThickness: number)
+		local sg = Instance.new("SurfaceGui")
+		sg.Name = guiName
+		sg.Face = Enum.NormalId.Back
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+		sg.CanvasSize = Vector2.new(450, 110)
+		sg.LightInfluence = 0
+		sg.ZOffset = 1
+		sg.ClipsDescendants = true
+		sg.Parent = facePart
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "Title"
+		lbl.Size = UDim2.fromScale(0.94, 0.84)
+		lbl.Position = UDim2.fromScale(0.03, 0.08)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.FredokaOne
+		lbl.Text = titleText
+		lbl.TextColor3 = titleColor
+		lbl.TextScaled = true
+		lbl.Parent = sg
+
+		local stroke = Instance.new("UIStroke")
+		stroke.Thickness = strokeThickness
+		stroke.Color = Color3.fromRGB(16, 12, 28)
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+		stroke.LineJoinMode = Enum.LineJoinMode.Round
+		stroke.Parent = lbl
+	end
+
+	-- 1. Grand Base Plinth & Gold Stud Border (matches RebirthMonument 14.8 x 13.4 footprint)
+	local basePart = addStudPart("ChamberBase", Vector3.new(14.8, 0.75, 13.4), CFrame.new(0, 0.375, 0), NAVY_DARK, false, chamber, true)
+	chamber.PrimaryPart = basePart
+	makePrompt(basePart, "Open Fusion", "Fusion Chamber", 14)
+
+	addStudPart("GoldBorderBack", Vector3.new(14.2, 0.70, 1.05), CFrame.new(0, 1.10, -5.90), GOLD_STUD, true, chamber, true)
+	addStudPart("GoldBorderLeft", Vector3.new(1.05, 0.70, 12.85), CFrame.new(-6.575, 1.10, 0), GOLD_STUD, true, chamber, true)
+	addStudPart("GoldBorderRight", Vector3.new(1.05, 0.70, 12.85), CFrame.new(6.575, 1.10, 0), GOLD_STUD, true, chamber, true)
+	addStudPart("GoldBorderFrontL", Vector3.new(4.4, 0.70, 1.05), CFrame.new(-4.90, 1.10, 5.90), GOLD_STUD, true, chamber, true)
+	addStudPart("GoldBorderFrontR", Vector3.new(4.4, 0.70, 1.05), CFrame.new(4.90, 1.10, 5.90), GOLD_STUD, true, chamber, true)
+
+	-- 2. Three Front Studded Steps (+Z approach side)
+	addStudPart("Step_1", Vector3.new(4.5, 0.55, 1.15), CFrame.new(0, 0.275, 7.05), SLATE_MID, false, chamber, true)
+	addStudPart("Step_2", Vector3.new(4.5, 0.55, 1.15), CFrame.new(0, 0.825, 6.10), SLATE_MID, false, chamber, true)
+	addStudPart("Step_3", Vector3.new(4.5, 0.55, 1.15), CFrame.new(0, 1.375, 5.15), SLATE_MID, false, chamber, true)
+
+	-- 3. Octagonal Stepped Reactor Pedestal & Glowing Emitter Pad (hosts FusionBurst VFX)
+	addOctagonTier("SlateTier", 10.6, 1.35, 1.42, SLATE_MID, true)
+	addOctagonTier("NavyTier", 8.2, 1.05, 2.60, NAVY_DARK, true)
+	local emitterPad = addPart("FusionEmitterPad", Vector3.new(0.32, 6.4, 6.4), CFrame.new(0, 3.22, 0) * CFrame.Angles(0, 0, math.rad(90)), CYAN_NEON, Enum.Material.Neon, Enum.PartType.Cylinder, false, chamber)
+
+	local burstLight = Instance.new("PointLight")
+	burstLight.Name = "FusionBurstLight"
+	burstLight.Color = CYAN_NEON
+	burstLight.Brightness = 2.0
+	burstLight.Range = 24
+	burstLight.Shadows = false
+	burstLight.Parent = emitterPad
+
+	local burstEmitter = Instance.new("ParticleEmitter")
+	burstEmitter.Name = "FusionBurstEmitter"
+	burstEmitter.Color = ColorSequence.new(CYAN_NEON, MAGENTA_NEON)
+	burstEmitter.Rate = 0
+	burstEmitter.Enabled = true
+	burstEmitter.Speed = NumberRange.new(10, 22)
+	burstEmitter.Lifetime = NumberRange.new(0.65, 1.3)
+	burstEmitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.70),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	burstEmitter.SpreadAngle = Vector2.new(85, 85)
+	burstEmitter.EmissionDirection = Enum.NormalId.Top
+	burstEmitter.LightEmission = 1
+	burstEmitter.Parent = emitterPad
+
+	local ambientSparkles = Instance.new("ParticleEmitter")
+	ambientSparkles.Name = "AmbientFusionMotes"
+	ambientSparkles.Color = ColorSequence.new(CYAN_NEON, MAGENTA_NEON)
+	ambientSparkles.Rate = 10
+	ambientSparkles.Speed = NumberRange.new(1.5, 3.4)
+	ambientSparkles.Lifetime = NumberRange.new(1.3, 2.2)
+	ambientSparkles.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.30),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	ambientSparkles.EmissionDirection = Enum.NormalId.Top
+	ambientSparkles.SpreadAngle = Vector2.new(28, 28)
+	ambientSparkles.LightEmission = 0.9
+	ambientSparkles.Parent = emitterPad
+
+	-- 4. Huge Translucent Cylindrical Containment Vat (Y = 3.4 .. 15.8)
+	local vatGlass = addPart("FusionVatGlass", Vector3.new(12.4, 6.8, 6.8), CFrame.new(0, 9.6, 0) * CFrame.Angles(0, 0, math.rad(90)), GLASS_TINT, Enum.Material.Glass, Enum.PartType.Cylinder, false, chamber, 0.78)
+	vatGlass.CanQuery = false
+	vatGlass.CastShadow = false
+
+	-- 5. Four Tall Corner Energy Pylons (rising to Y = 16.5)
+	local pylonCoords = {
+		{ name = "FL", x = -5.35, z = 4.65 },
+		{ name = "FR", x = 5.35, z = 4.65 },
+		{ name = "BL", x = -5.35, z = -4.65 },
+		{ name = "BR", x = 5.35, z = -4.65 },
+	}
+	for idx, c in ipairs(pylonCoords) do
+		local tag = c.name
+		local neonCol = if idx % 2 == 0 then MAGENTA_NEON else CYAN_NEON
+		local altNeon = if idx % 2 == 0 then CYAN_NEON else MAGENTA_NEON
+		addStudPart("PylonPlinth_" .. tag, Vector3.new(2.1, 0.85, 2.1), CFrame.new(c.x, 1.15, c.z), NAVY_DARK, false, chamber, true)
+		addPart("PylonShaft_" .. tag, Vector3.new(1.45, 13.6, 1.45), CFrame.new(c.x, 8.35, c.z), INDIGO_MID, Enum.Material.SmoothPlastic, nil, true, chamber)
+		addPart("PylonConduitIn_" .. tag, Vector3.new(0.42, 12.8, 0.42), CFrame.new(c.x * 0.86, 8.35, c.z * 0.86), neonCol, Enum.Material.Neon, nil, false, chamber)
+		addPart("PylonConduitOut_" .. tag, Vector3.new(0.38, 12.8, 0.22), CFrame.new(c.x, 8.35, c.z + (if c.z > 0 then 0.74 else -0.74)), neonCol, Enum.Material.Neon, nil, false, chamber)
+		for bIdx, bandY in ipairs({ 4.6, 8.8, 13.0 }) do
+			addStudPart("PylonBand_" .. tag .. "_" .. bIdx, Vector3.new(1.85, 0.65, 1.85), CFrame.new(c.x, bandY, c.z), GOLD_STUD, true, chamber, true)
+		end
+		addStudPart("PylonCap_" .. tag, Vector3.new(1.75, 0.45, 1.75), CFrame.new(c.x, 15.35, c.z), GOLD_STUD, true, chamber, true)
+		addPart("PylonCrystal_" .. tag, Vector3.new(0.95, 1.55, 0.95), CFrame.new(c.x, 16.45, c.z) * CFrame.Angles(0, math.rad(45), 0), altNeon, Enum.Material.Neon, nil, false, chamber)
+	end
+
+	-- 6. Heavy Crown Canopy & Upper Keystone (Y = 15.8 .. 18.4)
+	addPart("ChamberTopRing", Vector3.new(0.35, 7.6, 7.6), CFrame.new(0, 15.85, 0) * CFrame.Angles(0, 0, math.rad(90)), MAGENTA_NEON, Enum.Material.Neon, Enum.PartType.Cylinder, false, chamber)
+	addPart("ChamberCrown", Vector3.new(1.4, 10.6, 10.6), CFrame.new(0, 16.7, 0) * CFrame.Angles(0, 0, math.rad(90)), NAVY_DARK, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, true, chamber)
+	addPart("ChamberCrownTrim", Vector3.new(0.5, 11.2, 11.2), CFrame.new(0, 16.7, 0) * CFrame.Angles(0, 0, math.rad(90)), GOLD_STUD, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false, chamber)
+	addStudPart("FusionKeystone", Vector3.new(6.8, 1.8, 3.2), CFrame.new(0, 17.5, 0), NAVY_DARK, false, chamber, true)
+	addPart("CrownNeckRing", Vector3.new(0.48, 3.3, 3.3), CFrame.new(0, 18.55, 0) * CFrame.Angles(0, 0, math.rad(90)), CYAN_NEON, Enum.Material.Neon, Enum.PartType.Cylinder, false, chamber)
+
+	-- 7. Physical 3D "FUSION" Marquee + Angled Front Base Tablet (matches Shop & Rebirth)
+	local marquee = Instance.new("Model")
+	marquee.Name = "FusionMarquee"
+	marquee.Parent = chamber
+
+	local mw, mh = 8.8, 2.4
+	local my, mz = 17.25, 4.95
+	addPart("Backing", Vector3.new(mw, mh, 0.72), CFrame.new(0, my, mz), MARQUEE_BG, Enum.Material.SmoothPlastic, nil, false, marquee)
+	addPart("TrimT", Vector3.new(mw + 0.46, 0.30, 0.80), CFrame.new(0, my + mh * 0.5 + 0.10, mz), GOLD_STUD, Enum.Material.SmoothPlastic, nil, false, marquee)
+	addPart("TrimB", Vector3.new(mw + 0.46, 0.30, 0.80), CFrame.new(0, my - mh * 0.5 - 0.10, mz), GOLD_STUD, Enum.Material.SmoothPlastic, nil, false, marquee)
+	addPart("TrimL", Vector3.new(0.32, mh + 0.50, 0.80), CFrame.new(-mw * 0.5 - 0.10, my, mz), GOLD_STUD, Enum.Material.SmoothPlastic, nil, false, marquee)
+	addPart("TrimR", Vector3.new(0.32, mh + 0.50, 0.80), CFrame.new(mw * 0.5 + 0.10, my, mz), GOLD_STUD, Enum.Material.SmoothPlastic, nil, false, marquee)
+	for _, cxOff in ipairs({ -mw * 0.5 - 0.10, mw * 0.5 + 0.10 }) do
+		for _, cyOff in ipairs({ -mh * 0.5 - 0.10, mh * 0.5 + 0.10 }) do
+			addPart("CornerBolt", Vector3.new(0.50, 0.50, 0.86), CFrame.new(cxOff, my + cyOff, mz), STEEL_DARK, Enum.Material.Metal, nil, false, marquee)
+		end
+	end
+	local marqueeFace = addPart("SignFace", Vector3.new(mw - 0.55, mh - 0.48, 0.10), CFrame.new(0, my, mz + 0.37), MARQUEE_BG, Enum.Material.SmoothPlastic, nil, false, marquee)
+	marqueeFace.CastShadow = false
+	makeSignGui(marqueeFace, "FusionMarqueeGui", "FUSION", Color3.fromRGB(115, 245, 255), 4.5)
+
+	local basePlaque = Instance.new("Model")
+	basePlaque.Name = "FusionBasePlaque"
+	basePlaque.Parent = chamber
+	local bpx, bpy, bpz = 0, 2.55, 4.35
+	local tiltCF = CFrame.new(bpx, bpy, bpz) * CFrame.Angles(math.rad(-28), 0, 0)
+	addPart("Pedestal", Vector3.new(5.5, 0.44, 0.44), CFrame.new(bpx, bpy - 0.48, bpz - 0.20), MARQUEE_BG, Enum.Material.SmoothPlastic, nil, false, basePlaque)
+	addPart("Frame", Vector3.new(6.1, 1.56, 0.22), tiltCF, GOLD_STUD, Enum.Material.Metal, nil, false, basePlaque)
+	local bFace = addPart("SignFace", Vector3.new(5.76, 1.24, 0.16), tiltCF * CFrame.new(0, 0, 0.06), MARQUEE_BG, Enum.Material.SmoothPlastic, nil, false, basePlaque)
+	bFace.CastShadow = false
+	makeSignGui(bFace, "FusionBaseGui", "FUSION", GOLD_STUD, 3.5)
+
+	-- 8. Floating Animated Core Prism & Counter-Rotating Rings inside Vat (Y = 9.8)
+	local coreModel = Instance.new("Model")
+	coreModel.Name = "FusionCoreCrystal"
+	coreModel.Parent = chamber
+	local corePivot = addPart("CorePivot", Vector3.new(0.5, 0.5, 0.5), CFrame.new(0, 9.8, 0), VIOLET_CORE, Enum.Material.Neon, nil, false, coreModel, 1)
+	corePivot.CastShadow = false
+	addPart("CoreBodyA", Vector3.new(2.1, 2.9, 2.1), CFrame.new(0, 9.8, 0), CYAN_NEON, Enum.Material.Neon, nil, false, coreModel)
+	addPart("CoreBodyB", Vector3.new(2.1, 2.9, 2.1), CFrame.new(0, 9.8, 0) * CFrame.Angles(0, math.rad(45), 0), MAGENTA_NEON, Enum.Material.Neon, nil, false, coreModel)
+	addPart("CoreTipTop", Vector3.new(1.15, 1.15, 1.15), CFrame.new(0, 11.65, 0) * CFrame.Angles(0, math.rad(45), 0), Color3.new(1, 1, 1), Enum.Material.Neon, nil, false, coreModel)
+	addPart("CoreTipBot", Vector3.new(1.15, 1.15, 1.15), CFrame.new(0, 7.95, 0) * CFrame.Angles(0, math.rad(45), 0), Color3.new(1, 1, 1), Enum.Material.Neon, nil, false, coreModel)
+	local coreLight = Instance.new("PointLight")
+	coreLight.Color = CYAN_NEON
+	coreLight.Brightness = 2.2
+	coreLight.Range = 22
+	coreLight.Shadows = false
+	coreLight.Parent = corePivot
+	setSpinAttrs(coreModel, corePivot, 0, 0, 1.15, 0.45, 2.2, 0)
+
+	local function buildVatRing(ringName: string, tiltX: number, tiltZ: number, spinSpeed: number, col: Color3)
+		local rm = Instance.new("Model")
+		rm.Name = ringName
+		rm.Parent = chamber
+		local pivotCF = CFrame.new(0, 9.8, 0) * CFrame.Angles(tiltX, 0, tiltZ)
+		local pv = addPart("RingPivot", Vector3.new(0.4, 0.4, 0.4), pivotCF, col, Enum.Material.Neon, nil, false, rm, 1)
+		pv.CastShadow = false
+		local segs = 16
+		local r = 3.05
+		local segLen = (2 * math.pi * r) / segs * 1.08
+		for i = 1, segs do
+			local a = (i - 1) * (2 * math.pi / segs)
+			addPart("Seg_" .. i, Vector3.new(0.26, 0.24, segLen), pivotCF * CFrame.Angles(0, a, 0) * CFrame.new(r, 0, 0), col, Enum.Material.Neon, nil, false, rm)
+		end
+		setSpinAttrs(rm, pv, tiltX, tiltZ, spinSpeed, 0, 0, 0)
+	end
+	buildVatRing("FusionRingA", math.rad(24), math.rad(30), 1.4, CYAN_NEON)
+	buildVatRing("FusionRingB", math.rad(-24), math.rad(-30), -1.25, MAGENTA_NEON)
+
+	-- 9. Spinning Top Finial reaching ~23.4 studs (matches RebirthMonument height)
+	local finialModel = Instance.new("Model")
+	finialModel.Name = "FusionCrownSpire"
+	finialModel.Parent = chamber
+	local finialPivot = addPart("FinialPivot", Vector3.new(0.5, 0.5, 0.5), CFrame.new(0, 18.8, 0), GOLD_STUD, Enum.Material.SmoothPlastic, nil, false, finialModel, 1)
+	finialPivot.CastShadow = false
+	for idx = 0, 3 do
+		addStudPart("FinialCollar_" .. idx, Vector3.new(3.5, 0.75, 1.45), CFrame.new(0, 19.15, 0) * CFrame.Angles(0, math.rad(idx * 45), 0), GOLD_STUD, true, finialModel, false)
+	end
+	local spireSteps = 7
+	for s = 1, spireSteps do
+		local t = (s - 1) / (spireSteps - 1)
+		local w = 2.4 + (0.45 - 2.4) * t
+		local y = 19.8 + (s - 1) * 0.50
+		local isCyan = (s % 2 == 1)
+		addPart("SpireTier_" .. s, Vector3.new(w, 0.48, w), CFrame.new(0, y, 0) * CFrame.Angles(0, math.rad(s * 22.5), 0), if isCyan then CYAN_NEON else MAGENTA_NEON, Enum.Material.Neon, nil, false, finialModel)
+	end
+	addPart("SpireTip", Vector3.new(0.45, 0.55, 0.45), CFrame.new(0, 23.15, 0) * CFrame.Angles(0, math.rad(45), 0), Color3.new(1, 1, 1), Enum.Material.Neon, nil, false, finialModel)
+	setSpinAttrs(finialModel, finialPivot, 0, 0, 0.80, 0, 0, 0)
+
+	return chamber
+end
+
+function WorldBuilder.ensureFusionChamber(worldFolder: Folder): Model
+	local existing = worldFolder:FindFirstChild("FusionChamber", true)
+	if existing and existing:IsA("Model") then
+		if existing:GetAttribute("ChamberVersion") == 2 then
+			return existing
+		end
+		existing:Destroy()
+	end
+
+	local deckY = (worldFolder:GetAttribute("DeckY") :: number?) or WorldBuilder.DECK_Y
+	local bitShop = findBitShopStall(worldFolder)
+	local targetCF: CFrame
+	local parentInst: Instance = worldFolder
+
+	if bitShop then
+		local stallCF, deckW = getBitShopBasis(bitShop, deckY)
+		local deckPart = bitShop:FindFirstChild("ShopDeck") :: BasePart?
+		local groundY = if deckPart then (deckPart.Position.Y - deckPart.Size.Y * 0.5) else deckY
+
+		local lateralDist = deckW * 0.5 + 18.7
+		local localZ = 0
+		local rebirth = worldFolder:FindFirstChild("RebirthMonument", true)
+		local rebirthBase = if rebirth then (rebirth:FindFirstChild("MonumentBase") or (if rebirth:IsA("Model") then rebirth.PrimaryPart else nil)) :: BasePart? else nil
+		if rebirthBase then
+			local rel = stallCF:PointToObjectSpace(rebirthBase.Position)
+			lateralDist = math.max(lateralDist, math.abs(rel.X))
+			if math.abs(rel.Z) <= 4 then
+				localZ = rel.Z
+			end
+		end
+
+		local leftWorld = (stallCF * CFrame.new(-lateralDist, 0, localZ)).Position
+		targetCF = CFrame.new(leftWorld.X, groundY, leftWorld.Z) * (stallCF - stallCF.Position)
+		parentInst = bitShop.Parent or worldFolder
+	else
+		local plaza = worldFolder:FindFirstChild("CentralPlaza")
+		parentInst = plaza or worldFolder
+		targetCF = CFrame.new(-60.1, deckY, -30)
+	end
+
+	return WorldBuilder.buildFusionChamber(parentInst, targetCF)
+end
+
+function WorldBuilder.getFusionChamberFrontCFrame(worldFolder: Folder?): CFrame
+	local chamber = (worldFolder and worldFolder:FindFirstChild("FusionChamber", true))
+		or Workspace:FindFirstChild("FusionChamber", true)
+	if chamber and chamber:IsA("Model") then
+		local base = (chamber:FindFirstChild("ChamberBase") or chamber.PrimaryPart) :: BasePart?
+		if base then
+			local frontPos = (base.CFrame * CFrame.new(0, 3.2, 11.5)).Position
+			local lookPos = (base.CFrame * CFrame.new(0, 3.2, 0)).Position
+			return CFrame.lookAt(frontPos, lookPos)
+		end
+	end
+	return WorldBuilder.getBitShopFrontCFrame(worldFolder)
+end
+
 local function buildCentralPlaza(parent: Folder)
 	local deckY = WorldBuilder.DECK_Y
 	local plaza = Instance.new("Model")
@@ -2237,6 +2642,7 @@ function WorldBuilder.ensureWorld(): Folder
 					end
 				end
 			end
+			WorldBuilder.ensureFusionChamber(existing)
 			return existing
 		end
 		existing:Destroy()
@@ -2253,6 +2659,7 @@ function WorldBuilder.ensureWorld(): Folder
 	plotsFolder.Parent = worldFolder
 
 	buildCentralPlaza(worldFolder)
+	WorldBuilder.ensureFusionChamber(worldFolder)
 	buildSharedDrillSite(worldFolder)
 	CliffDrillRig.ensure(worldFolder.SharedDrillSite)
 	buildPerimeterWalls(worldFolder)

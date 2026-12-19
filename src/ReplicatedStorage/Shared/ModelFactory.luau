@@ -411,6 +411,76 @@ local function buildTierAccents(model: Model, primary: BasePart, mutationId: str
 			shard:SetAttribute("OrbitSpeed", -1.9)
 			shard:SetAttribute("OrbitPhase", phase)
 		end
+	elseif mutationId == "Prismatic" then
+		local cryMat, cryVar = getTierMaterial("MutCrystal_PBR", Enum.Material.Ice)
+		primary.Color = Color3.fromRGB(230, 210, 255)
+		primary.Material = cryMat
+		primary.MaterialVariant = cryVar
+		primary.Reflectance = 0.28
+
+		makePart({
+			name = "PrismaticDisc",
+			size = Vector3.new(0.06, 1.72, 1.72),
+			cframe = baseCF * CFrame.new(0, 0.27, 0) * CFrame.Angles(0, 0, math.rad(90)),
+			color = Color3.fromRGB(95, 248, 255),
+			material = Enum.Material.Neon,
+			shape = Enum.PartType.Cylinder,
+			parent = accents,
+		})
+
+		local ringConfigs = {
+			{ prefix = "PrismaticRingA_", segs = 14, radius = 1.30, tiltX = math.rad(28), tiltZ = math.rad(16), speed = 1.15, col = Color3.fromRGB(95, 245, 255) },
+			{ prefix = "PrismaticRingB_", segs = 12, radius = 1.14, tiltX = math.rad(-26), tiltZ = math.rad(-22), speed = -1.45, col = Color3.fromRGB(255, 105, 240) },
+		}
+		for _, rc in ipairs(ringConfigs) do
+			local segLen = (2 * math.pi * rc.radius) / rc.segs * 1.12
+			local tilt = CFrame.Angles(rc.tiltX, 0, rc.tiltZ)
+			for i = 1, rc.segs do
+				local a = (i - 1) * (math.pi * 2 / rc.segs)
+				local localCF = CFrame.new(0, 1.35, 0) * tilt * CFrame.Angles(0, a, 0) * CFrame.new(rc.radius, 0, 0)
+				local seg = makePart({
+					name = rc.prefix .. i,
+					size = Vector3.new(0.09, 0.09, segLen),
+					cframe = baseCF * localCF,
+					color = rc.col,
+					material = Enum.Material.Neon,
+					parent = accents,
+				})
+				seg:SetAttribute("RingRadius", rc.radius)
+				seg:SetAttribute("RingTiltX", rc.tiltX)
+				seg:SetAttribute("RingTiltZ", rc.tiltZ)
+				seg:SetAttribute("RingSpeed", rc.speed)
+				seg:SetAttribute("RingCenterY", 1.35)
+				seg:SetAttribute("RingAngle", a)
+			end
+		end
+
+		local rainbowPalette = {
+			Color3.fromRGB(95, 248, 255),
+			Color3.fromRGB(255, 105, 245),
+			Color3.fromRGB(255, 224, 85),
+			Color3.fromRGB(165, 95, 255),
+			Color3.fromRGB(95, 255, 180),
+			Color3.fromRGB(255, 115, 165),
+		}
+		for i = 1, 8 do
+			local phase = (i - 1) * (math.pi * 2 / 8)
+			local orbitR = 1.38
+			local orbitY = 0.72 + (i % 3) * 0.52
+			local shardColor = rainbowPalette[((i - 1) % #rainbowPalette) + 1]
+			local shard = makePart({
+				name = "PrismaticShard_" .. i,
+				size = Vector3.new(0.15, 0.36, 0.15),
+				cframe = baseCF * CFrame.new(math.cos(phase) * orbitR, orbitY, math.sin(phase) * orbitR) * CFrame.Angles(math.rad(20), phase, math.rad(-18)),
+				color = shardColor,
+				material = Enum.Material.Neon,
+				parent = accents,
+			})
+			shard:SetAttribute("OrbitRadius", orbitR)
+			shard:SetAttribute("OrbitY", orbitY)
+			shard:SetAttribute("OrbitSpeed", 2.15)
+			shard:SetAttribute("OrbitPhase", phase)
+		end
 	end
 end
 
@@ -471,6 +541,11 @@ local function applyMutationEffects(model: Model, primary: BasePart, mutationId:
 						desc.Material = molMat
 						desc.MaterialVariant = molVar
 						desc.Reflectance = 0.08
+					elseif mutationId == "Prismatic" then
+						desc.Color = Color3.fromRGB(235, 185, 255)
+						desc.Material = cryMat
+						desc.MaterialVariant = cryVar
+						desc.Reflectance = 0.32
 					else
 						desc.Color = Color3.fromRGB(168, 118, 255)
 						desc.Material = voidMat
@@ -525,6 +600,17 @@ local function applyMutationEffects(model: Model, primary: BasePart, mutationId:
 						desc.MaterialVariant = voidVar
 						desc.Reflectance = 0.14
 					end
+				elseif mutationId == "Prismatic" then
+					if isAccent then
+						desc.Color = Color3.fromRGB(95, 248, 255)
+						desc.Material = Enum.Material.Neon
+						desc.MaterialVariant = ""
+					else
+						desc.Color = Color3.fromRGB(242, 165, 255)
+						desc.Material = cryMat
+						desc.MaterialVariant = cryVar
+						desc.Reflectance = 0.32
+					end
 				end
 			end
 		end
@@ -534,10 +620,19 @@ local function applyMutationEffects(model: Model, primary: BasePart, mutationId:
 	buildTierAccents(model, primary, mutationId, baseCF)
 
 	-- Tier-tailored ParticleEmitter, PointLight, and Rim Highlight
-	local rate = if mutationId == "Void" then 16 elseif mutationId == "Molten" then 14 elseif mutationId == "Crystalline" then 11 else 9
+	local rate = if mutationId == "Prismatic" then 20 elseif mutationId == "Void" then 16 elseif mutationId == "Molten" then 14 elseif mutationId == "Crystalline" then 11 else 9
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = "MutationSparkles"
-	emitter.Color = ColorSequence.new(mutDef.color)
+	if mutationId == "Prismatic" then
+		emitter.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(95, 248, 255)),
+			ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 110, 245)),
+			ColorSequenceKeypoint.new(0.7, Color3.fromRGB(255, 225, 95)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(95, 248, 255)),
+		})
+	else
+		emitter.Color = ColorSequence.new(mutDef.color)
+	end
 	emitter.Rate = rate
 	emitter.Lifetime = NumberRange.new(0.65, 1.25)
 	emitter.Speed = NumberRange.new(1.0, 2.2)
@@ -551,8 +646,8 @@ local function applyMutationEffects(model: Model, primary: BasePart, mutationId:
 	local light = Instance.new("PointLight")
 	light.Name = "TierLight"
 	light.Color = mutDef.color
-	light.Range = if mutationId == "Void" then 10 elseif mutationId == "Molten" then 9 else 7.5
-	light.Brightness = if mutationId == "Void" or mutationId == "Molten" then 2.0 else 1.35
+	light.Range = if mutationId == "Prismatic" then 12 elseif mutationId == "Void" then 10 elseif mutationId == "Molten" then 9 else 7.5
+	light.Brightness = if mutationId == "Prismatic" then 2.4 elseif mutationId == "Void" or mutationId == "Molten" then 2.0 else 1.35
 	light.Parent = primary
 
 	local highlight = Instance.new("Highlight")
@@ -560,7 +655,7 @@ local function applyMutationEffects(model: Model, primary: BasePart, mutationId:
 	highlight.Adornee = model
 	highlight.FillColor = mutDef.color
 	highlight.FillTransparency = 0.92
-	highlight.OutlineColor = mutDef.color
+	highlight.OutlineColor = if mutationId == "Prismatic" then Color3.fromRGB(95, 248, 255) else mutDef.color
 	highlight.OutlineTransparency = 0.30
 	highlight.DepthMode = Enum.HighlightDepthMode.Occluded
 	highlight.Parent = model

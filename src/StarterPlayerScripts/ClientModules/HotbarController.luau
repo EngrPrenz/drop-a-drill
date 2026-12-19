@@ -1,5 +1,5 @@
 --!strict
--- Custom 5-slot Stud-Simulator Hotbar + Bag button with cached 3D ViewportFrame thumbnails.
+-- Custom 5-slot Stud-Simulator Hotbar with cached 3D ViewportFrame thumbnails.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -12,7 +12,6 @@ local HotbarController = {}
 export type Callbacks = {
 	onToggleSlot: (slotIndex: number) -> (),
 	onStowSlot: (slotIndex: number) -> (),
-	onOpenBag: () -> (),
 }
 
 type SlotRefs = {
@@ -151,8 +150,6 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 			local currentSlot = slots[slotIndex]
 			if currentSlot.cachedKey ~= "" then
 				callbacks.onToggleSlot(slotIndex)
-			else
-				callbacks.onOpenBag()
 			end
 		end)
 		stowBtn.Activated:Connect(function()
@@ -170,67 +167,6 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 		}
 	end
 
-	-- Dedicated Bag toggle button at the end of the hotbar
-	local bagBtn = UiKit.makeButton({
-		name = "BagBtn",
-		size = UDim2.fromOffset(66, 66),
-		text = "",
-		gradient = UiKit.Gradients.Orange,
-		radius = 4,
-		strokeThickness = 2.8,
-		parent = container,
-	})
-	bagBtn.LayoutOrder = GameConfig.HOTBAR_SLOTS + 1
-	bagBtn.ZIndex = 10
-
-	local bagIcon = Instance.new("Frame")
-	bagIcon.Size = UDim2.fromOffset(30, 30)
-	bagIcon.Position = UDim2.new(0.5, 0, 0, 8)
-	bagIcon.AnchorPoint = Vector2.new(0.5, 0)
-	bagIcon.BackgroundTransparency = 1
-	bagIcon.ZIndex = 11
-	bagIcon.Parent = bagBtn
-	UiKit.Icons.buildMuseum(bagIcon)
-
-	UiKit.makeLabel({
-		size = UDim2.new(1, -6, 0, 18),
-		position = UDim2.new(0.5, 0, 1, -4),
-		anchorPoint = Vector2.new(0.5, 1),
-		text = "BAG",
-		color = UiKit.Colors.TextOnColor,
-		font = Enum.Font.GothamBlack,
-		textSize = 13,
-		textStroke = true,
-		textStrokeThickness = 2,
-		parent = bagBtn,
-	}).ZIndex = 12
-
-	local bagCountBadge = Instance.new("Frame")
-	bagCountBadge.Name = "BagCountBadge"
-	bagCountBadge.Size = UDim2.fromOffset(30, 18)
-	bagCountBadge.Position = UDim2.new(1, 2, 0, -4)
-	bagCountBadge.AnchorPoint = Vector2.new(1, 0)
-	bagCountBadge.BackgroundTransparency = 1
-	bagCountBadge.BorderSizePixel = 0
-	bagCountBadge.ZIndex = 13
-	bagCountBadge.Parent = bagBtn
-	local bagCountLbl = UiKit.makeLabel({
-		size = UDim2.fromScale(1, 1),
-		text = "0",
-		color = Color3.fromRGB(255, 240, 120),
-		font = Enum.Font.GothamBlack,
-		textSize = 13,
-		alignX = Enum.TextXAlignment.Right,
-		textStroke = true,
-		textStrokeThickness = 2.2,
-		parent = bagCountBadge,
-	})
-	bagCountLbl.ZIndex = 14
-
-	bagBtn.Activated:Connect(function()
-		callbacks.onOpenBag()
-	end)
-
 	local function update(profile: { [string]: any }?)
 		if not profile then
 			return
@@ -241,7 +177,6 @@ function HotbarController.create(screenGui: ScreenGui, callbacks: Callbacks)
 		for _, f in ipairs(findsList) do
 			findsByUid[f.uid] = f
 		end
-		bagCountLbl.Text = tostring(#findsList)
 
 		local hotbar = profile.hotbar or {}
 		local heldUid = profile.heldUid

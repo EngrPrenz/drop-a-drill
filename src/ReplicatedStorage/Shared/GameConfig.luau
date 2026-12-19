@@ -151,7 +151,15 @@ local GameConfig = {}
 GameConfig.MAX_DEPTH = 100000
 GameConfig.DRILL_COOLDOWN_SEC = 4.5
 GameConfig.RESTOCK_INTERVAL_SEC = 240
-GameConfig.OFFLINE_CAP_SEC = 86400 -- 24 hours
+GameConfig.VAULT = {
+	basePassiveScale = 0.55,
+	basePassiveExponent = 0.75,
+	offlineRateMult = 0.25,
+	offlineCapSec = 21600, -- 6 hours (max 1.5h online equiv at 25%)
+	capacitySeconds = 1800, -- 30 minutes of online passive income
+	minCapacityCash = 500, -- Starter floor
+}
+GameConfig.OFFLINE_CAP_SEC = GameConfig.VAULT.offlineCapSec
 GameConfig.DEFAULT_UNLOCKED_SLOTS = 4
 GameConfig.MAX_PEDESTAL_SLOTS = 12
 GameConfig.MAX_INVENTORY_FINDS = 200
@@ -312,7 +320,7 @@ GameConfig.RIG_TIERS = {
 		tier = 5,
 		id = "obsidian_boulder",
 		name = "Emerald Monolith",
-		cost = 150000,
+		cost = 350000,
 		minPower = 10000,
 		powerPerSec = 210.0,
 		color = Color3.fromRGB(58, 152, 104),
@@ -323,7 +331,7 @@ GameConfig.RIG_TIERS = {
 		tier = 6,
 		id = "adamantium_boulder",
 		name = "Adamantium Node",
-		cost = 1000000,
+		cost = 3000000,
 		minPower = 45000,
 		powerPerSec = 800.0,
 		color = Color3.fromRGB(78, 212, 210),
@@ -334,7 +342,7 @@ GameConfig.RIG_TIERS = {
 		tier = 7,
 		id = "diamond_geode",
 		name = "Diamond Geode",
-		cost = 8000000,
+		cost = 25000000,
 		minPower = 200000,
 		powerPerSec = 3200.0,
 		color = Color3.fromRGB(128, 238, 255),
@@ -345,7 +353,7 @@ GameConfig.RIG_TIERS = {
 		tier = 8,
 		id = "void_monolith",
 		name = "Void Monolith",
-		cost = 75000000,
+		cost = 250000000,
 		minPower = 1000000,
 		powerPerSec = 14000.0,
 		color = Color3.fromRGB(124, 62, 226),
@@ -545,9 +553,9 @@ GameConfig.DRILL_BITS = {
 GameConfig.SIZES = {
 	{ id = "Tiny", name = "Tiny", order = 1, visualScale = 0.80, cashMult = 0.90, weightMult = 0.60, weight = 14, color = Color3.fromRGB(175, 185, 200) },
 	{ id = "Normal", name = "Normal", order = 2, visualScale = 1.00, cashMult = 1.00, weightMult = 1.00, weight = 60, color = Color3.fromRGB(235, 235, 240) },
-	{ id = "Big", name = "Big", order = 3, visualScale = 1.25, cashMult = 1.50, weightMult = 1.80, weight = 17, color = Color3.fromRGB(105, 220, 130) },
-	{ id = "Huge", name = "Huge", order = 4, visualScale = 1.55, cashMult = 2.50, weightMult = 3.60, weight = 7, color = Color3.fromRGB(255, 195, 55) },
-	{ id = "Colossal", name = "Colossal", order = 5, visualScale = 1.90, cashMult = 5.00, weightMult = 8.50, weight = 2, color = Color3.fromRGB(255, 85, 135) },
+	{ id = "Big", name = "Big", order = 3, visualScale = 1.25, cashMult = 1.30, weightMult = 1.80, weight = 17, color = Color3.fromRGB(105, 220, 130) },
+	{ id = "Huge", name = "Huge", order = 4, visualScale = 1.55, cashMult = 1.80, weightMult = 3.60, weight = 7, color = Color3.fromRGB(255, 195, 55) },
+	{ id = "Colossal", name = "Colossal", order = 5, visualScale = 1.90, cashMult = 3.00, weightMult = 8.50, weight = 2, color = Color3.fromRGB(255, 85, 135) },
 } :: { SizeDef }
 
 GameConfig.RARITIES = {
@@ -561,11 +569,52 @@ GameConfig.RARITIES = {
 
 GameConfig.MUTATIONS = {
 	Normal = { id = "Normal", name = "Standard", cashMult = 1.0, baseChance = 0.0, color = Color3.fromRGB(235, 235, 240) },
-	Golden = { id = "Golden", name = "Golden", cashMult = 2.5, baseChance = 0.08, color = Color3.fromRGB(255, 212, 59) },
-	Crystalline = { id = "Crystalline", name = "Crystalline", cashMult = 4.0, baseChance = 0.045, color = Color3.fromRGB(80, 235, 255) },
-	Molten = { id = "Molten", name = "Molten", cashMult = 6.5, baseChance = 0.025, color = Color3.fromRGB(255, 110, 40) },
-	Void = { id = "Void", name = "Void", cashMult = 12.0, baseChance = 0.01, color = Color3.fromRGB(175, 75, 255) },
+	Golden = { id = "Golden", name = "Golden", cashMult = 1.8, baseChance = 0.08, color = Color3.fromRGB(255, 212, 59) },
+	Crystalline = { id = "Crystalline", name = "Crystalline", cashMult = 2.6, baseChance = 0.045, color = Color3.fromRGB(80, 235, 255) },
+	Molten = { id = "Molten", name = "Molten", cashMult = 4.0, baseChance = 0.025, color = Color3.fromRGB(255, 110, 40) },
+	Void = { id = "Void", name = "Void", cashMult = 6.5, baseChance = 0.01, color = Color3.fromRGB(175, 75, 255) },
+	Prismatic = { id = "Prismatic", name = "Prismatic", cashMult = 12.0, baseChance = 0.0, color = Color3.fromRGB(255, 110, 245) },
 } :: { [string]: MutationDef }
+
+GameConfig.FUSION = {
+	minCopies = 1,
+	maxCopies = 5,
+	chancesByCount = {
+		[1] = 0.12,
+		[2] = 0.28,
+		[3] = 0.50,
+		[4] = 0.75,
+		[5] = 1.00,
+	},
+	stages = { "Normal", "Golden", "Crystalline", "Molten", "Void", "Prismatic" },
+	nextMutation = {
+		Normal = "Golden",
+		Golden = "Crystalline",
+		Crystalline = "Molten",
+		Molten = "Void",
+		Void = "Prismatic",
+	},
+	tierCostMult = {
+		Golden = 2.2,
+		Crystalline = 4.0,
+		Molten = 7.0,
+		Void = 12.0,
+		Prismatic = 22.0,
+	},
+	minCostByTarget = {
+		Golden = 50,
+		Crystalline = 250,
+		Molten = 1000,
+		Void = 5000,
+		Prismatic = 25000,
+	},
+	sizeUpgradeChance = 0.18,
+	sizeDowngradeChance = 0.10,
+	announceTargets = {
+		Void = true,
+		Prismatic = true,
+	},
+}
 
 GameConfig.FINDS = {
 	-- Topsoil (1)
@@ -1357,11 +1406,11 @@ GameConfig.FINDS = {
 GameConfig.SLOT_UNLOCK_COSTS = {
 	[5] = 500,
 	[6] = 2500,
-	[7] = 12000,
-	[8] = 55000,
+	[7] = 18000,
+	[8] = 120000,
 	[9] = 220000,
-	[10] = 900000,
-	[11] = 3500000,
+	[10] = 45000,
+	[11] = 750000,
 	[12] = 15000000,
 }
 
@@ -1402,8 +1451,8 @@ GameConfig.CODES = {
 } :: { [string]: CodeRewardDef }
 
 GameConfig.REBIRTH = {
-	baseCashCost = 25000,
-	costScale = 3.5,
+	baseCashCost = 50000,
+	costScale = 4.5,
 	minBestDepth = 1500,
 	cashMultPerRebirth = 0.5,
 	powerMultPerRebirth = 0.5,

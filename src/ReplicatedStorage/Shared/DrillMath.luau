@@ -350,6 +350,16 @@ function DrillMath.formatMultiplier(mult: number): string
 	return string.format("x%.2f", mult)
 end
 
+function DrillMath.computeBasePassiveRate(baseCashPerSec: number): number
+	if baseCashPerSec <= 0 then
+		return 0
+	end
+	local vaultCfg = GameConfig.VAULT
+	local scale = if vaultCfg and vaultCfg.basePassiveScale then vaultCfg.basePassiveScale else 1.0
+	local exp = if vaultCfg and vaultCfg.basePassiveExponent then vaultCfg.basePassiveExponent else 1.0
+	return scale * (baseCashPerSec ^ exp)
+end
+
 function DrillMath.computeFindCashPerSec(findId: string, mutationId: string, rebirths: number, sizeId: string?): number
 	local findDef = GameConfig.FindsById[findId]
 	if not findDef then
@@ -358,7 +368,12 @@ function DrillMath.computeFindCashPerSec(findId: string, mutationId: string, reb
 	local mutDef = GameConfig.MUTATIONS[mutationId] or GameConfig.MUTATIONS.Normal
 	local sizeDef = DrillMath.getSizeDef(sizeId)
 	local rebirthMult = DrillMath.getRebirthMultiplier(rebirths)
-	return math.floor(findDef.baseCashPerSec * mutDef.cashMult * sizeDef.cashMult * rebirthMult + 0.5)
+	local baseRate = DrillMath.computeBasePassiveRate(findDef.baseCashPerSec)
+	local raw = baseRate * mutDef.cashMult * sizeDef.cashMult * rebirthMult
+	if raw <= 0 then
+		return 0
+	end
+	return math.max(1, math.floor(raw + 0.5))
 end
 
 function DrillMath.computeFindSellValue(findId: string, mutationId: string, sizeId: string?): number
@@ -434,17 +449,26 @@ function DrillMath.computeMuseumSetBonus(
 	}
 end
 
+function DrillMath.computeVaultCapacity(cashPerSec: number): number
+	local vaultCfg = GameConfig.VAULT
+	local capSec = if vaultCfg and vaultCfg.capacitySeconds then vaultCfg.capacitySeconds else 1800
+	local minCap = if vaultCfg and vaultCfg.minCapacityCash then vaultCfg.minCapacityCash else 500
+	return math.max(minCap, math.floor(math.max(0, cashPerSec) * capSec + 0.5))
+end
+
 function DrillMath.computeOfflineEarnings(
 	placedList: { { findId: string, mutationId: string, sizeId: string? } },
 	elapsedSeconds: number,
 	rebirths: number
 ): number
-	local clampedSec = DrillMath.clamp(elapsedSeconds, 0, GameConfig.OFFLINE_CAP_SEC)
+	local capSec = (GameConfig.VAULT and GameConfig.VAULT.offlineCapSec) or GameConfig.OFFLINE_CAP_SEC
+	local clampedSec = DrillMath.clamp(elapsedSeconds, 0, capSec)
 	if clampedSec <= 5 then
 		return 0
 	end
 	local rate = DrillMath.computeTotalCashPerSec(placedList, rebirths)
-	return math.floor(rate * clampedSec)
+	local offlineMult = (GameConfig.VAULT and GameConfig.VAULT.offlineRateMult) or 0.25
+	return math.floor(rate * clampedSec * offlineMult)
 end
 
 function DrillMath.formatNumber(value: number): string
@@ -525,6 +549,61 @@ function DrillMath.computeTrainingMinigamePower(powerPerSec: number, multiplier:
 		return 0
 	end
 	return math.max(1, math.floor(safeRate * secs * mult + 0.5))
+end
+
+function DrillMath.getNextFusionMutation(mutationId: string): string?
+	return GameConfig.FUSION.nextMutation[mutationId]
+end
+
+function DrillMath.getFusionChance(copyCount: number): number
+	if type(copyCount) ~= "number" then
+		return 0
+	end
+	local count = math.floor(copyCount)
+	return GameConfig.FUSION.chancesByCount[count] or 0
+end
+
+function DrillMath.computeFusionCost(findId: string, sourceMutationId: string): number?
+	local findDef = GameConfig.FindsById[findId]
+	local targetMutId = DrillMath.getNextFusionMutation(sourceMutationId)
+	if not findDef or not targetMutId then
+		return nil
+	end
+	local targetMut = GameConfig.MUTATIONS[targetMutId]
+	if not targetMut then
+		return nil
+	end
+	local mult = GameConfig.FUSION.tierCostMult[targetMutId] or 1
+	local raw = math.floor(findDef.sellValue * targetMut.cashMult * mult + 0.5)
+	local floorVal = GameConfig.FUSION.minCostByTarget[targetMutId] or 50
+	return math.max(floorVal, raw)
+end
+
+function DrillMath.rollFusionSize(inputSizeIds: { string? }, rng: RngFn?): (GameConfig.SizeDef, number)
+	local rand = rng or defaultRng
+	local sumOrder = 0
+	local count = 0
+	for _, sid in ipairs(inputSizeIds) do
+		sumOrder += DrillMath.getSizeDef(sid).order
+		count += 1
+	end
+	local avgOrder = if count > 0 then (sumOrder / count) else 2
+	local baseOrder = math.clamp(math.floor(avgOrder + 0.5), 1, #GameConfig.SIZES)
+	local fracBoost = math.max(0, avgOrder - baseOrder) * 0.30
+	local upChance = GameConfig.FUSION.sizeUpgradeChance + fracBoost
+	local downChance = GameConfig.FUSION.sizeDowngradeChance
+
+	local roll = rand()
+	local chosenOrder = baseOrder
+	if baseOrder < #GameConfig.SIZES and roll < upChance then
+		chosenOrder = baseOrder + 1
+	elseif baseOrder > 1 and roll > (1 - downChance) then
+		chosenOrder = baseOrder - 1
+	end
+
+	local chosen = GameConfig.SIZES[chosenOrder] or DrillMath.getSizeDef("Normal")
+	local weightKg = math.floor((2.5 * chosen.weightMult * (0.85 + rand() * 0.35)) * 10 + 0.5) / 10
+	return chosen, weightKg
 end
 
 return DrillMath

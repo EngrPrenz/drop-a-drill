@@ -835,6 +835,14 @@ function UiKit.Icons.buildUpgrades(holder: Frame)
 	iconPart(holder, UDim2.fromOffset(18, 18), UDim2.new(0.5, 0, 0.5, -5), Color3.fromRGB(255, 232, 62), 2, 45, 2.2, 2)
 end
 
+-- Fusion icon: Converging cyan & magenta crystals around a bright core (for Fuse tile & header)
+function UiKit.Icons.buildFusion(holder: Frame)
+	iconPart(holder, UDim2.fromOffset(14, 18), UDim2.new(0.5, -9, 0.5, 2), Color3.fromRGB(80, 238, 255), 3, -18, 2.2, 1)
+	iconPart(holder, UDim2.fromOffset(14, 18), UDim2.new(0.5, 9, 0.5, 2), Color3.fromRGB(255, 102, 242), 3, 18, 2.2, 1)
+	local core = iconPart(holder, UDim2.fromOffset(16, 16), UDim2.new(0.5, 0, 0.5, -2), Color3.fromRGB(255, 245, 130), 4, 45, 2.4, 3)
+	iconPart(core, UDim2.fromOffset(7, 7), UDim2.fromScale(0.5, 0.5), Color3.new(1, 1, 1), 2, 0, 0, 4)
+end
+
 -- ============================================================================
 -- Responsive Viewport Utilities (Phones, Tablets, Laptops & Desktops)
 -- ============================================================================
@@ -880,7 +888,7 @@ function UiKit.getHotbarScale(vp: Vector2?): number
 	local isPortrait = size.Y > size.X
 	local maxFracX = if isPortrait then 0.94 elseif size.X <= 860 then 0.54 else 0.62
 	local hud = UiKit.getHudScale(size)
-	local widthFit = (size.X * maxFracX) / 436
+	local widthFit = (size.X * maxFracX) / 362
 	return math.clamp(math.min(hud, widthFit), 0.50, 1.05)
 end
 

@@ -59,11 +59,13 @@ return function(t)
 		expect.equal(mutDef.id, "Normal")
 	end)
 
-	-- Offline earnings are capped at 24 hours (86400 seconds).
-	t.test("caps offline earnings at 24 hours", function()
-		local placed = { { findId = "clay_pottery", mutationId = "Normal" } } -- 4/sec
+	-- Offline earnings are capped at GameConfig.VAULT.offlineCapSec (6h) and scaled by offlineRateMult (25%).
+	t.test("caps offline earnings at 6 hours and 25% rate", function()
+		local placed = { { findId = "clay_pottery", mutationId = "Normal" } }
+		local cps = DrillMath.computeFindCashPerSec("clay_pottery", "Normal", 0)
+		local expected = math.floor(cps * GameConfig.VAULT.offlineCapSec * GameConfig.VAULT.offlineRateMult)
 		local earned = DrillMath.computeOfflineEarnings(placed, 200000, 0)
-		expect.equal(earned, 4 * 86400)
+		expect.equal(earned, expected)
 	end)
 
 	-- Short disconnects <= 5s grant zero offline cash.
@@ -118,9 +120,9 @@ return function(t)
 	-- computeFindMultiplier combines mutation cash multiplier and rebirth multiplier.
 	t.test("computeFindMultiplier scales by mutation and rebirths", function()
 		expect.near(DrillMath.computeFindMultiplier("Normal", 0), 1.0, 1e-6)
-		expect.near(DrillMath.computeFindMultiplier("Golden", 0), 2.5, 1e-6)
-		expect.near(DrillMath.computeFindMultiplier("Void", 0), 12.0, 1e-6)
-		expect.near(DrillMath.computeFindMultiplier("Golden", 1), 3.75, 1e-6)
+		expect.near(DrillMath.computeFindMultiplier("Golden", 0), 1.8, 1e-6)
+		expect.near(DrillMath.computeFindMultiplier("Void", 0), 6.5, 1e-6)
+		expect.near(DrillMath.computeFindMultiplier("Golden", 1), 2.7, 1e-6)
 	end)
 
 	-- formatMultiplier prints 1 decimal for clean tenths and 2 decimals otherwise.
@@ -197,9 +199,19 @@ return function(t)
 			return 0.99
 		end))
 
-		local normCps = DrillMath.computeFindCashPerSec("clay_pottery", "Normal", 0, "Normal")
-		local colCps = DrillMath.computeFindCashPerSec("clay_pottery", "Normal", 0, "Colossal")
-		expect.equal(colCps, normCps * 5)
+		local normCps = DrillMath.computeFindCashPerSec("sun_medallion", "Normal", 0, "Normal")
+		local colCps = DrillMath.computeFindCashPerSec("sun_medallion", "Normal", 0, "Colossal")
+		expect.equal(colCps, math.floor(DrillMath.computeBasePassiveRate(165) * 3.0 + 0.5))
+		expect.truthy(colCps > normCps * 2)
+
+		-- Progressive passive curve compresses late-game items much harder than Topsoil items.
+		local topRatio = DrillMath.computeBasePassiveRate(4) / 4
+		local coreRatio = DrillMath.computeBasePassiveRate(85000) / 85000
+		expect.truthy(topRatio > coreRatio * 5)
+
+		-- Vault capacity respects minCapacityCash floor and scales with capacitySeconds.
+		expect.equal(DrillMath.computeVaultCapacity(0), GameConfig.VAULT.minCapacityCash)
+		expect.equal(DrillMath.computeVaultCapacity(10), 10 * GameConfig.VAULT.capacitySeconds)
 
 		local mLuck = DrillMath.getDepthMilestoneLuckBonus({ depth_250 = true, depth_750 = true })
 		expect.near(mLuck, 0.10, 1e-6)
@@ -264,5 +276,49 @@ return function(t)
 			secretProb += 1 / oneIn
 		end
 		expect.truthy(secretProb >= 0.01 and secretProb <= 0.10)
+	end)
+
+	-- Fusion math: stages, chances, cash scaling, size roll, and Prismatic never rolling via drill.
+	t.test("fusion math stages, chances, costs, size rolls, and drill exclusion", function()
+		expect.equal(DrillMath.getNextFusionMutation("Normal"), "Golden")
+		expect.equal(DrillMath.getNextFusionMutation("Golden"), "Crystalline")
+		expect.equal(DrillMath.getNextFusionMutation("Crystalline"), "Molten")
+		expect.equal(DrillMath.getNextFusionMutation("Molten"), "Void")
+		expect.equal(DrillMath.getNextFusionMutation("Void"), "Prismatic")
+		expect.equal(DrillMath.getNextFusionMutation("Prismatic"), nil)
+
+		expect.near(DrillMath.getFusionChance(0), 0.0, 1e-6)
+		expect.near(DrillMath.getFusionChance(1), 0.12, 1e-6)
+		expect.near(DrillMath.getFusionChance(2), 0.28, 1e-6)
+		expect.near(DrillMath.getFusionChance(3), 0.50, 1e-6)
+		expect.near(DrillMath.getFusionChance(4), 0.75, 1e-6)
+		expect.near(DrillMath.getFusionChance(5), 1.00, 1e-6)
+		expect.near(DrillMath.getFusionChance(6), 0.0, 1e-6)
+
+		local cLow = DrillMath.computeFusionCost("clay_pottery", "Normal")
+		local cHighTier = DrillMath.computeFusionCost("clay_pottery", "Void")
+		local cHighItem = DrillMath.computeFusionCost("core_star_gem", "Normal")
+		expect.truthy(cLow ~= nil and cHighTier ~= nil and cHighItem ~= nil)
+		expect.truthy((cHighTier :: number) > (cLow :: number))
+		expect.truthy((cHighItem :: number) > (cLow :: number))
+		expect.equal(DrillMath.computeFusionCost("clay_pottery", "Prismatic"), nil)
+
+		local upSz = DrillMath.rollFusionSize({ "Normal", "Normal", "Normal" }, function()
+			return 0.01
+		end)
+		expect.equal(upSz.id, "Big")
+
+		local steadySz = DrillMath.rollFusionSize({ "Huge", "Huge" }, function()
+			return 0.5
+		end)
+		expect.equal(steadySz.id, "Huge")
+
+		-- Drilling rollMutation and rollMutationForced must never yield Prismatic.
+		for u = 0, 0.99, 0.05 do
+			local m1 = DrillMath.rollMutation(10, function() return u end)
+			local m2 = DrillMath.rollMutationForced(10, function() return u end)
+			expect.falsy(m1.id == "Prismatic")
+			expect.falsy(m2.id == "Prismatic")
+		end
 	end)
 end

@@ -29,7 +29,9 @@ export type PlayerProfile = {
 	hotbar: { [string]: string },
 	heldUid: string?,
 	unlockedSlots: number,
+	unlockedGrandSlots: number,
 	discovered: { [string]: boolean },
+	discoveredMutations: { [string]: { [string]: boolean } },
 	claimedDepthMilestones: { [string]: boolean },
 	claimedIndexRewards: { [string]: boolean },
 	redeemedCodes: { [string]: boolean },
@@ -99,7 +101,9 @@ function DataService.createDefaultProfile(): PlayerProfile
 		hotbar = {},
 		heldUid = nil,
 		unlockedSlots = GameConfig.DEFAULT_UNLOCKED_SLOTS,
+		unlockedGrandSlots = GameConfig.DEFAULT_UNLOCKED_GRAND_SLOTS,
 		discovered = {},
+		discoveredMutations = {},
 		claimedDepthMilestones = {},
 		claimedIndexRewards = {},
 		redeemedCodes = {},
@@ -116,12 +120,36 @@ function DataService.createDefaultProfile(): PlayerProfile
 	}
 end
 
+function DataService.recordMutationDiscovery(profile: PlayerProfile, findId: string, mutationId: string?)
+	if type(findId) ~= "string" or findId == "" then
+		return
+	end
+	if type(profile.discovered) ~= "table" then
+		profile.discovered = {}
+	end
+	profile.discovered[findId] = true
+	if type(profile.discoveredMutations) ~= "table" then
+		profile.discoveredMutations = {}
+	end
+	local entry = profile.discoveredMutations[findId]
+	if type(entry) ~= "table" then
+		entry = {}
+		profile.discoveredMutations[findId] = entry
+	end
+	entry.Normal = true
+	if type(mutationId) == "string" and GameConfig.MUTATIONS[mutationId] then
+		entry[mutationId] = true
+	end
+end
+
 function DataService.reconcile(raw: any): PlayerProfile
 	local def = DataService.createDefaultProfile()
 	if type(raw) ~= "table" then
 		return def
 	end
 	local hadEquippedRig = (type(raw.equippedRigTier) == "number")
+	local hadGrandField = (type(raw.unlockedGrandSlots) == "number")
+	local legacyUnlocked = raw.unlockedSlots
 	for k, v in pairs(def :: any) do
 		if raw[k] == nil then
 			raw[k] = deepCopy(v)
@@ -137,7 +165,19 @@ function DataService.reconcile(raw: any): PlayerProfile
 	if not GameConfig.BitsById[raw.equippedBitId] then
 		raw.equippedBitId = "rust_auger"
 	end
-	raw.unlockedSlots = math.clamp(raw.unlockedSlots or GameConfig.DEFAULT_UNLOCKED_SLOTS, GameConfig.DEFAULT_UNLOCKED_SLOTS, GameConfig.MAX_PEDESTAL_SLOTS)
+	local maxStandard = GameConfig.STANDARD_MAX_SLOTS or 8
+	local maxGrandCount = (GameConfig.GRAND_SLOT_END or GameConfig.MAX_PEDESTAL_SLOTS) - maxStandard
+	local defGrandCount = GameConfig.DEFAULT_UNLOCKED_GRAND_SLOTS or 1
+	if not hadGrandField then
+		if type(legacyUnlocked) == "number" and legacyUnlocked > maxStandard then
+			raw.unlockedGrandSlots = math.clamp(math.floor(legacyUnlocked) - maxStandard, defGrandCount, maxGrandCount)
+		else
+			raw.unlockedGrandSlots = defGrandCount
+		end
+	else
+		raw.unlockedGrandSlots = math.clamp(math.floor(raw.unlockedGrandSlots), defGrandCount, maxGrandCount)
+	end
+	raw.unlockedSlots = math.clamp(math.floor(raw.unlockedSlots or GameConfig.DEFAULT_UNLOCKED_SLOTS), GameConfig.DEFAULT_UNLOCKED_SLOTS, maxStandard)
 	raw.rigTier = math.clamp(raw.rigTier or 1, 1, #GameConfig.RIG_TIERS)
 	if not hadEquippedRig then
 		raw.equippedRigTier = raw.rigTier
@@ -155,28 +195,76 @@ function DataService.reconcile(raw: any): PlayerProfile
 		raw.redeemedCodes = {}
 	end
 
+	if type(raw.discovered) ~= "table" then
+		raw.discovered = {}
+	end
+	local cleanDiscoveredMutations: { [string]: { [string]: boolean } } = {}
+	if type(raw.discoveredMutations) == "table" then
+		for findId, mutMap in pairs(raw.discoveredMutations) do
+			if type(findId) == "string" and findId ~= "" and type(mutMap) == "table" then
+				local cleanMap: { [string]: boolean } = {}
+				for mutId, unlocked in pairs(mutMap) do
+					if unlocked == true and type(mutId) == "string" and GameConfig.MUTATIONS[mutId] then
+						cleanMap[mutId] = true
+					end
+				end
+				if next(cleanMap) ~= nil then
+					cleanMap.Normal = true
+					cleanDiscoveredMutations[findId] = cleanMap
+				end
+			end
+		end
+	end
+	raw.discoveredMutations = cleanDiscoveredMutations
+	for findId, found in pairs(raw.discovered) do
+		if found == true and type(findId) == "string" and findId ~= "" then
+			DataService.recordMutationDiscovery(raw :: PlayerProfile, findId, "Normal")
+		end
+	end
+
 	if type(raw.hotbar) ~= "table" then
 		raw.hotbar = {}
 	end
 	local validUids: { [string]: boolean } = {}
+	local findsByUid: { [string]: any } = {}
 	if type(raw.finds) == "table" then
 		for _, f in ipairs(raw.finds) do
 			if type(f) == "table" and type(f.uid) == "string" then
 				if type(f.sizeId) ~= "string" or not GameConfig.SizesById[f.sizeId] then
 					f.sizeId = "Normal"
 				end
+				if type(f.findId) == "string" and f.findId ~= "" then
+					DataService.recordMutationDiscovery(raw :: PlayerProfile, f.findId, if type(f.mutationId) == "string" then f.mutationId else "Normal")
+				end
 				validUids[f.uid] = true
+				findsByUid[f.uid] = f
 			end
 		end
 	end
+	local grandStart = GameConfig.GRAND_SLOT_START or 9
+	local grandMinOrder = GameConfig.GRAND_SIZE_MIN_ORDER or 3
 	local placedUids: { [string]: boolean } = {}
+	local cleanPlaced: { [string]: string } = {}
 	if type(raw.placed) == "table" then
-		for _, uid in pairs(raw.placed) do
-			if type(uid) == "string" then
-				placedUids[uid] = true
+		for slotKey, uid in pairs(raw.placed) do
+			local slotNum = tonumber(slotKey)
+			if slotNum and type(uid) == "string" and findsByUid[uid] then
+				local s = math.floor(slotNum)
+				local isGrandSlot = s >= grandStart and s <= (GameConfig.GRAND_SLOT_END or GameConfig.MAX_PEDESTAL_SLOTS)
+				local unlocked = if isGrandSlot
+					then ((s - maxStandard) <= raw.unlockedGrandSlots)
+					else (s >= 1 and s <= raw.unlockedSlots)
+				local szDef = GameConfig.SizesById[findsByUid[uid].sizeId or "Normal"]
+				local szOrder = if szDef then szDef.order else 2
+				local isGrandItem = szOrder >= grandMinOrder
+				if unlocked and (isGrandSlot == isGrandItem) and not placedUids[uid] then
+					cleanPlaced[tostring(s)] = uid
+					placedUids[uid] = true
+				end
 			end
 		end
 	end
+	raw.placed = cleanPlaced
 	local hotbarUids: { [string]: boolean } = {}
 	local cleanHotbar: { [string]: string } = {}
 	for slot = 1, GameConfig.HOTBAR_SLOTS do
@@ -346,3 +434,4 @@ function DataService.saveAll()
 end
 
 return DataService
+

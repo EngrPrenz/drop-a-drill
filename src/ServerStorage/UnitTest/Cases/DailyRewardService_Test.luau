@@ -119,14 +119,16 @@ return function(t)
 	end)
 
 	t.test("rewards scale with Rebirth and Museum passive income", function()
+		local ReplicatedStorage = game:GetService("ReplicatedStorage")
+		local DrillMath = require(ReplicatedStorage.Shared.DrillMath)
 		local p = makeProfile()
 		p.rebirths = 2 -- 2.0x Cash & Power mult
-		table.insert(p.finds, { uid = "f1", findId = "core_star_gem", mutationId = "Normal", foundAt = 1 }) -- 85,000 * 2 = 170,000/s
+		table.insert(p.finds, { uid = "f1", findId = "core_star_gem", mutationId = "Normal", foundAt = 1 })
 		p.placed["1"] = "f1"
 
 		local snap = DailyRewardService.getSnapshot(p, 500 * DAY_SEC)
-		-- Day 1 cashSecMult = 30 -> 170,000 * 30 = 5,100,000
-		expect.equal(snap.days[1].cash, 5100000)
+		local expectedCps = DrillMath.computeFindCashPerSec("core_star_gem", "Normal", 2)
+		expect.equal(snap.days[1].cash, expectedCps * 30)
 		-- Day 2 basePower = 150 * 2.0 = 300 (greater than 2*2*45 = 180)
 		expect.equal(snap.days[2].power, 300)
 	end)

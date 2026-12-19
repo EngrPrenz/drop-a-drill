@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local SocialService = game:GetService("SocialService")
 local SoundService = game:GetService("SoundService")
 local StarterGui = game:GetService("StarterGui")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -38,6 +39,7 @@ local LaunchDrill = Remotes:WaitForChild("LaunchDrill") :: RemoteFunction
 local ShopAction = Remotes:WaitForChild("ShopAction") :: RemoteFunction
 local MuseumAction = Remotes:WaitForChild("MuseumAction") :: RemoteFunction
 local MetaAction = Remotes:WaitForChild("MetaAction") :: RemoteFunction
+local DrillVFXEvent = Remotes:FindFirstChild("DrillVFXEvent") :: RemoteEvent?
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -523,6 +525,7 @@ local clientState: { [string]: any } = {
 	shop = { stock = {}, secondsLeft = 240 },
 	uniqueIndexCount = 0,
 	vaultCash = 0,
+	vaultCap = GameConfig.VAULT.minCapacityCash,
 	perfectStreak = 0,
 	museumSetBonus = nil,
 	activeEvent = nil,
@@ -539,6 +542,7 @@ local isOfflineModalOpen = false
 
 local autoBtn: TextButton = nil :: any
 local indexBadgeLbl: TextLabel? = nil
+local museumBadgeLbl: TextLabel? = nil
 local rebirthBadgeLbl: TextLabel? = nil
 
 local function syncHudVisibility()
@@ -620,8 +624,11 @@ local function syncPlotOwnershipUi()
 				if isOwner and clientState.profile then
 					local vaultCash = clientState.profile.vaultCash or 0
 					local cps = clientState.cashPerSec or 0
-					if cps > 0 then
-						vaultLbl.Text = string.format("VAULT: $%s (+$%s/s)", DrillMath.formatNumber(vaultCash), DrillMath.formatNumber(cps))
+					local vaultCap = clientState.vaultCap or DrillMath.computeVaultCapacity(cps)
+					if vaultCap > 0 and vaultCash >= vaultCap then
+						vaultLbl.Text = string.format("VAULT FULL! $%s / $%s", DrillMath.formatNumber(vaultCash), DrillMath.formatNumber(vaultCap))
+					elseif cps > 0 then
+						vaultLbl.Text = string.format("VAULT: $%s (+$%s/s • Max $%s)", DrillMath.formatNumber(vaultCash), DrillMath.formatNumber(cps), DrillMath.formatNumber(vaultCap))
 					else
 						vaultLbl.Text = "VAULT: $" .. DrillMath.formatNumber(vaultCash)
 					end
@@ -730,6 +737,10 @@ local function updateHud()
 
 	if indexBadgeLbl then
 		indexBadgeLbl.Text = string.format("%d/%d", clientState.uniqueIndexCount or 0, #GameConfig.FINDS)
+	end
+
+	if museumBadgeLbl then
+		museumBadgeLbl.Text = tostring(#(profile.finds or {}))
 	end
 
 	if rebirthBadgeLbl and rebirthBadgeLbl.Parent then
@@ -926,6 +937,9 @@ modalCtrl = Modals.createController(screenGui, {
 			UiKit.popToast(toastHolder, res.message, UiKit.Colors.Danger)
 		end
 	end,
+	fuse = function(findUids: { string })
+		return MuseumAction:InvokeServer({ action = "FuseFinds", findUids = findUids })
+	end,
 	meta = function(payload)
 		local res = MetaAction:InvokeServer(payload)
 		if res and not res.ok and res.message then
@@ -954,11 +968,6 @@ hotbarCtrl = HotbarController.create(screenGui, {
 			UiKit.popToast(toastHolder, res.message, UiKit.Colors.Danger)
 		end
 	end,
-	onOpenBag = function()
-		if clientState.profile then
-			modalCtrl.open("Museum", clientState)
-		end
-	end,
 })
 
 local HOTBAR_KEY_MAP: { [Enum.KeyCode]: number } = {
@@ -981,8 +990,6 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	local uid = hotbar[tostring(slotIdx)]
 	if type(uid) == "string" and uid ~= "" then
 		MuseumAction:InvokeServer({ action = "ToggleHold", slotIndex = slotIdx })
-	else
-		modalCtrl.open("Museum", clientState)
 	end
 end)
 
@@ -1079,13 +1086,15 @@ rebirthTile.Activated:Connect(function()
 end)
 
 -- Row 1, Col 2: Museum (Red-Orange)
-local museumTile = UiKit.makeIconTile({
+local museumTile, musBadge = UiKit.makeIconTile({
 	name = "MuseumTile",
 	label = "Museum",
 	gradient = UiKit.Gradients.Red,
+	badgeText = "0",
 	iconBuilder = UiKit.Icons.buildMuseum,
 	parent = sideRail,
 })
+museumBadgeLbl = musBadge
 museumTile.LayoutOrder = 2
 museumTile.Activated:Connect(function()
 	if clientState.profile then
@@ -1148,6 +1157,23 @@ shopTile.LayoutOrder = 5
 shopTile.Activated:Connect(function()
 	if clientState.profile then
 		modalCtrl.open("Store", clientState)
+	end
+end)
+
+-- Row 3, Col 2: Fuse (Purple — opens Fusion Chamber & teleports right beside it)
+local fuseTile = UiKit.makeIconTile({
+	name = "FuseTile",
+	label = "Fuse",
+	gradient = UiKit.Gradients.Purple,
+	iconBuilder = UiKit.Icons.buildFusion,
+	parent = sideRail,
+})
+fuseTile.LayoutOrder = 6
+fuseTile.Activated:Connect(function()
+	if clientState.profile then
+		modalCtrl.open("Fusion", clientState)
+		TrainingAnimator.requestUnlock(false)
+		TrainAction:FireServer({ action = "TeleportFusion" })
 	end
 end)
 
@@ -1216,6 +1242,8 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt,
 		triggerDrillFlow(false)
 	elseif prompt.ActionText == "Open Bit Shop" then
 		modalCtrl.open("BitShop", clientState)
+	elseif prompt.ActionText == "Open Fusion" then
+		modalCtrl.open("Fusion", clientState)
 	elseif prompt.ActionText == "Index & Rebirth" then
 		modalCtrl.open("Rebirth", clientState)
 	elseif parent.Name == "Plinth" and parent.Parent then
@@ -1273,6 +1301,9 @@ StateSync.OnClientEvent:Connect(function(payload: any)
 	end
 	if payload.vaultCash ~= nil and clientState.profile then
 		clientState.profile.vaultCash = payload.vaultCash
+	end
+	if payload.vaultCap ~= nil then
+		clientState.vaultCap = payload.vaultCap
 	end
 	if payload.perfectStreak ~= nil then
 		clientState.perfectStreak = payload.perfectStreak
@@ -1484,6 +1515,107 @@ local cachedBitShop: Model? = nil
 local nextBitShopSearchAt = 0
 local cachedPlotsFolder: Folder? = nil
 local nextPlotsSearchAt = 0
+local cachedFusionChamber: Model? = nil
+local nextFusionSearchAt = 0
+local fusionSurgeStartAt = 0
+local fusionSurgeEndAt = 0
+local fusionSpinAccum = 0
+
+local function handleFusionBurstVfx(payload: any)
+	if type(payload) ~= "table" or (payload.kind ~= "FusionBurst" and payload.kind ~= "FusionCharge") then
+		return
+	end
+	local world = Workspace:FindFirstChild("DropADrillWorld")
+	local chamber = cachedFusionChamber or (world and world:FindFirstChild("FusionChamber", true)) or Workspace:FindFirstChild("FusionChamber", true)
+	if not (chamber and chamber:IsA("Model")) then
+		return
+	end
+	local pad = chamber:FindFirstChild("FusionEmitterPad") :: BasePart?
+	if not pad then
+		return
+	end
+	local burstLight = pad:FindFirstChild("FusionBurstLight") :: PointLight?
+	local ambientMotes = pad:FindFirstChild("AmbientFusionMotes") :: ParticleEmitter?
+
+	if payload.kind == "FusionCharge" then
+		local dur = tonumber(payload.duration) or 2.8
+		fusionSurgeStartAt = os.clock()
+		fusionSurgeEndAt = fusionSurgeStartAt + dur
+		local mutDef = GameConfig.MUTATIONS[payload.targetMutationId]
+		local targetCol = if mutDef then mutDef.color else Color3.fromRGB(95, 248, 255)
+		if ambientMotes then
+			ambientMotes.Rate = 55
+			ambientMotes.Color = ColorSequence.new(targetCol, Color3.new(1, 1, 1))
+		end
+		if burstLight then
+			burstLight.Color = targetCol
+			TweenService:Create(burstLight, TweenInfo.new(math.max(0.4, dur - 0.3), Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				Brightness = 9.0,
+			}):Play()
+		end
+		return
+	end
+
+	fusionSurgeEndAt = 0
+	if ambientMotes then
+		ambientMotes.Rate = 10
+		ambientMotes.Color = ColorSequence.new(Color3.fromRGB(0, 232, 255), Color3.fromRGB(224, 58, 255))
+	end
+	local burstCol: Color3
+	if payload.succeeded then
+		local mutDef = GameConfig.MUTATIONS[payload.targetMutationId]
+		burstCol = if mutDef then mutDef.color else Color3.fromRGB(95, 248, 255)
+	else
+		burstCol = Color3.fromRGB(235, 58, 58)
+	end
+	local burstEmitter = pad:FindFirstChild("FusionBurstEmitter") :: ParticleEmitter?
+	if burstEmitter then
+		burstEmitter.Color = ColorSequence.new(burstCol, Color3.new(1, 1, 1))
+		burstEmitter:Emit(if payload.succeeded then 85 else 42)
+	end
+	if burstLight then
+		burstLight.Color = burstCol
+		burstLight.Brightness = if payload.succeeded then 12.0 else 6.5
+		TweenService:Create(burstLight, TweenInfo.new(0.95, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Brightness = 2.0,
+		}):Play()
+	end
+	local shock = Instance.new("Part")
+	shock.Name = "FusionShockwave"
+	shock.Shape = Enum.PartType.Ball
+	shock.Material = Enum.Material.Neon
+	shock.Color = burstCol
+	shock.Transparency = 0.25
+	shock.Anchored = true
+	shock.CanCollide = false
+	shock.CanQuery = false
+	shock.CastShadow = false
+	shock.Size = Vector3.new(2, 2, 2)
+	shock.CFrame = CFrame.new(pad.Position + Vector3.new(0, 5.5, 0))
+	shock.Parent = chamber
+	local targetDiam = if payload.succeeded then 24 else 16
+	local shockTween = TweenService:Create(shock, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(targetDiam, targetDiam, targetDiam),
+		Transparency = 1,
+	})
+	shockTween.Completed:Connect(function()
+		if shock.Parent then
+			shock:Destroy()
+		end
+	end)
+	shockTween:Play()
+end
+
+if DrillVFXEvent then
+	DrillVFXEvent.OnClientEvent:Connect(handleFusionBurstVfx)
+else
+	task.spawn(function()
+		local ev = Remotes:WaitForChild("DrillVFXEvent", 15)
+		if ev and ev:IsA("RemoteEvent") then
+			ev.OnClientEvent:Connect(handleFusionBurstVfx)
+		end
+	end)
+end
 RunService.RenderStepped:Connect(function(dt: number)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -1562,6 +1694,52 @@ RunService.RenderStepped:Connect(function(dt: number)
 							)
 						end
 					end
+				end
+			end
+		end
+	end
+
+	if cachedFusionChamber == nil or cachedFusionChamber.Parent == nil then
+		if now >= nextFusionSearchAt then
+			nextFusionSearchAt = now + 1.0
+			local world = Workspace:FindFirstChild("DropADrillWorld")
+			local fc = (world and world:FindFirstChild("FusionChamber", true)) or Workspace:FindFirstChild("FusionChamber", true)
+			if fc and fc:IsA("Model") then
+				cachedFusionChamber = fc
+			end
+		end
+	end
+	local fusionMult = 1
+	if now < fusionSurgeEndAt then
+		local surgeAlpha = math.clamp((now - fusionSurgeStartAt) / math.max(0.1, fusionSurgeEndAt - fusionSurgeStartAt), 0, 1)
+		fusionMult = 1 + surgeAlpha * surgeAlpha * 5.0
+	end
+	fusionSpinAccum += dt * fusionMult
+
+	local chamber = cachedFusionChamber
+	if chamber and chamber.Parent then
+		local chBase = chamber:FindFirstChild("ChamberBase") :: BasePart?
+		if not chBase or (hrp.Position - chBase.Position).Magnitude <= 140 then
+			for _, m in ipairs(chamber:GetChildren()) do
+				if m:IsA("Model") and m:GetAttribute("FusionFloatSpin") == true then
+					local bx = (m:GetAttribute("BaseX") :: number?) or 0
+					local by = (m:GetAttribute("BaseY") :: number?) or 0
+					local bz = (m:GetAttribute("BaseZ") :: number?) or 0
+					local baseYaw = (m:GetAttribute("BaseYaw") :: number?) or 0
+					local spinSpeed = (m:GetAttribute("SpinSpeed") :: number?) or 0.8
+					local bobAmp = (m:GetAttribute("BobAmp") :: number?) or 0
+					local bobSpeed = (m:GetAttribute("BobSpeed") :: number?) or 2.0
+					local tiltX = (m:GetAttribute("TiltX") :: number?) or 0
+					local tiltZ = (m:GetAttribute("TiltZ") :: number?) or 0
+					local phase = (m:GetAttribute("Phase") :: number?) or 0
+					local hover = if bobAmp > 0 then math.sin(showcaseElapsed * bobSpeed + phase) * bobAmp else 0
+					local angle = fusionSpinAccum * spinSpeed + phase
+					m:PivotTo(
+						CFrame.new(bx, by + hover, bz)
+							* CFrame.Angles(0, baseYaw, 0)
+							* CFrame.Angles(tiltX, 0, tiltZ)
+							* CFrame.Angles(0, angle, 0)
+					)
 				end
 			end
 		end
