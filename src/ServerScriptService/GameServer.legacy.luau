@@ -21,6 +21,7 @@ local ShopService = require(script.Parent.ShopService)
 local MuseumService = require(script.Parent.MuseumService)
 local SeasonService = require(script.Parent.SeasonService)
 local LeaderboardService = require(script.Parent.LeaderboardService)
+local LuckObby = require(script.Parent.LuckObby)
 
 local worldFolder = WorldBuilder.ensureWorld()
 ShopService.init()
@@ -67,21 +68,18 @@ type PendingGiftOffer = {
 }
 local pendingGifts: { [number]: PendingGiftOffer } = {}
 
-local SEASON_ADMIN_IDS: {[number]: boolean} = table.freeze({
-	[100751298] = true,
-	[96152444] = true,
-	[7066123274] = true,
+-- World owners & editors granted full Admin Tools access (Bit Shop, Season, Dev Chat) on live Roblox client
+local WORLD_EDITOR_ADMIN_IDS: { [number]: boolean } = table.freeze({
+	[100751298] = true, -- calost
+	[96152444] = true, -- doppelganger24 (owner)
+	[7066123274] = true, -- akosiCerwin
 })
-
-local function canStartSeason(player: Player): boolean
-	return SEASON_ADMIN_IDS[player.UserId] == true
-end
 
 local function isServerAdmin(player: Player): boolean
 	if RunService:IsStudio() then
 		return true
 	end
-	if SEASON_ADMIN_IDS[player.UserId] == true then
+	if WORLD_EDITOR_ADMIN_IDS[player.UserId] == true then
 		return true
 	end
 	if game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId then
@@ -91,11 +89,15 @@ local function isServerAdmin(player: Player): boolean
 		local ok, rank = pcall(function()
 			return player:GetRankInGroup(game.CreatorId)
 		end)
-		if ok and type(rank) == "number" and rank >= 250 then
+		if ok and type(rank) == "number" and rank >= 200 then
 			return true
 		end
 	end
 	return false
+end
+
+local function canStartSeason(player: Player): boolean
+	return isServerAdmin(player)
 end
 
 local function computeTrainingPowerRate(profile: DataService.PlayerProfile): number
@@ -2167,14 +2169,23 @@ local function claimOpenPlot(player: Player): number
 	return 1
 end
 
+local function getPlotSpawn(plotIndex: number): CFrame
+	local plotX = WorldBuilder.PLOT_XS[plotIndex] or 0
+	return CFrame.new(plotX, WorldBuilder.DECK_Y + 4, WorldBuilder.PLOT_SPAWN_Z)
+end
+
 local function teleportToPlot(player: Player, plotIndex: number)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local plotX = WorldBuilder.PLOT_XS[plotIndex] or 0
 	if hrp then
-		hrp.CFrame = CFrame.new(plotX, WorldBuilder.DECK_Y + 4, WorldBuilder.PLOT_SPAWN_Z)
+		hrp.CFrame = getPlotSpawn(plotIndex)
 	end
 end
+
+LuckObby.start(function(player)
+	local plotIndex = playerPlots[player.UserId]
+	return if plotIndex then getPlotSpawn(plotIndex) else nil
+end)
 
 -- Check GamePass ownership safely (id == 0 skips Marketplace call)
 local function syncPasses(player: Player, profile: DataService.PlayerProfile)
@@ -2254,6 +2265,7 @@ local function onPlayerAdded(player: Player)
 		joiningUsers[userId] = nil
 		return
 	end
+	LuckObby.syncReward(player, profile)
 	syncPasses(player, profile)
 	local plotIndex = claimOpenPlot(player)
 	player:SetAttribute("EquippedBitId", profile.equippedBitId)
@@ -2275,9 +2287,8 @@ local function onPlayerAdded(player: Player)
 	local function setupCharacter(char: Model)
 		task.wait(0.15)
 		local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		local plotX = WorldBuilder.PLOT_XS[plotIndex] or 0
 		if hrp then
-			hrp.CFrame = CFrame.new(plotX, WorldBuilder.DECK_Y + 4, WorldBuilder.PLOT_SPAWN_Z)
+			hrp.CFrame = getPlotSpawn(plotIndex)
 			local giftPrompt = hrp:FindFirstChild("ReceiveGiftPrompt") :: ProximityPrompt?
 			if not giftPrompt then
 				giftPrompt = Instance.new("ProximityPrompt")
@@ -2329,6 +2340,37 @@ for _, existingPlayer in ipairs(Players:GetPlayers()) do
 	task.spawn(onPlayerAdded, existingPlayer)
 end
 
+-- Pending rare discovery broadcasts (held until client actually reveals the relic so digging is never spoiled!)
+local discoveryAnnouncementSeq = 0
+local pendingRareDiscoveries: {
+	[number]: {
+		token: number,
+		msg: string,
+		annColor: { number },
+		vfx: { [string]: any },
+	},
+} = {}
+
+local function flushPendingDiscovery(userId: number, expectedToken: number?)
+	local entry = pendingRareDiscoveries[userId]
+	if not entry then
+		return
+	end
+	if expectedToken ~= nil and entry.token ~= expectedToken then
+		return
+	end
+	pendingRareDiscoveries[userId] = nil
+	for _, other in ipairs(Players:GetPlayers()) do
+		StateSync:FireClient(other, {
+			announcement = entry.msg,
+			announcementColor = entry.annColor,
+		})
+	end
+	if DrillVFXEvent then
+		DrillVFXEvent:FireAllClients(entry.vfx)
+	end
+end
+
 Players.PlayerRemoving:Connect(function(player: Player)
 	joiningUsers[player.UserId] = nil
 	player:SetAttribute("IsTraining", false)
@@ -2351,6 +2393,7 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	lastAdminBroadcastAt[player.UserId] = nil
 	perfectStreaks[player.UserId] = nil
 	pendingGifts[player.UserId] = nil
+	pendingRareDiscoveries[player.UserId] = nil
 	if plotIndex and plotOwners[plotIndex] == player then
 		plotOwners[plotIndex] = nil
 		syncPlotVisuals(plotIndex, nil, nil)
@@ -2466,7 +2509,7 @@ LaunchDrill.OnServerInvoke = function(player: Player, arg1: any)
 	local milestoneLuckBonus = DrillMath.getDepthMilestoneLuckBonus(profile.claimedDepthMilestones)
 	local baseLuck = DrillMath.computeEffectiveLuck(breached, bitDef, uniqueCount, profile.passes.DoubleLuck)
 	local odLuckMult = if isOverdrive then 1.25 else 1.0
-	local effectiveLuck = baseLuck * (1 + setBonus.luckBonus + milestoneLuckBonus) * (1 + depositRes.luckBonus) * odLuckMult * season.luck
+	local effectiveLuck = baseLuck * (1 + setBonus.luckBonus + milestoneLuckBonus) * (1 + depositRes.luckBonus) * odLuckMult * season.luck * LuckObby.getLuckMultiplier(profile)
 	local totalMutBonus = bitDef.mutationBonus + (if isSupercharged then 0.15 else 0) + depositRes.mutationBonus
 	local findDef, mutDef = DrillMath.rollFind(breached, effectiveLuck, totalMutBonus, nil, season.rare)
 	if bitDef.guaranteedMutation == true and mutDef.id == "Normal" then
@@ -2567,20 +2610,23 @@ LaunchDrill.OnServerInvoke = function(player: Player, arg1: any)
 		})
 	end
 
+	local discoveryAnnouncementToken: number? = nil
 	if findDef.rarity == "Legendary" or findDef.rarity == "Mythic" or findDef.rarity == "Secret" or mutDef.id == "Void" or sizeDef.id == "Colossal" then
+		-- Flush any previous un-announced discovery before queuing the new one
+		flushPendingDiscovery(player.UserId, nil)
 		local secretPrefix = if findDef.rarity == "Secret" then "[SECRET] " else ""
 		local sizePrefix = if sizeDef.id ~= "Normal" then ("[" .. sizeDef.name .. "] ") else ""
 		local mutPrefix = if mutDef.id ~= "Normal" then ("[" .. mutDef.name .. "] ") else ""
 		local msg = string.format("%s unearthed %s%s%s%s (%s)!", player.DisplayName, secretPrefix, sizePrefix, mutPrefix, findDef.name, DrillMath.formatOneIn(oneIn))
 		local annColor = if findDef.rarity == "Secret" then { 56, 245, 224 } elseif sizeDef.id == "Colossal" then { 255, 85, 135 } elseif mutDef.id == "Void" then { 175, 75, 255 } elseif findDef.rarity == "Mythic" then { 255, 75, 115 } else { 255, 185, 45 }
-		for _, other in ipairs(Players:GetPlayers()) do
-			StateSync:FireClient(other, {
-				announcement = msg,
-				announcementColor = annColor,
-			})
-		end
-		if DrillVFXEvent then
-			DrillVFXEvent:FireAllClients({
+		discoveryAnnouncementSeq += 1
+		local myToken = discoveryAnnouncementSeq
+		discoveryAnnouncementToken = myToken
+		pendingRareDiscoveries[player.UserId] = {
+			token = myToken,
+			msg = msg,
+			annColor = annColor,
+			vfx = {
 				kind = "RareDiscovery",
 				userId = player.UserId,
 				bitId = bitDef.id,
@@ -2589,14 +2635,19 @@ LaunchDrill.OnServerInvoke = function(player: Player, arg1: any)
 				mutationId = mutDef.id,
 				sizeId = sizeDef.id,
 				plotIndex = plotIdx or 1,
-			})
-		end
+			},
+		}
+		-- Safety fallback in case the client skips or disconnects before notifying reveal
+		task.delay(18, function()
+			flushPendingDiscovery(player.UserId, myToken)
+		end)
 	end
 
 	return {
 		ok = true,
 		bitId = bitDef.id,
 		autoEquipToast = autoEquipToast,
+		discoveryAnnouncementToken = discoveryAnnouncementToken,
 		depth = depthMeters,
 		baseDepth = baseDepthMeters,
 		depositSeed = depositSeed,
@@ -2705,6 +2756,8 @@ TrainAction.OnServerEvent:Connect(function(player: Player, req: any)
 		if hrp then
 			hrp.CFrame = WorldBuilder.getFusionChamberFrontCFrame(worldFolder)
 		end
+	elseif req.action == "AnnounceDiscovery" then
+		flushPendingDiscovery(userId, if type(req.token) == "number" then req.token else nil)
 	elseif req.action == "LeaveTraining" then
 		trainingCooldownUntil[userId] = os.clock() + GameConfig.TRAINING_MINIGAME.reentryCooldownSec
 		trainingStates[userId] = false
@@ -3408,4 +3461,3 @@ RunService.Heartbeat:Connect(function(dt: number)
 		DataService.saveAll()
 	end
 end)
-

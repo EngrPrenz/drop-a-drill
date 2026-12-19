@@ -1157,7 +1157,7 @@ function StratumDeposits.resolvePlungeHits(
 					local kind: BonusKind = def.bonusKind
 					local isJackpot = cand.isJackpot == true
 					local valueMult = if isJackpot then StratumDeposits.JACKPOT_VALUE_MULT else 1.0
-					local prefix = if isJackpot then "★ " else ""
+					local prefix = ""
 					local grantedValue = 0
 					local popupText = ""
 

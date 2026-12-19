@@ -650,6 +650,9 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		if leftover then
 			leftover:Destroy()
 		end
+		if activeTab ~= nil then
+			shell.Visible = true
+		end
 	end
 
 	local function playFusionAudio(
@@ -1014,20 +1017,87 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 	})
 		cleanupFusionCinematic()
 
+		-- Hide the Fusion Chamber modal window while fusioning so ONLY the floating items & dramatic effects show
+		shell.Visible = false
+
 		local srcMutDef = GameConfig.MUTATIONS[opts.srcMutId] or GameConfig.MUTATIONS.Normal
 		local targetMutDef = GameConfig.MUTATIONS[opts.targetMutId] or GameConfig.MUTATIONS.Normal
-		local accentCol = targetMutDef.color
+
+		-- Exaggerated dramatic color palettes per target mutation
+		type FusionPalette = {
+			primary: Color3,
+			secondary: Color3,
+			core: Color3,
+			ray: Color3,
+			bgTint: Color3,
+			flash: Color3,
+			rainbow: boolean?,
+		}
+		local FUSION_PALETTES: { [string]: FusionPalette } = {
+			Golden = {
+				primary = Color3.fromRGB(255, 214, 24),
+				secondary = Color3.fromRGB(255, 132, 12),
+				core = Color3.fromRGB(255, 250, 158),
+				ray = Color3.fromRGB(255, 232, 74),
+				bgTint = Color3.fromRGB(48, 30, 4),
+				flash = Color3.fromRGB(255, 236, 118),
+			},
+			Crystalline = {
+				primary = Color3.fromRGB(42, 242, 255),
+				secondary = Color3.fromRGB(28, 124, 255),
+				core = Color3.fromRGB(224, 255, 255),
+				ray = Color3.fromRGB(112, 248, 255),
+				bgTint = Color3.fromRGB(6, 28, 52),
+				flash = Color3.fromRGB(175, 252, 255),
+			},
+			Molten = {
+				primary = Color3.fromRGB(255, 92, 18),
+				secondary = Color3.fromRGB(245, 22, 34),
+				core = Color3.fromRGB(255, 226, 76),
+				ray = Color3.fromRGB(255, 138, 34),
+				bgTint = Color3.fromRGB(52, 10, 4),
+				flash = Color3.fromRGB(255, 178, 72),
+			},
+			Void = {
+				primary = Color3.fromRGB(186, 54, 255),
+				secondary = Color3.fromRGB(92, 18, 245),
+				core = Color3.fromRGB(255, 134, 255),
+				ray = Color3.fromRGB(224, 86, 255),
+				bgTint = Color3.fromRGB(26, 6, 48),
+				flash = Color3.fromRGB(226, 138, 255),
+			},
+			Prismatic = {
+				primary = Color3.fromRGB(255, 76, 218),
+				secondary = Color3.fromRGB(52, 238, 255),
+				core = Color3.fromRGB(255, 250, 176),
+				ray = Color3.fromRGB(255, 214, 72),
+				bgTint = Color3.fromRGB(24, 10, 44),
+				flash = Color3.fromRGB(255, 244, 255),
+				rainbow = true,
+			},
+		}
+		local palette: FusionPalette = FUSION_PALETTES[opts.targetMutId] or {
+			primary = targetMutDef.color,
+			secondary = UiKit.darken(targetMutDef.color, 0.25),
+			core = Color3.new(1, 1, 1),
+			ray = targetMutDef.color:Lerp(Color3.new(1, 1, 1), 0.3),
+			bgTint = Color3.fromRGB(12, 14, 26),
+			flash = targetMutDef.color:Lerp(Color3.new(1, 1, 1), 0.5),
+		}
+		local accentCol = palette.primary
+		local isRainbowPalette = palette.rainbow == true
 
 		local audioFolder = Instance.new("Folder")
 		audioFolder.Name = "FusionRitualAudio"
 		audioFolder.Parent = SoundService
 		fusionAudioFolder = audioFolder
 
+		-- Full-screen frameless dramatic stage (NO rectangular modal box!)
 		local overlay = Instance.new("TextButton")
 		overlay.Name = "FusionCinematicOverlay"
 		overlay.Size = UDim2.fromScale(1, 1)
-		overlay.BackgroundColor3 = Color3.fromRGB(8, 10, 18)
-		overlay.BackgroundTransparency = 0.85
+		overlay.BackgroundColor3 = palette.bgTint
+		overlay.BackgroundTransparency = 0.88
 		overlay.Text = ""
 		overlay.AutoButtonColor = false
 		overlay.BorderSizePixel = 0
@@ -1036,78 +1106,202 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		overlay.Parent = screenGui
 		fusionCinematicOverlay = overlay
 
-		TweenService:Create(overlay, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-			BackgroundTransparency = 0.25,
+		TweenService:Create(overlay, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			BackgroundTransparency = 0.22,
 		}):Play()
 
-		local card = UiKit.makeFrame({
-			name = "RitualStageCard",
-			size = UDim2.fromOffset(560, 440),
-			position = UDim2.fromScale(0.5, 0.5),
-			anchorPoint = Vector2.new(0.5, 0.5),
-			color = Color3.fromRGB(20, 22, 34),
-			transparency = 0.04,
-			radius = 5,
-			strokeColor = accentCol,
-			strokeThickness = 3.5,
-			parent = overlay,
-		})
+		-- Exaggerated full-screen mutation-colored edge glow vignettes (left, right, top, bottom)
+		local edgeVignettes: { Frame } = {}
+		local edgeSpecs = {
+			{ name = "EdgeGlowL", anchor = Vector2.new(0, 0), pos = UDim2.fromScale(0, 0), sz = UDim2.fromScale(0.26, 1), rot = 0 },
+			{ name = "EdgeGlowR", anchor = Vector2.new(1, 0), pos = UDim2.fromScale(1, 0), sz = UDim2.fromScale(0.26, 1), rot = 180 },
+			{ name = "EdgeGlowT", anchor = Vector2.new(0, 0), pos = UDim2.fromScale(0, 0), sz = UDim2.fromScale(1, 0.24), rot = 90 },
+			{ name = "EdgeGlowB", anchor = Vector2.new(0, 1), pos = UDim2.fromScale(0, 1), sz = UDim2.fromScale(1, 0.24), rot = 270 },
+		}
+		for _, spec in ipairs(edgeSpecs) do
+			local eg = Instance.new("Frame")
+			eg.Name = spec.name
+			eg.AnchorPoint = spec.anchor
+			eg.Position = spec.pos
+			eg.Size = spec.sz
+			eg.BackgroundColor3 = accentCol
+			eg.BackgroundTransparency = 0.56
+			eg.BorderSizePixel = 0
+			eg.ZIndex = 26
+			eg.Parent = overlay
+
+			local grad = Instance.new("UIGradient")
+			grad.Rotation = spec.rot
+			grad.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.08),
+				NumberSequenceKeypoint.new(0.45, 0.58),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			grad.Parent = eg
+			table.insert(edgeVignettes, eg)
+		end
+
+		-- Completely transparent, boxless responsive stage container
+		local card = Instance.new("Frame")
+		card.Name = "RitualStageCard"
+		card.Size = UDim2.fromOffset(620, 520)
+		card.Position = UDim2.fromScale(0.5, 0.5)
+		card.AnchorPoint = Vector2.new(0.5, 0.5)
+		card.BackgroundTransparency = 1
+		card.BorderSizePixel = 0
+		card.ClipsDescendants = false
 		card.ZIndex = 27
-		card.ClipsDescendants = true
+		card.Parent = overlay
 
-		local cardStroke = card:FindFirstChildOfClass("UIStroke")
 		local cardScale = Instance.new("UIScale")
-		cardScale.Scale = math.max(0.55, shellScale.Scale * 0.92)
+		cardScale.Scale = 0.92
 		cardScale.Parent = card
+		local targetStageScale = 1.0
+		UiKit.bindResponsive(card, function(vpSize: Vector2)
+			targetStageScale = UiKit.fitScale(640, 540, 0.94, 0.90, 0.52, 1.08, vpSize)
+			cardScale.Scale = targetStageScale
+		end)
+		cardScale.Scale = targetStageScale * 0.90
 		TweenService:Create(cardScale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-			Scale = math.max(0.55, shellScale.Scale),
+			Scale = targetStageScale,
 		}):Play()
 
+		-- Bold centered floating phase header (zero box background)
 		local phaseLabel = UiKit.makeLabel({
 			name = "PhaseLabel",
-			size = UDim2.new(1, -150, 0, 28),
-			position = UDim2.fromOffset(16, 14),
+			size = UDim2.new(1, 40, 0, 40),
+			position = UDim2.new(0.5, 0, 0, 6),
+			anchorPoint = Vector2.new(0.5, 0),
 			text = string.format("CONVERGING %d COPIES...", opts.copiesCount),
 			color = accentCol,
 			fontFace = UiKit.Fonts.Heavy,
-			textSize = 17,
-			alignX = Enum.TextXAlignment.Left,
+			textSize = 30,
+			alignX = Enum.TextXAlignment.Center,
 			textStroke = true,
-			textStrokeThickness = 2.2,
-			truncate = true,
+			textStrokeThickness = 3.6,
+			truncate = false,
 			parent = card,
 		})
-		phaseLabel.ZIndex = 29
+		phaseLabel.ZIndex = 34
 
-		local chanceBadge = UiKit.makePill({
+		local chanceBadge = UiKit.makeLabel({
 			name = "ChanceBadge",
-			height = 24,
-			position = UDim2.new(1, -14, 0, 16),
-			anchorPoint = Vector2.new(1, 0),
+			size = UDim2.new(1, 0, 0, 22),
+			position = UDim2.new(0.5, 0, 0, 48),
+			anchorPoint = Vector2.new(0.5, 0),
 			text = if opts.chancePct >= 100 then "100% GUARANTEED" else string.format("%d%% CHANCE", opts.chancePct),
-			color = if opts.chancePct >= 100 then Color3.fromRGB(36, 178, 52) elseif opts.chancePct >= 50 then Color3.fromRGB(224, 152, 24) else Color3.fromRGB(205, 58, 58),
-			textColor = UiKit.Colors.TextOnColor,
-			strokeThickness = 1.8,
-			textSize = 11,
+			color = if opts.chancePct >= 100 then Color3.fromRGB(95, 255, 118) elseif opts.chancePct >= 50 then Color3.fromRGB(255, 212, 72) else Color3.fromRGB(255, 92, 92),
+			fontFace = UiKit.Fonts.Heavy,
+			textSize = 15,
+			alignX = Enum.TextXAlignment.Center,
 			textStroke = true,
-			paddingX = 9,
-			radius = 3,
+			textStrokeThickness = 2.4,
 			parent = card,
 		})
-		chanceBadge.ZIndex = 29
+		chanceBadge.ZIndex = 34
 
+		-- Boxless transparent showcase area for the aura, rays, rings, and 3D items ONLY
 		local stageHolder = Instance.new("Frame")
 		stageHolder.Name = "ChamberStageHolder"
-		stageHolder.Size = UDim2.new(1, -48, 0, 240)
-		stageHolder.Position = UDim2.new(0.5, 0, 0, 50)
+		stageHolder.Size = UDim2.fromOffset(560, 320)
+		stageHolder.Position = UDim2.new(0.5, 0, 0, 72)
 		stageHolder.AnchorPoint = Vector2.new(0.5, 0)
-		stageHolder.BackgroundColor3 = Color3.fromRGB(14, 16, 26)
+		stageHolder.BackgroundTransparency = 1
 		stageHolder.BorderSizePixel = 0
-		stageHolder.ClipsDescendants = true
+		stageHolder.ClipsDescendants = false
 		stageHolder.ZIndex = 28
 		stageHolder.Parent = card
-		UiKit.addCorner(stageHolder, 4)
-		UiKit.addStroke(stageHolder, 2.2, UiKit.Colors.StrokeSoft)
+
+		-- Dramatic multi-layered glowing aura + 16 rotating sunburst rays behind the items
+		local auraAnchor = Instance.new("Frame")
+		auraAnchor.Name = "FusionGlowAura"
+		auraAnchor.Size = UDim2.fromOffset(420, 420)
+		auraAnchor.Position = UDim2.fromScale(0.5, 0.5)
+		auraAnchor.AnchorPoint = Vector2.new(0.5, 0.5)
+		auraAnchor.BackgroundTransparency = 1
+		auraAnchor.BorderSizePixel = 0
+		auraAnchor.ZIndex = 27
+		auraAnchor.Parent = stageHolder
+
+		local auraPulseScale = Instance.new("UIScale")
+		auraPulseScale.Scale = 0.85
+		auraPulseScale.Parent = auraAnchor
+
+		local haloOuter = UiKit.makeFrame({
+			name = "HaloOuter",
+			size = UDim2.fromOffset(400, 400),
+			position = UDim2.fromScale(0.5, 0.5),
+			anchorPoint = Vector2.new(0.5, 0.5),
+			color = palette.secondary,
+			transparency = 0.68,
+			radius = 200,
+			stroke = false,
+			parent = auraAnchor,
+		})
+		haloOuter.ZIndex = 27
+
+		local haloMid = UiKit.makeFrame({
+			name = "HaloMid",
+			size = UDim2.fromOffset(296, 296),
+			position = UDim2.fromScale(0.5, 0.5),
+			anchorPoint = Vector2.new(0.5, 0.5),
+			color = palette.primary,
+			transparency = 0.44,
+			radius = 148,
+			stroke = false,
+			parent = auraAnchor,
+		})
+		haloMid.ZIndex = 28
+
+		local haloCore = UiKit.makeFrame({
+			name = "HaloCore",
+			size = UDim2.fromOffset(186, 186),
+			position = UDim2.fromScale(0.5, 0.5),
+			anchorPoint = Vector2.new(0.5, 0.5),
+			color = palette.core,
+			transparency = 0.24,
+			radius = 93,
+			stroke = false,
+			parent = auraAnchor,
+		})
+		haloCore.ZIndex = 29
+
+		local raysHolder = Instance.new("Frame")
+		raysHolder.Name = "FusionSunburstRays"
+		raysHolder.Size = UDim2.fromScale(1, 1)
+		raysHolder.Position = UDim2.fromScale(0.5, 0.5)
+		raysHolder.AnchorPoint = Vector2.new(0.5, 0.5)
+		raysHolder.BackgroundTransparency = 1
+		raysHolder.ZIndex = 28
+		raysHolder.Parent = auraAnchor
+
+		local fusionRays: { Frame } = {}
+		local RAY_COUNT = 16
+		for r = 1, RAY_COUNT do
+			local ray = Instance.new("Frame")
+			ray.Name = "FusionRay_" .. r
+			ray.Size = UDim2.fromOffset(if r % 2 == 0 then 26 else 14, 420)
+			ray.Position = UDim2.fromScale(0.5, 0.5)
+			ray.AnchorPoint = Vector2.new(0.5, 0.5)
+			ray.Rotation = (r - 1) * (180 / RAY_COUNT)
+			ray.BackgroundColor3 = if r % 2 == 0 then palette.ray else palette.core
+			ray.BackgroundTransparency = 0.36
+			ray.BorderSizePixel = 0
+			ray.ZIndex = 28
+			ray.Parent = raysHolder
+			table.insert(fusionRays, ray)
+
+			local rayGrad = Instance.new("UIGradient")
+			rayGrad.Rotation = 90
+			rayGrad.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.22, 0.35),
+				NumberSequenceKeypoint.new(0.5, 0.08),
+				NumberSequenceKeypoint.new(0.78, 0.35),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			rayGrad.Parent = ray
+		end
 
 		local function makeEnergyRing(name: string, sizePx: number, ringCol: Color3, thick: number, zIdx: number): Frame
 			local r = Instance.new("Frame")
@@ -1125,22 +1319,23 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			local st = Instance.new("UIStroke")
 			st.Thickness = thick
 			st.Color = ringCol
-			st.Transparency = 0.25
+			st.Transparency = 0.12
 			st.Parent = r
 			return r
 		end
 
-		local outerRing = makeEnergyRing("RingOuter", 216, accentCol, 2.8, 29)
-		local innerRing = makeEnergyRing("RingInner", 148, srcMutDef.color, 2.4, 29)
-		local shockRing = makeEnergyRing("ShockwaveRing", 40, accentCol, 5.0, 31)
-		shockRing.Visible = false
+		local outerRing = makeEnergyRing("RingOuter", 286, palette.primary, 4.5, 29)
+		local midRing = makeEnergyRing("RingMid", 224, palette.secondary, 3.2, 29)
+		local innerRing = makeEnergyRing("RingInner", 162, palette.core, 2.8, 29)
 
 		local vp = Instance.new("ViewportFrame")
 		vp.Name = "FusionCinematicViewport"
 		vp.Size = UDim2.fromScale(1, 1)
 		vp.BackgroundTransparency = 1
 		vp.BorderSizePixel = 0
-		vp.ZIndex = 30
+		vp.Ambient = Color3.fromRGB(215, 218, 230)
+		vp.LightColor = palette.core:Lerp(Color3.new(1, 1, 1), 0.55)
+		vp.ZIndex = 31
 		vp.Parent = stageHolder
 
 		local orbitWorld = Instance.new("WorldModel")
@@ -1150,108 +1345,123 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		local orbitCam = Instance.new("Camera")
 		orbitCam.Name = "RitualCamera"
 		orbitCam.FieldOfView = 44
-		orbitCam.CFrame = CFrame.lookAt(Vector3.new(0, 1.8, 11.5), Vector3.new(0, 0, 0))
+		orbitCam.CFrame = CFrame.lookAt(Vector3.new(0, 1.5, 11.2), Vector3.new(0, 0, 0))
 		orbitCam.Parent = vp
 		vp.CurrentCamera = orbitCam
 
+		-- Sleek floating charge bar (clean thin bar, no heavy modal box)
 		local chargeTrack = UiKit.makeFrame({
 			name = "RitualChargeTrack",
-			size = UDim2.new(1, -48, 0, 20),
-			position = UDim2.new(0.5, 0, 0, 302),
+			size = UDim2.fromOffset(420, 16),
+			position = UDim2.new(0.5, 0, 0, 404),
 			anchorPoint = Vector2.new(0.5, 0),
-			color = Color3.fromRGB(30, 32, 44),
-			radius = 4,
-			strokeThickness = 2.2,
+			color = Color3.fromRGB(20, 22, 32),
+			transparency = 0.15,
+			radius = 8,
+			strokeColor = palette.primary,
+			strokeThickness = 2.4,
 			parent = card,
 		})
 		chargeTrack.ClipsDescendants = true
-		chargeTrack.ZIndex = 29
+		chargeTrack.ZIndex = 33
 
 		local chargeBarFill = Instance.new("Frame")
 		chargeBarFill.Name = "ChargeBarFill"
 		chargeBarFill.Size = UDim2.new(0, 0, 1, 0)
-		chargeBarFill.BackgroundColor3 = accentCol
+		chargeBarFill.BackgroundColor3 = palette.primary
 		chargeBarFill.BorderSizePixel = 0
-		chargeBarFill.ZIndex = 30
+		chargeBarFill.ZIndex = 34
 		chargeBarFill.Parent = chargeTrack
+		UiKit.addCorner(chargeBarFill, 8)
+		local fillGrad = Instance.new("UIGradient")
+		fillGrad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, palette.secondary),
+			ColorSequenceKeypoint.new(0.5, palette.primary),
+			ColorSequenceKeypoint.new(1, palette.core),
+		})
+		fillGrad.Parent = chargeBarFill
 
 		local chargeBarText = UiKit.makeLabel({
 			name = "ChargeBarText",
-			size = UDim2.fromScale(1, 1),
+			size = UDim2.new(1, 0, 0, 22),
+			position = UDim2.new(0.5, 0, 0, 424),
+			anchorPoint = Vector2.new(0.5, 0),
 			text = string.format("%s -> %s", srcMutDef.name, targetMutDef.name),
 			color = Color3.new(1, 1, 1),
 			fontFace = UiKit.Fonts.Heavy,
-			textSize = 11,
+			textSize = 15,
 			textStroke = true,
-			textStrokeThickness = 1.6,
-			parent = chargeTrack,
+			textStrokeThickness = 2.4,
+			parent = card,
 		})
-		chargeBarText.ZIndex = 31
+		chargeBarText.ZIndex = 34
 
 		local resultDetails = Instance.new("Frame")
 		resultDetails.Name = "ResultDetails"
-		resultDetails.Size = UDim2.new(1, -48, 0, 108)
-		resultDetails.Position = UDim2.new(0.5, 0, 0, 322)
+		resultDetails.Size = UDim2.fromOffset(560, 122)
+		resultDetails.Position = UDim2.new(0.5, 0, 0, 396)
 		resultDetails.AnchorPoint = Vector2.new(0.5, 0)
 		resultDetails.BackgroundTransparency = 1
 		resultDetails.Visible = false
-		resultDetails.ZIndex = 29
+		resultDetails.ZIndex = 33
 		resultDetails.Parent = card
 
 		local resultTitle = UiKit.makeLabel({
 			name = "ResultTitle",
-			size = UDim2.new(1, 0, 0, 28),
-			position = UDim2.fromOffset(0, 4),
+			size = UDim2.new(1, 0, 0, 34),
+			position = UDim2.fromOffset(0, 0),
 			text = "",
 			color = accentCol,
 			fontFace = UiKit.Fonts.Heavy,
-			textSize = 18,
+			textSize = 26,
 			textStroke = true,
-			textStrokeThickness = 2.2,
-			truncate = true,
+			textStrokeThickness = 3.2,
+			truncate = false,
 			parent = resultDetails,
 		})
-		resultTitle.ZIndex = 30
+		resultTitle.ZIndex = 34
 
 		local resultSub = UiKit.makeLabel({
 			name = "ResultSub",
-			size = UDim2.new(1, 0, 0, 22),
-			position = UDim2.fromOffset(0, 32),
+			size = UDim2.new(1, 0, 0, 24),
+			position = UDim2.fromOffset(0, 36),
 			text = "",
-			color = UiKit.Colors.TextMuted,
-			fontFace = UiKit.Fonts.Bold,
-			textSize = 13,
+			color = Color3.fromRGB(145, 255, 165),
+			fontFace = UiKit.Fonts.Heavy,
+			textSize = 17,
 			textStroke = true,
-			textStrokeThickness = 1.5,
-			truncate = true,
+			textStrokeThickness = 2.4,
+			truncate = false,
 			parent = resultDetails,
 		})
-		resultSub.ZIndex = 30
+		resultSub.ZIndex = 34
 
 		local dismissBtn = UiKit.makeButton({
 			name = "FusionDismissBtn",
-			size = UDim2.fromOffset(220, 42),
+			size = UDim2.fromOffset(230, 46),
 			position = UDim2.new(0.5, 0, 1, 0),
 			anchorPoint = Vector2.new(0.5, 1),
 			text = "CONTINUE",
 			gradient = UiKit.Gradients.Purple,
-			textSize = 15,
+			textSize = 18,
 			radius = 4,
-			strokeThickness = 2.6,
+			strokeThickness = 3.0,
 			studs = { cols = 7, rows = 2 },
 			parent = resultDetails,
 		})
-		dismissBtn.ZIndex = 31
+		dismissBtn.ZIndex = 35
 
+		-- Full-screen dramatic climax flash
 		local coreFlash = Instance.new("Frame")
 		coreFlash.Name = "CoreFlash"
 		coreFlash.Size = UDim2.fromScale(1, 1)
-		coreFlash.BackgroundColor3 = Color3.new(1, 1, 1)
+		coreFlash.BackgroundColor3 = palette.flash
 		coreFlash.BackgroundTransparency = 1
 		coreFlash.BorderSizePixel = 0
 		coreFlash.ZIndex = 38
-		coreFlash.Parent = card
+		coreFlash.Parent = overlay
 
+		-- Build orbiting items STRAIGHT UPRIGHT (translation-only center offset — never inherit PrimaryPart roll!)
 		local orbitEntries: { { model: Model, rel: CFrame, baseAngle: number, lockDelay: number } } = {}
 		local copyCount = math.clamp(opts.copiesCount, 1, 5)
 		for idx = 1, copyCount do
@@ -1266,12 +1476,13 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				pcall(function()
 					local _, sz = m:GetBoundingBox()
 					local maxDim = math.max(sz.X, sz.Y, sz.Z, 0.1)
-					local targetScale = 2.4 / maxDim
+					local targetScale = 2.85 / maxDim
 					m:ScaleTo(math.clamp(m:GetScale() * targetScale, 0.08, 12))
 				end)
 				local bbCF = m:GetBoundingBox()
 				local pivCF = m:GetPivot()
-				local rel = bbCF:ToObjectSpace(pivCF)
+				-- Keep world-upright orientation! Subtract only the bounding-box center translation.
+				local rel = CFrame.new(bbCF.Position):ToObjectSpace(pivCF)
 				m.Parent = orbitWorld
 				table.insert(orbitEntries, {
 					model = m,
@@ -1314,12 +1525,14 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 		local startClock = os.clock()
 		local orbitAngleAccum = 0
+		local raysSpinSpeed = 38
 		local currentPhase = "ACT1"
 		local canBackdropDismiss = false
 		local finishedCalled = false
 		local postSpinModel: Model? = nil
 		local postSpinBasePivot: CFrame? = nil
 		local postElapsed = 0
+		local revealSucceeded = false
 		local shatterPieces: { { part: BasePart, startCF: CFrame, startTrans: number, vel: Vector3, rotSpeed: Vector3 } } = {}
 		local shatterShakeRemain = 0
 
@@ -1340,6 +1553,110 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 		end)
 
 		local outerRingStroke = outerRing:FindFirstChildOfClass("UIStroke")
+		local midRingStroke = midRing:FindFirstChildOfClass("UIStroke")
+		local innerRingStroke = innerRing:FindFirstChildOfClass("UIStroke")
+		local chargeTrackStroke = chargeTrack:FindFirstChildOfClass("UIStroke")
+
+		local function spawnFusionShockwaves(colA: Color3, colB: Color3, count: number)
+			for rIdx = 1, count do
+				task.delay((rIdx - 1) * 0.085, function()
+					if not stageHolder.Parent then
+						return
+					end
+					local ring = Instance.new("Frame")
+					ring.Name = "FusionShockwave_" .. rIdx
+					ring.Size = UDim2.fromOffset(64, 64)
+					ring.Position = UDim2.fromScale(0.5, 0.5)
+					ring.AnchorPoint = Vector2.new(0.5, 0.5)
+					ring.BackgroundTransparency = 1
+					ring.ZIndex = 32
+					ring.Parent = stageHolder
+					UiKit.addCorner(ring, 400)
+					local st = Instance.new("UIStroke")
+					st.Color = if rIdx % 2 == 1 then colA else colB
+					st.Thickness = 7.0
+					st.Transparency = 0
+					st.Parent = ring
+					local endSz = 560 + rIdx * 110
+					TweenService:Create(ring, TweenInfo.new(0.58, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), {
+						Size = UDim2.fromOffset(endSz, endSz),
+					}):Play()
+					local stw = TweenService:Create(st, TweenInfo.new(0.58, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+						Transparency = 1,
+						Thickness = 1,
+					})
+					stw:Play()
+					stw.Completed:Connect(function()
+						if ring.Parent then
+							ring:Destroy()
+						end
+					end)
+				end)
+			end
+		end
+
+		local function spawnFusionSparks(colA: Color3, colB: Color3, colC: Color3, rainbowMode: boolean, count: number)
+			for s = 1, count do
+				local ang = (s / count) * math.pi * 2 + (math.random() - 0.5) * 0.16
+				local col = if rainbowMode
+					then Color3.fromHSV((s / count) % 1, 0.92, 1)
+					elseif s % 3 == 0 then colC
+					elseif s % 2 == 0 then colA
+					else colB
+				local isRibbon = (s % 2 == 0)
+				local spark = Instance.new("Frame")
+				spark.Name = "FusionBurstSpark_" .. s
+				spark.Size = if isRibbon then UDim2.fromOffset(math.random(10, 16), math.random(5, 8)) else UDim2.fromOffset(12, 12)
+				spark.Position = UDim2.fromScale(0.5, 0.5)
+				spark.AnchorPoint = Vector2.new(0.5, 0.5)
+				spark.Rotation = math.random(-180, 180)
+				spark.BackgroundColor3 = col
+				spark.BorderSizePixel = 0
+				spark.ZIndex = 33
+				spark.Parent = stageHolder
+				UiKit.addCorner(spark, if isRibbon then 2 else 6)
+				local dist = 175 + math.random(0, 145)
+				local targetPos = UDim2.new(0.5, math.cos(ang) * dist, 0.5, math.sin(ang) * dist)
+				local stw = TweenService:Create(spark, TweenInfo.new(0.72, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), {
+					Position = targetPos,
+					Rotation = spark.Rotation + math.random(-260, 260),
+					BackgroundTransparency = 1,
+					Size = UDim2.fromOffset(4, 4),
+				})
+				stw:Play()
+				stw.Completed:Connect(function()
+					if spark.Parent then
+						spark:Destroy()
+					end
+				end)
+			end
+		end
+
+		local function applyLiveRainbow(t: number)
+			local c1 = Color3.fromHSV((t * 0.36) % 1, 0.92, 1.0)
+			local c2 = Color3.fromHSV((t * 0.36 + 0.33) % 1, 0.92, 1.0)
+			local c3 = Color3.fromHSV((t * 0.36 + 0.66) % 1, 0.85, 1.0)
+			haloOuter.BackgroundColor3 = c2
+			haloMid.BackgroundColor3 = c1
+			haloCore.BackgroundColor3 = c3
+			if outerRingStroke then outerRingStroke.Color = c1 end
+			if midRingStroke then midRingStroke.Color = c2 end
+			if innerRingStroke then innerRingStroke.Color = c3 end
+			if chargeTrackStroke then chargeTrackStroke.Color = c1 end
+			chargeBarFill.BackgroundColor3 = c1
+			for idx, eg in ipairs(edgeVignettes) do
+				eg.BackgroundColor3 = if idx % 2 == 1 then c1 else c2
+			end
+			for idx, ray in ipairs(fusionRays) do
+				ray.BackgroundColor3 = Color3.fromHSV((t * 0.36 + idx / RAY_COUNT) % 1, 0.9, 1)
+			end
+			if currentPhase ~= "ACT4" or revealSucceeded then
+				phaseLabel.TextColor3 = c1
+				if currentPhase == "ACT4" and revealSucceeded then
+					resultTitle.TextColor3 = c2
+				end
+			end
+		end
 
 		fusionCinematicConn = RunService.RenderStepped:Connect(function(dt: number)
 			if fusionSessionToken ~= opts.myFuseToken or not overlay.Parent then
@@ -1347,27 +1664,39 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				return
 			end
 			local elapsed = os.clock() - startClock
+			raysHolder.Rotation = (raysHolder.Rotation + dt * raysSpinSpeed) % 360
+
+			if isRainbowPalette and (currentPhase ~= "ACT4" or revealSucceeded) then
+				applyLiveRainbow(elapsed)
+			end
 
 			if currentPhase == "ACT1" then
 				local alpha = math.clamp(elapsed / 1.35, 0, 1)
-				local radius = 3.8 + (0.45 - 3.8) * (alpha * alpha)
+				local radius = 3.9 + (0.55 - 3.9) * (alpha * alpha)
 				local orbitSpeed = 2.4 + (13.5 - 2.4) * alpha
 				orbitAngleAccum += dt * orbitSpeed
+				raysSpinSpeed = 38 + alpha * 90
 
 				if elapsed >= 0.75 then
 					phaseLabel.Text = string.format("CHANNELING %s ENERGY...", string.upper(targetMutDef.name))
 				end
 
-				local pulse = 1 + math.sin(elapsed * 8) * 0.04
-				outerRing.Size = UDim2.fromOffset(math.floor((216 - alpha * 58) * pulse), math.floor((216 - alpha * 58) * pulse))
-				innerRing.Size = UDim2.fromOffset(math.floor((148 - alpha * 36) * pulse), math.floor((148 - alpha * 36) * pulse))
+				local pulse = 1 + math.sin(elapsed * 8) * 0.05
+				auraPulseScale.Scale = (0.85 + alpha * 0.25) * pulse
+				for _, eg in ipairs(edgeVignettes) do
+					eg.BackgroundTransparency = 0.58 - alpha * 0.22
+				end
+				outerRing.Size = UDim2.fromOffset(math.floor((286 - alpha * 78) * pulse), math.floor((286 - alpha * 78) * pulse))
+				midRing.Size = UDim2.fromOffset(math.floor((224 - alpha * 58) * pulse), math.floor((224 - alpha * 58) * pulse))
+				innerRing.Size = UDim2.fromOffset(math.floor((162 - alpha * 42) * pulse), math.floor((162 - alpha * 42) * pulse))
 
 				for idx, entry in ipairs(orbitEntries) do
 					if entry.model.Parent then
 						local localAlpha = math.clamp((elapsed - entry.lockDelay) / 1.15, 0, 1)
-						local r = 3.8 + (radius - 3.8) * localAlpha
+						local r = 3.9 + (radius - 3.9) * localAlpha
 						local ang = entry.baseAngle + orbitAngleAccum
 						local pos = Vector3.new(math.cos(ang) * r, math.sin(elapsed * 3.5 + idx) * 0.35 * (1 - alpha), math.sin(ang) * r)
+						-- Strictly straight upright while orbiting!
 						entry.model:PivotTo(CFrame.new(pos) * CFrame.Angles(0, orbitAngleAccum * 1.4, 0) * entry.rel)
 						ModelFactory.animateTierAccents(entry.model, elapsed)
 					end
@@ -1378,12 +1707,17 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				end
 			elseif currentPhase == "ACT2" then
 				local actAlpha = math.clamp((elapsed - 1.35) / 1.20, 0, 1)
-				local radius = math.max(0, 0.45 * (1 - actAlpha))
+				local radius = math.max(0, 0.55 * (1 - actAlpha))
 				local orbitSpeed = 13.5 + actAlpha * 14.0
 				orbitAngleAccum += dt * orbitSpeed
+				raysSpinSpeed = 128 + actAlpha * 140
 
-				local shakeAmp = 1 + actAlpha * 8
+				local shakeAmp = 1.5 + actAlpha * 10
 				card.Position = UDim2.new(0.5, math.round((math.random() - 0.5) * 2 * shakeAmp), 0.5, math.round((math.random() - 0.5) * 2 * shakeAmp))
+				auraPulseScale.Scale = 1.10 + actAlpha * 0.32 + math.sin(elapsed * 26) * 0.06
+				for _, eg in ipairs(edgeVignettes) do
+					eg.BackgroundTransparency = math.max(0.14, 0.36 - actAlpha * 0.22)
+				end
 
 				if elapsed >= 2.05 then
 					phaseLabel.Text = "CRITICAL MASS!"
@@ -1393,23 +1727,25 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 					phaseLabel.Text = "CRITICAL MASS!"
 				end
 
-				if opts.chancePct < 100 then
+				if opts.chancePct < 100 and not isRainbowPalette then
 					local dangerFlash = math.sin(elapsed * 28) > 0
-					local col = if dangerFlash then Color3.fromRGB(255, 65, 65) else accentCol
+					local col = if dangerFlash then Color3.fromRGB(255, 58, 58) else accentCol
 					phaseLabel.TextColor3 = col
-					if cardStroke then
-						cardStroke.Color = col
+					for _, eg in ipairs(edgeVignettes) do
+						eg.BackgroundColor3 = col
 					end
 				end
 
-				local ringContract = math.max(24, 158 * (1 - actAlpha * 0.82))
+				local ringContract = math.max(28, 208 * (1 - actAlpha * 0.84))
 				outerRing.Size = UDim2.fromOffset(math.floor(ringContract), math.floor(ringContract))
-				innerRing.Size = UDim2.fromOffset(math.floor(ringContract * 0.65), math.floor(ringContract * 0.65))
+				midRing.Size = UDim2.fromOffset(math.floor(ringContract * 0.76), math.floor(ringContract * 0.76))
+				innerRing.Size = UDim2.fromOffset(math.floor(ringContract * 0.54), math.floor(ringContract * 0.54))
 				if outerRingStroke then
-					outerRingStroke.Transparency = 0.05
+					outerRingStroke.Transparency = 0
 				end
 
 				if elapsed >= 2.07 and coreFlash.BackgroundTransparency > 0.98 then
+					coreFlash.BackgroundColor3 = palette.flash
 					TweenService:Create(coreFlash, TweenInfo.new(0.48, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
 						BackgroundTransparency = 0,
 					}):Play()
@@ -1418,9 +1754,10 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				for idx, entry in ipairs(orbitEntries) do
 					if entry.model.Parent then
 						local ang = entry.baseAngle + orbitAngleAccum
-						local jitter = Vector3.new((math.random() - 0.5) * 0.25 * actAlpha, (math.random() - 0.5) * 0.25 * actAlpha, (math.random() - 0.5) * 0.25 * actAlpha)
+						local jitter = Vector3.new((math.random() - 0.5) * 0.22 * actAlpha, (math.random() - 0.5) * 0.22 * actAlpha, (math.random() - 0.5) * 0.22 * actAlpha)
 						local pos = Vector3.new(math.cos(ang) * radius, math.sin(elapsed * 18 + idx) * 0.14, math.sin(ang) * radius) + jitter
-						entry.model:PivotTo(CFrame.new(pos) * CFrame.Angles(actAlpha * 0.4, orbitAngleAccum * 1.8, 0) * entry.rel)
+						-- Stay strictly straight upright even at critical mass!
+						entry.model:PivotTo(CFrame.new(pos) * CFrame.Angles(0, orbitAngleAccum * 1.8, 0) * entry.rel)
 						ModelFactory.animateTierAccents(entry.model, elapsed)
 					end
 				end
@@ -1428,8 +1765,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				if elapsed >= 2.55 then
 					currentPhase = "ACT3"
 					card.Position = UDim2.fromScale(0.5, 0.5)
-					phaseLabel.Text = "..."
-					phaseLabel.TextColor3 = Color3.new(1, 1, 1)
+					phaseLabel.Text = ""
 					coreFlash.BackgroundTransparency = 0
 					if chargeSnd and chargeSnd.Parent then
 						TweenService:Create(chargeSnd, TweenInfo.new(0.07), { Volume = 0 }):Play()
@@ -1448,8 +1784,10 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 					end
 					table.clear(orbitEntries)
 					outerRing.Visible = false
+					midRing.Visible = false
 					innerRing.Visible = false
 					chargeTrack.Visible = false
+					chargeBarText.Visible = false
 					resultDetails.Visible = true
 
 					local res = serverRes
@@ -1458,7 +1796,9 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 						local fDef = GameConfig.FindsById[r.findId]
 						local fName = if fDef then fDef.name else tostring(r.findId)
 						local tMut = GameConfig.MUTATIONS[r.targetMutationId] or GameConfig.MUTATIONS.Normal
+						local tPal = FUSION_PALETTES[r.targetMutationId] or palette
 						if r.succeeded and r.find then
+							revealSucceeded = true
 							if orbitWorld.Parent then
 								orbitWorld:Destroy()
 							end
@@ -1474,8 +1814,8 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 							end
 							local activeCam = if framedCam and framedCam:IsA("Camera") then framedCam else vp.CurrentCamera
 							if activeCam and activeCam:IsA("Camera") then
-								local targetFov = math.clamp(activeCam.FieldOfView, 36, 46)
-								activeCam.FieldOfView = 62
+								local targetFov = math.clamp(activeCam.FieldOfView, 34, 44)
+								activeCam.FieldOfView = 64
 								TweenService:Create(activeCam, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
 									FieldOfView = targetFov,
 								}):Play()
@@ -1499,48 +1839,58 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 								playFusionAudio(audioFolder, "RevealBling", FUSION_SFX_BLING, 0.52, 1.12, false, 0.18)
 							end
 
-							coreFlash.BackgroundColor3 = Color3.new(1, 1, 1)
+							-- Exaggerated celebratory aura, sunburst rays, triple shockwaves & sparks!
+							raysSpinSpeed = 48
+							haloOuter.BackgroundColor3 = tPal.secondary
+							haloOuter.BackgroundTransparency = 0.52
+							haloMid.BackgroundColor3 = tPal.primary
+							haloMid.BackgroundTransparency = 0.30
+							haloCore.BackgroundColor3 = tPal.core
+							haloCore.BackgroundTransparency = 0.14
+							auraPulseScale.Scale = 1.48
+							TweenService:Create(auraPulseScale, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+								Scale = 1.16,
+							}):Play()
+							for _, eg in ipairs(edgeVignettes) do
+								eg.BackgroundColor3 = tPal.primary
+								eg.BackgroundTransparency = 0.24
+							end
+							for rIdx, ray in ipairs(fusionRays) do
+								ray.BackgroundColor3 = if rIdx % 2 == 0 then tPal.ray else tPal.core
+								ray.BackgroundTransparency = 0.24
+							end
+
+							coreFlash.BackgroundColor3 = tPal.flash
 							coreFlash.BackgroundTransparency = 0
-							TweenService:Create(coreFlash, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+							TweenService:Create(coreFlash, TweenInfo.new(0.60, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 								BackgroundTransparency = 1,
 							}):Play()
 
-							shockRing.Visible = true
-							shockRing.Size = UDim2.fromOffset(40, 40)
-							local srStroke = shockRing:FindFirstChildOfClass("UIStroke")
-							if srStroke then
-								srStroke.Color = tMut.color
-								srStroke.Transparency = 0
-								TweenService:Create(srStroke, TweenInfo.new(0.60, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-									Transparency = 1,
-								}):Play()
-							end
-							TweenService:Create(shockRing, TweenInfo.new(0.60, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-								Size = UDim2.fromOffset(540, 540),
-							}):Play()
+							spawnFusionShockwaves(tPal.core, tPal.primary, 3)
+							spawnFusionSparks(tPal.primary, tPal.secondary, tPal.core, tPal.rainbow == true, 28)
 
-							if cardStroke then
-								cardStroke.Color = tMut.color
-							end
 							phaseLabel.Text = "FUSION SUCCESS!"
-							phaseLabel.TextColor3 = tMut.color
+							phaseLabel.TextColor3 = tPal.primary
 							local szDef = DrillMath.getSizeDef(r.find.sizeId)
 							resultTitle.Text = string.format("[%s] %s (%s)", tMut.name, fName, szDef.name)
-							resultTitle.TextColor3 = tMut.color
+							resultTitle.TextColor3 = tPal.primary
 							resultSub.Text = string.format("+$%s/s  •  %s", DrillMath.formatNumber(r.cashPerSec or 0), DrillMath.formatWeight(r.find.weightKg))
-							resultSub.TextColor3 = Color3.fromRGB(165, 255, 175)
+							resultSub.TextColor3 = Color3.fromRGB(145, 255, 165)
 						else
+							revealSucceeded = false
+							isRainbowPalette = false
 							orbitCam.CFrame = CFrame.lookAt(Vector3.new(0, 0.5, 9.5), Vector3.new(0, 0, 0))
 							local okS, shatterModel = pcall(ModelFactory.buildFindModel, opts.findId, opts.srcMutId, CFrame.new())
 							if okS and shatterModel and shatterModel:IsA("Model") then
 								pcall(function()
 									local _, sz = shatterModel:GetBoundingBox()
 									local maxDim = math.max(sz.X, sz.Y, sz.Z, 0.1)
-									shatterModel:ScaleTo(math.clamp(shatterModel:GetScale() * (3.2 / maxDim), 0.1, 14))
+									shatterModel:ScaleTo(math.clamp(shatterModel:GetScale() * (3.4 / maxDim), 0.1, 14))
 								end)
 								local bbCF = shatterModel:GetBoundingBox()
 								local pivCF = shatterModel:GetPivot()
-								shatterModel:PivotTo(bbCF:ToObjectSpace(pivCF))
+								-- Keep shatter model upright!
+								shatterModel:PivotTo(CFrame.new(bbCF.Position):ToObjectSpace(pivCF))
 								shatterModel.Parent = orbitWorld
 								local centerPos = shatterModel:GetBoundingBox().Position
 								for _, part in ipairs(shatterModel:GetDescendants()) do
@@ -1568,33 +1918,46 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 							playFusionAudio(audioFolder, "PowerDown", FUSION_SFX_POWER_DOWN, 0.56, 0.95, false, 0.08)
 							playFusionAudio(audioFolder, "ElecFail", FUSION_SFX_ELEC_FAIL, 0.38, 0.90, false, 0.16)
 
-							coreFlash.BackgroundColor3 = Color3.fromRGB(255, 42, 42)
-							coreFlash.BackgroundTransparency = 0.12
+							local failRed = Color3.fromRGB(255, 42, 42)
+							local failDark = Color3.fromRGB(165, 16, 22)
+							overlay.BackgroundColor3 = Color3.fromRGB(40, 6, 8)
+							haloOuter.BackgroundColor3 = failDark
+							haloMid.BackgroundColor3 = failRed
+							haloCore.BackgroundColor3 = Color3.fromRGB(255, 130, 110)
+							raysSpinSpeed = 12
+							for _, ray in ipairs(fusionRays) do
+								ray.BackgroundColor3 = failRed
+								ray.BackgroundTransparency = 0.55
+							end
+							for _, eg in ipairs(edgeVignettes) do
+								eg.BackgroundColor3 = failRed
+								eg.BackgroundTransparency = 0.22
+							end
+							spawnFusionShockwaves(failRed, failDark, 2)
+							spawnFusionSparks(failRed, Color3.fromRGB(255, 128, 52), failDark, false, 20)
+
+							coreFlash.BackgroundColor3 = failRed
+							coreFlash.BackgroundTransparency = 0.06
 							TweenService:Create(coreFlash, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 								BackgroundTransparency = 1,
 							}):Play()
 							shatterShakeRemain = 0.45
 
-							if cardStroke then
-								cardStroke.Color = UiKit.Colors.Danger
-							end
 							phaseLabel.Text = "FUSION SHATTERED!"
-							phaseLabel.TextColor3 = UiKit.Colors.Danger
+							phaseLabel.TextColor3 = failRed
 							resultTitle.Text = string.format("%d Copies Lost (%d%% Chance)", r.copiesUsed or opts.copiesCount, math.floor((r.chance or 0) * 100 + 0.5))
-							resultTitle.TextColor3 = UiKit.Colors.Danger
+							resultTitle.TextColor3 = Color3.fromRGB(255, 86, 86)
 							resultSub.Text = "Tip: Use 5 copies for a 100% guarantee!"
-							resultSub.TextColor3 = UiKit.Colors.TextMuted
+							resultSub.TextColor3 = Color3.fromRGB(235, 220, 220)
 							local btnLbl = dismissBtn:FindFirstChild("BtnLabel") :: TextLabel?
 							if btnLbl then
 								btnLbl.Text = "TRY AGAIN"
 							end
 						end
 					else
+						revealSucceeded = false
 						playFusionAudio(audioFolder, "PowerDownErr", FUSION_SFX_POWER_DOWN, 0.45, 0.90, false, nil)
 						coreFlash.BackgroundTransparency = 1
-						if cardStroke then
-							cardStroke.Color = UiKit.Colors.Danger
-						end
 						phaseLabel.Text = "FUSION CANCELLED"
 						phaseLabel.TextColor3 = UiKit.Colors.Danger
 						resultTitle.Text = tostring((res and res.message) or "Unable to complete fusion")
@@ -1606,7 +1969,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 						end
 					end
 
-					resultDetails.Position = UDim2.new(0.5, 0, 0, 326)
+					resultDetails.Position = UDim2.new(0.5, 0, 0, 396)
 					local resScale = Instance.new("UIScale")
 					resScale.Scale = 0.5
 					resScale.Parent = resultDetails
@@ -1622,8 +1985,11 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				end
 			elseif currentPhase == "ACT4" then
 				postElapsed += dt
+				if revealSucceeded then
+					auraPulseScale.Scale = 1.16 + math.sin(postElapsed * 4.2) * 0.05
+				end
 				if postSpinModel and postSpinModel.Parent and postSpinBasePivot then
-					postSpinModel:PivotTo(CFrame.Angles(0, postElapsed * 1.35, 0) * postSpinBasePivot)
+					postSpinModel:PivotTo(CFrame.Angles(0, postElapsed * 1.45, 0) * postSpinBasePivot)
 					ModelFactory.animateTierAccents(postSpinModel, postElapsed)
 				end
 				if #shatterPieces > 0 then
@@ -2054,7 +2420,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			size = UDim2.new(1, if isNarrow then -238 else -264, 1, 0),
 			position = UDim2.fromOffset(10, 0),
 			text = if hasSpecialStock
-				then string.format("%d/%d In Stock • ★ SPECIAL IN STOCK!", inStockCount, totalLimited)
+				then string.format("%d/%d In Stock • SPECIAL IN STOCK!", inStockCount, totalLimited)
 				elseif hasHighTierStock then string.format("%d/%d In Stock • High-Tier!", inStockCount, totalLimited)
 				else string.format("%d/%d In Stock • Restocks 4:00", inStockCount, totalLimited),
 			color = if hasSpecialStock
@@ -2309,7 +2675,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			topLeftLayout.Parent = topLeft
 
 			local tierLabelText = if bitDef.isSpecial
-				then "★ SPECIAL"
+				then "SPECIAL"
 				else ("Tier " .. tostring(bitDef.order))
 			local tierTag = UiKit.makeLabel({
 				name = "TierTag",
@@ -2658,7 +3024,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 			UiKit.makeLabel({
 				size = UDim2.new(0.65, 0, 1, 0),
 				position = UDim2.fromOffset(4, 0),
-				text = "★ SPECIAL DRILLS",
+				text = "SPECIAL DRILLS",
 				color = Color3.fromRGB(255, 232, 92),
 				fontFace = UiKit.Fonts.Heavy,
 				textSize = 14,
@@ -4259,22 +4625,6 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				phase = rigDef.tier * 0.8,
 			})
 
-			-- Bold "Tier X" label overlaid cleanly over the bottom of the 3D Quarry Train block
-			local tierBadgeLbl = UiKit.makeLabel({
-				name = "TierOverlayLabel",
-				size = UDim2.new(1, 4, 0, 22),
-				position = UDim2.new(0.5, 0, 1, -2),
-				anchorPoint = Vector2.new(0.5, 1),
-				text = "Tier " .. tostring(rigDef.tier),
-				color = Color3.new(1, 1, 1),
-				fontFace = UiKit.Fonts.Heavy,
-				textSize = 14,
-				textStroke = true,
-				textStrokeThickness = 2.4,
-				parent = blockStage,
-			})
-			tierBadgeLbl.ZIndex = 6
-
 			-- Middle Info Column: Tier tag + Boulder Name + Power/sec + Req
 			local infoX = 104
 			local infoWOffset = -(infoX + 168)
@@ -5240,7 +5590,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 							b.Text = if active then ("▶ " .. mEntry.label) else mEntry.label
 							b.TextColor3 = UiKit.Colors.TextOnColor
 						else
-							b.Text = "🔒 " .. mEntry.label
+							b.Text = mEntry.label
 							b.TextColor3 = Color3.fromRGB(148, 154, 168)
 						end
 						local stroke = b:FindFirstChildOfClass("UIStroke")
@@ -5257,7 +5607,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				local mBtn = UiKit.makeButton({
 					name = "Mut_" .. mEntry.id,
 					size = UDim2.fromOffset(110, 35),
-					text = if isUnlocked then mEntry.label else ("🔒 " .. mEntry.label),
+					text = mEntry.label,
 					color = if isUnlocked then Color3.new(1, 1, 1) else Color3.fromRGB(40, 44, 52),
 					textColor = if isUnlocked then UiKit.Colors.TextOnColor else Color3.fromRGB(148, 154, 168),
 					textSize = 11,
@@ -5293,8 +5643,8 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 				table.insert(indexInspectorConns, mBtn.Activated:Connect(function()
 					if not isUnlocked then
 						hintLbl.Text = if mEntry.id == "Prismatic"
-							then "🔒 Unlock Prismatic by Fusing Void copies!"
-							else ("🔒 Unlock " .. mEntry.label .. " via Drilling or Fusion!")
+							then "Unlock Prismatic by Fusing Void copies!"
+							else ("Unlock " .. mEntry.label .. " via Drilling or Fusion!")
 						hintLbl.TextColor3 = Color3.fromRGB(255, 206, 86)
 						return
 					end
@@ -5542,9 +5892,7 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 
 					local _, unlockedCount = getUnlockedMutationsMap(findDef.id)
 					local isMaxMuts = (unlockedCount >= totalMutTypes)
-					local mutBadgeText = if isMaxMuts
-						then string.format("%d/%d ★", unlockedCount, totalMutTypes)
-						else string.format("%d/%d", unlockedCount, totalMutTypes)
+					local mutBadgeText = string.format("%d/%d", unlockedCount, totalMutTypes)
 					local mutBadge = makeSolidPill(
 						tile,
 						mutBadgeText,
@@ -8194,4 +8542,3 @@ function Modals.createController(screenGui: ScreenGui, actions: Actions)
 end
 
 return Modals
-

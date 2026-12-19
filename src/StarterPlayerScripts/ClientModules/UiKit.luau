@@ -3,11 +3,15 @@
 -- procedural stud overlays, chunky GothamBlack typography, and crisp vector icons.
 
 local GuiService = game:GetService("GuiService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local FontTheme = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("FontTheme"))
+
 local UiKit = {}
+UiKit.Fonts = FontTheme
 
 export type GradientPreset = {
 	top: Color3,
@@ -66,10 +70,20 @@ UiKit.Gradients = {
 		bottom = Color3.fromRGB(124, 124, 130),
 		lip = Color3.fromRGB(82, 82, 88),
 	},
+	White = {
+		top = Color3.fromRGB(255, 255, 255),
+		bottom = Color3.fromRGB(228, 232, 240),
+		lip = Color3.fromRGB(178, 184, 198),
+	},
 	Mythic = {
 		top = Color3.fromRGB(255, 86, 148),
 		bottom = Color3.fromRGB(216, 20, 74),
 		lip = Color3.fromRGB(146, 10, 44),
+	},
+	Secret = {
+		top = Color3.fromRGB(28, 86, 98),
+		bottom = Color3.fromRGB(14, 24, 34),
+		lip = Color3.fromRGB(56, 245, 224),
 	},
 	Dark = {
 		top = Color3.fromRGB(92, 94, 102),
@@ -93,7 +107,7 @@ UiKit.Colors = {
 	TextDark = Color3.fromRGB(24, 24, 28),
 	TextMuted = Color3.fromRGB(212, 214, 222),
 	TextOnColor = Color3.fromRGB(255, 255, 255),
-	TextStrokeDark = Color3.fromRGB(0, 0, 0),
+	TextStrokeDark = FontTheme.StrokeColor,
 
 	-- Vivid simulator accents
 	Cash = Color3.fromRGB(94, 232, 34),
@@ -137,11 +151,12 @@ function UiKit.addStroke(
 	color: Color3?,
 	mode: Enum.ApplyStrokeMode?
 ): UIStroke
+	local applyMode = mode or Enum.ApplyStrokeMode.Border
 	local s = Instance.new("UIStroke")
 	s.Thickness = thickness or 2.8
-	s.Color = color or UiKit.Colors.Stroke
-	s.ApplyStrokeMode = mode or Enum.ApplyStrokeMode.Border
-	s.LineJoinMode = Enum.LineJoinMode.Miter
+	s.Color = color or (if applyMode == Enum.ApplyStrokeMode.Contextual then UiKit.Colors.TextStrokeDark else UiKit.Colors.Stroke)
+	s.ApplyStrokeMode = applyMode
+	s.LineJoinMode = if applyMode == Enum.ApplyStrokeMode.Contextual then Enum.LineJoinMode.Round else Enum.LineJoinMode.Miter
 	s.Parent = inst
 	return s
 end
@@ -334,6 +349,7 @@ function UiKit.makeLabel(props: {
 	text: string,
 	color: Color3?,
 	font: Enum.Font?,
+	fontFace: Font?,
 	textSize: number?,
 	scaled: boolean?,
 	alignX: Enum.TextXAlignment?,
@@ -344,6 +360,8 @@ function UiKit.makeLabel(props: {
 	truncate: boolean?,
 	parent: Instance,
 }): TextLabel
+	local txtCol = props.color or UiKit.Colors.TextMain
+	local txtSize = props.textSize or 18
 	local l = Instance.new("TextLabel")
 	l.Name = props.name or "Label"
 	l.Size = props.size
@@ -351,9 +369,9 @@ function UiKit.makeLabel(props: {
 	l.AnchorPoint = props.anchorPoint or Vector2.zero
 	l.BackgroundTransparency = 1
 	l.Text = props.text
-	l.TextColor3 = props.color or UiKit.Colors.TextMain
-	l.Font = props.font or Enum.Font.GothamBlack
-	l.TextSize = props.textSize or 18
+	l.TextColor3 = txtCol
+	l.FontFace = props.fontFace or FontTheme.resolveFace(props.font)
+	l.TextSize = txtSize
 	l.TextScaled = props.scaled == true
 	l.TextWrapped = true
 	l.TextXAlignment = props.alignX or Enum.TextXAlignment.Center
@@ -362,10 +380,12 @@ function UiKit.makeLabel(props: {
 		l.TextTruncate = Enum.TextTruncate.AtEnd
 	end
 	l.Parent = props.parent
-	if props.textStroke then
+	local shouldStroke = if props.textStroke ~= nil then props.textStroke else isLightText(txtCol)
+	if shouldStroke then
+		local strokeThick = props.textStrokeThickness or FontTheme.strokeThicknessForSize(txtSize)
 		UiKit.addStroke(
 			l,
-			props.textStrokeThickness or 2.4,
+			strokeThick,
 			props.textStrokeColor or UiKit.Colors.TextStrokeDark,
 			Enum.ApplyStrokeMode.Contextual
 		)
@@ -402,7 +422,7 @@ function UiKit.makeButton(props: {
 	b.Text = props.text
 	b.TextColor3 = txtCol
 	b.TextTransparency = 1
-	b.Font = Enum.Font.GothamBlack
+	b.FontFace = FontTheme.Heavy
 	b.TextSize = props.textSize or 18
 	b.AutoButtonColor = false
 	b.BorderSizePixel = 0
@@ -446,14 +466,15 @@ function UiKit.makeButton(props: {
 	lbl.BackgroundTransparency = 1
 	lbl.Text = b.Text
 	lbl.TextColor3 = b.TextColor3
-	lbl.Font = b.Font
+	lbl.FontFace = b.FontFace
 	lbl.TextSize = b.TextSize
 	lbl.TextWrapped = true
 	lbl.TextTruncate = Enum.TextTruncate.AtEnd
 	lbl.ZIndex = b.ZIndex + 3
 	lbl.Parent = b
 
-	local txtStroke = UiKit.addStroke(lbl, 2.4, UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
+	local btnStrokeThick = math.clamp(b.TextSize * 0.145, 2.0, 3.6)
+	local txtStroke = UiKit.addStroke(lbl, btnStrokeThick, UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
 	if props.textStroke ~= nil then
 		txtStroke.Enabled = props.textStroke
 	else
@@ -561,12 +582,12 @@ function UiKit.makePill(props: {
 	lbl.BackgroundTransparency = 1
 	lbl.Text = props.text
 	lbl.TextColor3 = resolvedTxtCol
-	lbl.Font = Enum.Font.GothamBlack
+	lbl.FontFace = FontTheme.Heavy
 	lbl.TextSize = props.textSize or 12
 	lbl.LayoutOrder = 2
 	lbl.Parent = pill
 
-	UiKit.addStroke(lbl, 2.0, UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
+	UiKit.addStroke(lbl, FontTheme.strokeThicknessForSize(lbl.TextSize), UiKit.Colors.TextStrokeDark, Enum.ApplyStrokeMode.Contextual)
 
 	return pill, lbl
 end
@@ -631,8 +652,8 @@ function UiKit.makeIconTile(props: {
 
 	local iconHolder = Instance.new("Frame")
 	iconHolder.Name = "IconHolder"
-	iconHolder.Size = UDim2.fromOffset(48, 44)
-	iconHolder.Position = UDim2.new(0.5, 0, 0.44, 0)
+	iconHolder.Size = UDim2.fromScale(0.70, 0.64)
+	iconHolder.Position = UDim2.new(0.5, 0, 0.43, 0)
 	iconHolder.AnchorPoint = Vector2.new(0.5, 0.5)
 	iconHolder.BackgroundTransparency = 1
 	iconHolder.ZIndex = tile.ZIndex + 3
@@ -654,15 +675,15 @@ function UiKit.makeIconTile(props: {
 
 	local lbl = UiKit.makeLabel({
 		name = "TileLabel",
-		size = UDim2.new(1, 14, 0, 22),
+		size = UDim2.new(1, 14, 0, 24),
 		position = UDim2.new(0.5, 0, 1, 2),
 		anchorPoint = Vector2.new(0.5, 1),
 		text = props.label,
 		color = UiKit.Colors.TextOnColor,
-		font = Enum.Font.GothamBlack,
-		textSize = 16,
+		fontFace = FontTheme.Heavy,
+		textSize = 17,
 		textStroke = true,
-		textStrokeThickness = 2.8,
+		textStrokeThickness = 3.0,
 		parent = tile,
 	})
 	lbl.ZIndex = tile.ZIndex + 5
@@ -683,7 +704,7 @@ function UiKit.makeIconTile(props: {
 			size = UDim2.fromScale(1, 1),
 			text = props.badgeText,
 			color = Color3.fromRGB(255, 240, 120),
-			font = Enum.Font.GothamBlack,
+			fontFace = FontTheme.Heavy,
 			textSize = 13,
 			alignX = Enum.TextXAlignment.Right,
 			textStroke = true,
@@ -699,8 +720,59 @@ function UiKit.makeIconTile(props: {
 	return tile, badgeLbl
 end
 
-function UiKit.popToast(_container: Frame, _message: string, _color: Color3?)
-	return
+function UiKit.popToast(container: Frame, message: string, color: Color3?)
+	if not container or not container.Parent or type(message) ~= "string" or message == "" then
+		return
+	end
+	-- Keep at most 2 floating messages stacked cleanly (zero box background!)
+	local existing: { GuiObject } = {}
+	for _, child in ipairs(container:GetChildren()) do
+		if child:IsA("GuiObject") and child.Name == "FloatingToast" then
+			table.insert(existing, child)
+		end
+	end
+	while #existing >= 2 do
+		local oldest = table.remove(existing, 1)
+		if oldest and oldest.Parent then
+			oldest:Destroy()
+		end
+	end
+
+	local toast = Instance.new("TextLabel")
+	toast.Name = "FloatingToast"
+	toast.Size = UDim2.new(1, 0, 0, 30)
+	toast.BackgroundTransparency = 1
+	toast.BorderSizePixel = 0
+	toast.Text = message
+	toast.TextColor3 = color or Color3.new(1, 1, 1)
+	toast.FontFace = FontTheme.Heavy
+	toast.TextSize = 19
+	toast.TextWrapped = true
+	toast.TextXAlignment = Enum.TextXAlignment.Center
+	toast.TextYAlignment = Enum.TextYAlignment.Center
+	toast.ZIndex = container.ZIndex + 2
+	toast.Parent = container
+
+	local stroke = UiKit.addStroke(toast, 3.0, FontTheme.StrokeColor, Enum.ApplyStrokeMode.Contextual)
+	local sc = Instance.new("UIScale")
+	sc.Scale = 0.78
+	sc.Parent = toast
+	TweenService:Create(sc, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+	task.delay(2.4, function()
+		if not toast.Parent then
+			return
+		end
+		local fadeInfo = TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		local tw = TweenService:Create(toast, fadeInfo, { TextTransparency = 1 })
+		TweenService:Create(stroke, fadeInfo, { Transparency = 1 }):Play()
+		tw:Play()
+		tw.Completed:Connect(function()
+			if toast.Parent then
+				toast:Destroy()
+			end
+		end)
+	end)
 end
 
 -- Crisp pure-Luau cartoon vector icons matching the reference stud-simulator artwork
@@ -727,37 +799,44 @@ local function iconPart(parent: Instance, size: UDim2, pos: UDim2, color: Color3
 	return f
 end
 
--- Rebirth: Dual pink & white circular arrows
+-- Uploaded custom icon assets (transparent cutouts)
+UiKit.IconAssets = {
+	Rebirth = "rbxassetid://80158352359064",
+	Museum = "rbxassetid://131558478696239",
+	Index = "rbxassetid://135571623564676",
+	Shop = "rbxassetid://109512739250770",
+	Cash = "rbxassetid://117611898742694",
+	Upgrades = "rbxassetid://93054049495372",
+}
+
+local function makeIconImage(holder: Frame, name: string, assetId: string, scale: number): ImageLabel
+	local img = Instance.new("ImageLabel")
+	img.Name = name
+	img.Size = UDim2.fromScale(scale, scale)
+	img.Position = UDim2.fromScale(0.5, 0.5)
+	img.AnchorPoint = Vector2.new(0.5, 0.5)
+	img.BackgroundTransparency = 1
+	img.BorderSizePixel = 0
+	img.Image = assetId
+	img.ScaleType = Enum.ScaleType.Fit
+	img.ZIndex = holder.ZIndex + 1
+	img.Parent = holder
+	return img
+end
+
+-- Rebirth: Custom dual pink & white circular arrows icon
 function UiKit.Icons.buildRebirth(holder: Frame)
-	local ring = iconPart(holder, UDim2.fromOffset(32, 32), UDim2.fromScale(0.5, 0.5), Color3.fromRGB(255, 76, 134), 16, 0, 2.5, 1)
-	local lowerHalf = iconPart(ring, UDim2.fromScale(1, 0.52), UDim2.fromScale(0.5, 0.74), Color3.fromRGB(245, 248, 255), 8, 0, 0, 1)
-	lowerHalf.ClipsDescendants = true
-	iconPart(ring, UDim2.fromOffset(14, 14), UDim2.fromScale(0.5, 0.5), Color3.fromRGB(72, 204, 255), 7, 0, 2, 2)
-	-- Arrowheads
-	iconPart(holder, UDim2.fromOffset(10, 10), UDim2.new(0.5, 13, 0.5, -6), Color3.fromRGB(255, 76, 134), 2, 45, 2, 3)
-	iconPart(holder, UDim2.fromOffset(10, 10), UDim2.new(0.5, -13, 0.5, 6), Color3.fromRGB(245, 248, 255), 2, 45, 2, 3)
+	makeIconImage(holder, "RebirthIconImage", UiKit.IconAssets.Rebirth, 1.06)
 end
 
--- Museum / Pedestal: Golden museum pedestal with glowing cyan gem
+-- Museum & Bag: Custom classical museum temple icon
 function UiKit.Icons.buildMuseum(holder: Frame)
-	-- Pedestal base
-	iconPart(holder, UDim2.fromOffset(32, 8), UDim2.new(0.5, 0, 0.5, 14), Color3.fromRGB(238, 232, 218), 2, 0, 2, 1)
-	-- Pedestal pillar
-	iconPart(holder, UDim2.fromOffset(22, 14), UDim2.new(0.5, 0, 0.5, 5), Color3.fromRGB(255, 248, 234), 2, 0, 2, 2)
-	-- Glowing relic gem on top
-	iconPart(holder, UDim2.fromOffset(18, 18), UDim2.new(0.5, 0, 0.5, -10), Color3.fromRGB(64, 214, 255), 4, 45, 2.2, 3)
-	iconPart(holder, UDim2.fromOffset(7, 7), UDim2.new(0.5, -2, 0.5, -12), Color3.fromRGB(220, 252, 255), 2, 45, 0, 4)
+	makeIconImage(holder, "MuseumIconImage", UiKit.IconAssets.Museum, 1.24)
 end
 
--- Index: Angled blue hardcover book with white pages (matches reference Index icon!)
+-- Index: Custom blue hardcover book icon with golden pages & ribbon bookmark
 function UiKit.Icons.buildIndex(holder: Frame)
-	-- White pages block underneath
-	iconPart(holder, UDim2.fromOffset(28, 24), UDim2.new(0.5, 2, 0.5, 4), Color3.fromRGB(245, 248, 255), 3, -24, 2.2, 1)
-	-- Blue front cover
-	local cover = iconPart(holder, UDim2.fromOffset(28, 22), UDim2.new(0.5, 0, 0.5, -2), Color3.fromRGB(48, 152, 255), 3, -24, 2.2, 2)
-	UiKit.addGradient(cover, Color3.fromRGB(92, 188, 255), Color3.fromRGB(24, 108, 232))
-	-- Bookmark tab
-	iconPart(holder, UDim2.fromOffset(6, 10), UDim2.new(0.5, -11, 0.5, 11), Color3.fromRGB(168, 222, 255), 1, -24, 1.8, 3)
+	makeIconImage(holder, "IndexIconImage", UiKit.IconAssets.Index, 1.12)
 end
 
 -- Invite: Two cheerful orange-yellow Roblox friend faces (matches reference Invite icon!)
@@ -778,16 +857,9 @@ function UiKit.Icons.buildInvite(holder: Frame)
 	iconPart(frontHead, UDim2.fromOffset(8, 3), UDim2.fromScale(0.51, 0.72), Color3.fromRGB(145, 58, 12), 2, 0, 0, 1)
 end
 
--- Shop: Vivid red shopping basket with handle (matches reference Shop icon & header!)
+-- Shop: Custom red shopping basket icon with blue handle
 function UiKit.Icons.buildShop(holder: Frame)
-	-- Handle bar
-	iconPart(holder, UDim2.fromOffset(20, 14), UDim2.new(0.5, 0, 0.5, -9), Color3.fromRGB(245, 245, 250), 4, 0, 2.4, 1)
-	iconPart(holder, UDim2.fromOffset(12, 8), UDim2.new(0.5, 0, 0.5, -8), Color3.fromRGB(220, 62, 180), 2, 0, 0, 2)
-	-- Basket body
-	local body = iconPart(holder, UDim2.fromOffset(30, 20), UDim2.new(0.5, 0, 0.5, 4), Color3.fromRGB(244, 58, 72), 3, -6, 2.4, 3)
-	UiKit.addGradient(body, Color3.fromRGB(255, 96, 108), Color3.fromRGB(204, 24, 42))
-	-- Basket top rim
-	iconPart(holder, UDim2.fromOffset(34, 6), UDim2.new(0.5, 0, 0.5, -5), Color3.fromRGB(255, 118, 126), 2, -6, 2, 4)
+	makeIconImage(holder, "ShopIconImage", UiKit.IconAssets.Shop, 1.12)
 end
 
 -- VIP: Golden crown with purple velvet dome (matches reference VIP icon!)
@@ -805,15 +877,9 @@ function UiKit.Icons.buildVip(holder: Frame)
 	iconPart(band, UDim2.fromOffset(6, 6), UDim2.fromScale(0.5, 0.5), Color3.fromRGB(168, 62, 255), 3, 0, 1.5, 1)
 end
 
--- Cash Stack: Tilted green bills bundle with gold band (matches reference bottom-left $ icon!)
+-- Cash Stack: Custom green bills bundle icon with orange-gold band
 function UiKit.Icons.buildCashStack(holder: Frame)
-	-- Lower stack depth
-	iconPart(holder, UDim2.fromOffset(32, 20), UDim2.new(0.5, 1, 0.5, 5), Color3.fromRGB(32, 148, 42), 3, -18, 2.4, 1)
-	-- Top crisp green bill
-	local bill = iconPart(holder, UDim2.fromOffset(32, 18), UDim2.new(0.5, 0, 0.5, -1), Color3.fromRGB(102, 236, 44), 3, -18, 2.4, 2)
-	UiKit.addGradient(bill, Color3.fromRGB(150, 255, 68), Color3.fromRGB(48, 198, 32))
-	-- Yellow-orange currency strap
-	iconPart(bill, UDim2.fromOffset(9, 18), UDim2.fromScale(0.5, 0.5), Color3.fromRGB(255, 208, 32), 1, 0, 1.8, 1)
+	makeIconImage(holder, "CashIconImage", UiKit.IconAssets.Cash, 1.18)
 end
 
 -- Power Bolt: Golden-amber stylized power emblem for bottom-left Power HUD
@@ -829,10 +895,9 @@ function UiKit.Icons.buildDrillBit(holder: Frame)
 	iconPart(holder, UDim2.fromOffset(10, 10), UDim2.new(0.5, 0, 0.5, 9), Color3.fromRGB(162, 178, 198), 2, 45, 2.2, 1)
 end
 
--- Upgrades arrow icon (for Upgrades / Quarry header)
+-- Upgrades arrow icon: Custom shadowless green upward arrow (for Upgrades / Quarry header)
 function UiKit.Icons.buildUpgrades(holder: Frame)
-	iconPart(holder, UDim2.fromOffset(12, 16), UDim2.new(0.5, 0, 0.5, 6), Color3.fromRGB(255, 232, 62), 2, 0, 2.2, 1)
-	iconPart(holder, UDim2.fromOffset(18, 18), UDim2.new(0.5, 0, 0.5, -5), Color3.fromRGB(255, 232, 62), 2, 45, 2.2, 2)
+	makeIconImage(holder, "UpgradesIconImage", UiKit.IconAssets.Upgrades, 1.14)
 end
 
 -- Fusion icon: Converging cyan & magenta crystals around a bright core (for Fuse tile & header)
@@ -886,10 +951,10 @@ end
 function UiKit.getHotbarScale(vp: Vector2?): number
 	local size = vp or UiKit.getViewportSize()
 	local isPortrait = size.Y > size.X
-	local maxFracX = if isPortrait then 0.94 elseif size.X <= 860 then 0.54 else 0.62
+	local maxFracX = if isPortrait then 0.96 elseif size.X <= 860 then 0.62 else 0.72
 	local hud = UiKit.getHudScale(size)
-	local widthFit = (size.X * maxFracX) / 362
-	return math.clamp(math.min(hud, widthFit), 0.50, 1.05)
+	local widthFit = (size.X * maxFracX) / 432
+	return math.clamp(math.min(hud * 1.08, widthFit), 0.50, 1.15)
 end
 
 function UiKit.fitScale(
